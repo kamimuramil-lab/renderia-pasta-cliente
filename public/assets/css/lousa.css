@@ -33,6 +33,7 @@ body.lousa-aberta{ overflow:hidden; }
 .lousa-aviso{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); padding:10px 16px; border-radius:10px; background:rgba(0,0,0,.7); color:#fff; max-width:70%; text-align:center; line-height:1.45; }
 .lousa-aviso[hidden], .lousa-flash[hidden]{ display:none; }
 .lousa-aviso.erro{ background:#7a1f1f; }
+.lousa-tentar{ display:flex; margin:10px auto 0; border:1px solid rgba(255,255,255,.5); color:#fff; }
 .lousa-flash{ position:absolute; left:50%; bottom:18px; transform:translateX(-50%); padding:8px 14px; border-radius:999px; background:rgba(0,0,0,.78); color:#fff; font-size:12.5px; white-space:nowrap; }
 .lousa-notas{ width:208px; flex-shrink:0; display:flex; flex-direction:column; gap:6px; padding:8px; background:#16171a; border-left:1px solid var(--lousa-borda); }
 .lousa.sem-notas .lousa-notas{ display:none; }

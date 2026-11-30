@@ -148,7 +148,8 @@ const resposta = (corpo, { status = 200, headers = {} } = {}) => ({ ok: status >
     assert.strictEqual(r.json.reunioes.length, 1);
     const ata = r.json.reunioes[0];
     assert.strictEqual(ata.prints.length, 2); assert.deepStrictEqual(ata.prints.map((p) => p.rotulo), ['Planta - pág. 1', 'Sala']);
-    assert.ok(ata.texto.includes('*Reunião - Apartamento Silva*') && ata.texto.includes('DECISÃO: ampliar a varanda') && ata.texto.includes('Apresentado: Planta baixa'), 'texto pronto pro WhatsApp');
+    // encerrou 15:10 UTC = 12:10 em São Paulo; a mensagem leva a data, o projeto e as anotações
+    assert.ok(ata.texto.startsWith('Olá! Tudo bem? 😊') && ata.texto.includes('sobre o projeto *') && ata.texto.includes('*21/11/2026*') && ata.texto.includes('*O que conversamos:*\n[14:05] DECISÃO: ampliar a varanda'), 'texto pronto pro WhatsApp: ' + ata.texto);
     for (const p of ata.prints) { const rr = await fetch(p.url.startsWith('/') ? BASE + p.url : p.url); assert.strictEqual(rr.status, 200, 'o print abre'); }
     const galCli = JSON.stringify((await api('GET', `/api/cliente/${link}/galeria`, { cli: cliente })).json);
     const galEsc = JSON.stringify((await api('GET', `/api/cliente/${link}/galeria`, { cli: esc })).json);

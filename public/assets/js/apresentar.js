@@ -11,16 +11,42 @@
   const PDFJS_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const CORES = { vermelho: '#ff4d4f', azul: '#3b9cff', verde: '#2fd07f' };
   const LARGURA = { caneta: 0.0034, marcador: 0.017, temp: 0.0042 }; // fração da largura da página
-  const TEMP_ESPERA = 700, TEMP_FADE = 1500, LIMITE_PRINTS = 40;
+  const TEMP_ESPERA = 700, TEMP_FADE = 1500, LIMITE_PRINTS = 40, PRINT_LADO = 2000;
+  const DOC_LADO_MAX = 8192, DOC_AREA_MAX = 24e6, TINTA_LADO_MAX = 4096, TINTA_AREA_MAX = 12e6; // limites de memória dos canvas
+  const ESPERA_ENTRE_RENOVACOES = 20000;
 
   // ---------- funções puras (testáveis em Node) ----------
   const dois = (n) => String(n).padStart(2, '0');
-  function textoDaAta({ projeto, apresentado, notas, quando }) {
+  // Mensagem pro cliente (WhatsApp). O app copia a mesma pela aba Reuniões: ver lib/reunioes.js `textoParaCopiar` (um teste confere que são iguais).
+  function textoDaAta({ projeto, notas, quando }) {
     const d = quando instanceof Date ? quando : new Date();
-    const linhas = [`*Reunião - ${projeto}*`, `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} às ${dois(d.getHours())}:${dois(d.getMinutes())}`];
-    if (apresentado) linhas.push(`Apresentado: ${apresentado}`);
-    if (String(notas || '').trim()) linhas.push('', String(notas).trim());
+    const data = `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()}`;
+    const anotacoes = String(notas || '').trim();
+    const sobre = `sobre o projeto *${String(projeto || '').trim()}*, no dia *${data}*.`;
+    const linhas = ['Olá! Tudo bem? 😊', '', (anotacoes ? 'Segue o resumo da nossa reunião ' : 'Registramos aqui a nossa reunião ') + sobre];
+    if (anotacoes) linhas.push('', '*O que conversamos:*', anotacoes);
+    linhas.push('', 'Se faltou algum ponto ou ficou alguma dúvida, é só nos avisar. Obrigado!');
     return linhas.join('\n');
+  }
+  // Tamanho (em pontos) do canvas pra página aparecer 1 pra 1 na tela no zoom atual. `nativo` = tamanho da imagem original (passar dele não
+  // acrescenta nitidez); sem `nativo` (PDF, que é vetorial, e a camada de riscos) cresce com o zoom até os limites de memória.
+  function tamanhoDoDesenho({ cw, ch, zoom, densidade, nativo, ladoMax, areaMax }) {
+    let w = cw * zoom * densidade, h = ch * zoom * densidade;
+    if (nativo && w > nativo.w) { w = nativo.w; h = nativo.h; }
+    const corte = Math.min(1, ladoMax / Math.max(w, h), Math.sqrt(areaMax / (w * h)));
+    return { w: Math.max(1, Math.floor(w * corte)), h: Math.max(1, Math.floor(h * corte)) };
+  }
+  // Fração da página que, com a página ampliada, mantém o mesmo tamanho na tela.
+  const semZoom = (fracaoDaPagina, zoom) => fracaoDaPagina / (zoom || 1);
+  // Troca o endereço dos itens pelos novos (`mapa`: chave -> url).
+  function trocarLinks(itens, mapa) { itens.forEach((i) => { if (mapa && mapa[i.chave]) i.url = mapa[i.chave]; }); }
+  // Os links das imagens vencem em 1 hora. Falhou? Pede links novos e tenta de novo antes de desistir.
+  async function carregarComRenovacao(item, { limpa, simples, renovar }) {
+    let fonte = await limpa(item.url);
+    if (!fonte && await renovar()) fonte = await limpa(item.url);
+    if (!fonte) fonte = await simples(item.url);
+    if (!fonte) throw new Error('Não consegui carregar esta imagem. Confira a internet.');
+    return fonte;
   }
   const duracao = (seg) => `${dois(Math.floor(seg / 60))}:${dois(seg % 60)}`;
   // Ponto de um evento em frações (0..1) da página: `r` = retângulo (já com zoom/deslocamento) do canvas da página.
@@ -30,7 +56,7 @@
   // Risco (em frações) perto do ponto? (borracha)
   const riscoPerto = (risco, p, raio) => risco.pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < raio);
 
-  const api = { textoDaAta, duracao, fracao, zoomEm, riscoPerto, CORES, LARGURA };
+  const api = { textoDaAta, duracao, fracao, zoomEm, riscoPerto, tamanhoDoDesenho, semZoom, trocarLinks, carregarComRenovacao, CORES, LARGURA };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // ---------- a lousa (só no navegador) ----------
@@ -120,16 +146,31 @@
     return new Promise((ok, erro) => { const im = new Image(); if (comCors) im.crossOrigin = 'anonymous'; im.onload = () => ok(im); im.onerror = () => erro(new Error('imagem')); im.src = url; });
   }
   // Imagem da galeria (R2). 1) fetch sem usar o cache: o navegador pode ter guardado a mesma imagem SEM os cabeçalhos de CORS (a galeria a mostrou
-  // num <img>) e aí o fetch falha com "Failed to fetch"; 2) <img crossorigin>; 3) <img> comum (aparece, mas o print não funciona nessa imagem).
-  async function carregarImagem(url) {
+  // num <img>) e aí o fetch falha com "Failed to fetch"; 2) <img crossorigin>. -> a imagem, ou null.
+  async function imagemComCors(url) {
     try { const r = await fetch(url, { cache: 'no-store' }); if (r.ok) { const bmp = await bitmapDe(await r.blob()); return { tipo: 'bitmap', bmp, w: bmp.width, h: bmp.height }; } } catch (e) { /* tenta o próximo */ }
-    try { const im = await carregarImg(url, true); return { tipo: 'bitmap', bmp: im, w: im.naturalWidth, h: im.naturalHeight }; } catch (e) { /* tenta o próximo */ }
-    try { const im = await carregarImg(url, false); return { tipo: 'bitmap', bmp: im, w: im.naturalWidth, h: im.naturalHeight, protegida: true }; } catch (e) { /* sem jeito */ }
-    throw new Error('Não consegui carregar esta imagem. Atualize a página e tente de novo.');
+    try { const im = await carregarImg(url, true); return { tipo: 'bitmap', bmp: im, w: im.naturalWidth, h: im.naturalHeight }; } catch (e) { return null; }
+  }
+  // 3) <img> comum: aparece, mas o print não funciona nessa imagem.
+  async function imagemSimples(url) {
+    try { const im = await carregarImg(url, false); return { tipo: 'bitmap', bmp: im, w: im.naturalWidth, h: im.naturalHeight, protegida: true }; } catch (e) { return null; }
+  }
+  // Pede os links de novo ao servidor e troca nos itens ainda não carregados. Várias falhas juntas fazem UM pedido só.
+  function renovarLinks() {
+    const sessao = S;
+    if (!sessao || !sessao.opcoes.renovarLinks) return Promise.resolve(false);
+    if (sessao.renovacao) return sessao.renovacao;
+    if (sessao.renovadoEm && Date.now() - sessao.renovadoEm < ESPERA_ENTRE_RENOVACOES) return Promise.resolve(true);
+    sessao.renovacao = (async () => {
+      try { trocarLinks(sessao.itens, await sessao.opcoes.renovarLinks()); sessao.renovadoEm = Date.now(); return true; }
+      catch (e) { return false; }
+      finally { sessao.renovacao = null; }
+    })();
+    return sessao.renovacao;
   }
   async function obterFonte(item) {
     if (item.fonte) return item.fonte;
-    if (item.tipo === 'imagem') return (item.fonte = await carregarImagem(item.url));
+    if (item.tipo === 'imagem') return (item.fonte = await carregarComRenovacao(item, { limpa: imagemComCors, simples: imagemSimples, renovar: renovarLinks }));
     if (item.tipo === 'pdfpag') {
       const pagina = await item.pdf.getPage(item.n);
       const v = pagina.getViewport({ scale: 1 });
@@ -154,13 +195,57 @@
   }
 
   // ---------- mostrar uma página ----------
-  function aviso(texto, erro) { const a = $('lousaAviso'); a.hidden = !texto; a.textContent = texto || ''; a.classList.toggle('erro', !!erro); }
-  function aplicarTransformacao() { const p = S.pagina; if (!p) return; $('lousaCaixa').style.transform = `translate(${S.tx}px, ${S.ty}px) scale(${S.zoom})`; }
+  function aviso(texto, erro) {
+    const a = $('lousaAviso'); a.hidden = !texto; a.textContent = texto || ''; a.classList.toggle('erro', !!erro);
+    if (!texto || !erro) return;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'lousa-btn lousa-btn-texto lousa-tentar'; b.textContent = 'Tentar de novo';
+    b.onclick = () => { if (S) { S.renovadoEm = 0; mostrar(S.idx); } };
+    a.appendChild(b);
+  }
+  const densidadeDaTela = () => Math.min(3, window.devicePixelRatio || 1);
+  // O deslocamento cai em pixel inteiro da tela: meio pixel deixa a imagem borrada.
+  function aplicarTransformacao() { const p = S.pagina; if (!p) return; const d = densidadeDaTela(); $('lousaCaixa').style.transform = `translate(${Math.round(S.tx * d) / d}px, ${Math.round(S.ty * d) / d}px) scale(${S.zoom})`; }
   function ajustar() {
     const p = S.pagina; if (!p) return;
     const r = $('lousaPalco').getBoundingClientRect();
     S.zoom = 1; S.tx = (r.width - p.cw) / 2; S.ty = (r.height - p.ch) / 2;
-    aplicarTransformacao();
+    aplicarTransformacao(); afinarDepois();
+  }
+  // Desenha a página (imagem ou PDF) num canvas novo, do tamanho pedido.
+  async function desenharPagina(fonte, w, h) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    if (fonte.tipo === 'bitmap') { ctx.drawImage(fonte.bmp, 0, 0, w, h); return { canvas: c }; }
+    const tarefa = fonte.pagina.render({ canvasContext: ctx, viewport: fonte.pagina.getViewport({ scale: w / fonte.w }) });
+    return { canvas: c, tarefa };
+  }
+  const alvoDoDocumento = (fonte, cw, ch, zoom) => tamanhoDoDesenho({ cw, ch, zoom, densidade: densidadeDaTela(), nativo: fonte.tipo === 'bitmap' ? fonte : null, ladoMax: DOC_LADO_MAX, areaMax: DOC_AREA_MAX });
+  const alvoDaTinta = (cw, ch, zoom) => tamanhoDoDesenho({ cw, ch, zoom: Math.max(1, zoom), densidade: densidadeDaTela(), ladoMax: TINTA_LADO_MAX, areaMax: TINTA_AREA_MAX });
+  // Redesenha a página na resolução do zoom atual: cada ponto da tela recebe um ponto do desenho (sem o navegador esticar ou encolher).
+  // Monta num canvas à parte e troca de uma vez (sem piscar). -> true se desenhou (ou já estava certo).
+  async function redesenhar(pagina, zoom) {
+    const vez = ++S.vezDoDesenho; const sessao = S;
+    if (S.renderAtual) { try { S.renderAtual.cancel(); } catch (e) { /* já acabou */ } S.renderAtual = null; }
+    const doc = $('lousaDoc'), tinta = $('lousaTinta');
+    const alvo = alvoDoDocumento(pagina.fonte, pagina.cw, pagina.ch, zoom);
+    if (doc.dataset.chave !== pagina.chave || doc.width !== alvo.w || doc.height !== alvo.h) {
+      const d = await desenharPagina(pagina.fonte, alvo.w, alvo.h);
+      if (d.tarefa) { sessao.renderAtual = d.tarefa; await d.tarefa.promise; }
+      if (S !== sessao || vez !== S.vezDoDesenho) return false;
+      doc.width = alvo.w; doc.height = alvo.h; doc.dataset.chave = pagina.chave;
+      doc.getContext('2d').drawImage(d.canvas, 0, 0);
+    }
+    const t = alvoDaTinta(pagina.cw, pagina.ch, zoom);
+    if (tinta.width !== t.w || tinta.height !== t.h) { tinta.width = t.w; tinta.height = t.h; S.sujo = true; }
+    return true;
+  }
+  // Depois que o zoom para de mudar, afina o desenho (durante o giro da roda o navegador só amplia o que já está pronto).
+  function afinarDepois() {
+    if (!S) return;
+    clearTimeout(S.tAfinar);
+    S.tAfinar = setTimeout(() => { if (S && S.pagina) redesenhar(S.pagina, S.zoom).catch(() => { /* desenho cancelado por outro mais novo */ }); }, 160);
   }
   function atualizarTopo() {
     const item = S.itens[S.idx];
@@ -180,28 +265,17 @@
     const item = S.itens[S.idx];
     const area = $('lousaPalco').getBoundingClientRect();
     const f = Math.min((area.width - 24) / fonte.w, (area.height - 24) / fonte.h);
-    const cw = Math.max(50, fonte.w * f), ch = Math.max(50, fonte.h * f);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    let bw = cw * dpr * 1.8, bh = ch * dpr * 1.8;
-    const maior = Math.max(bw, bh); if (maior > 4096) { bw *= 4096 / maior; bh *= 4096 / maior; }
-    const doc = $('lousaDoc'), tinta = $('lousaTinta');
-    doc.width = Math.round(bw); doc.height = Math.round(bh);
-    doc.style.width = cw + 'px'; doc.style.height = ch + 'px';
-    tinta.width = Math.round(cw * dpr * 2); tinta.height = Math.round(ch * dpr * 2);
-    tinta.style.width = cw + 'px'; tinta.style.height = ch + 'px';
-    $('lousaCaixa').style.width = cw + 'px'; $('lousaCaixa').style.height = ch + 'px';
-    const ctx = doc.getContext('2d');
-    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, doc.width, doc.height);
-    try {
-      if (fonte.tipo === 'bitmap') ctx.drawImage(fonte.bmp, 0, 0, doc.width, doc.height);
-      else { if (S.renderAtual) { try { S.renderAtual.cancel(); } catch (e) { /* já acabou */ } } S.renderAtual = fonte.pagina.render({ canvasContext: ctx, viewport: fonte.pagina.getViewport({ scale: doc.width / fonte.w }) }); await S.renderAtual.promise; }
-    } catch (e) { if (meu === S.token && !(e && e.name === 'RenderingCancelledException')) aviso('Não consegui desenhar esta página.', true); return; }
-    if (meu !== S.token) return;
-    S.pagina = { chave: item.chave, rotulo: item.rotulo, cw, ch };
+    const cw = Math.max(50, Math.round(fonte.w * f)), ch = Math.max(50, Math.round(fonte.h * f));
+    const pagina = { chave: item.chave, rotulo: item.rotulo, cw, ch, fonte };
+    let pronto;
+    try { pronto = await redesenhar(pagina, 1); } catch (e) { if (S && meu === S.token && !(e && e.name === 'RenderingCancelledException')) aviso('Não consegui desenhar esta página.', true); return; }
+    if (!pronto || !S || meu !== S.token) return;
+    [$('lousaDoc'), $('lousaTinta'), $('lousaCaixa')].forEach((el) => { el.style.width = cw + 'px'; el.style.height = ch + 'px'; });
+    S.pagina = pagina;
     aviso('');
     ajustar(); S.sujo = true;
   }
-  function limparCanvas() { const t = $('lousaTinta'); t.getContext('2d').clearRect(0, 0, t.width, t.height); const d = $('lousaDoc'); d.getContext('2d').clearRect(0, 0, d.width, d.height); }
+  function limparCanvas() { const t = $('lousaTinta'); t.getContext('2d').clearRect(0, 0, t.width, t.height); const d = $('lousaDoc'); d.getContext('2d').clearRect(0, 0, d.width, d.height); d.dataset.chave = ''; }
 
   // ---------- tinta ----------
   const riscosDaPagina = () => (S.pagina ? (S.tinta[S.pagina.chave] = S.tinta[S.pagina.chave] || []) : []);
@@ -227,9 +301,10 @@
     riscosDaPagina().forEach((r) => tracar(ctx, r, W, H, 1));
     S.temp.forEach((r) => { const idade = r.fim ? agora - r.fim : 0; tracar(ctx, r, W, H, idade < TEMP_ESPERA ? 1 : Math.max(0, 1 - (idade - TEMP_ESPERA) / TEMP_FADE)); });
     if (S.laser) {
+      const u = W * semZoom(1, S.zoom); // o ponteiro fica do mesmo tamanho NA TELA em qualquer zoom
       S.laser.rastro = S.laser.rastro.filter((p) => agora - p.t < 450);
-      S.laser.rastro.forEach((p) => { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - (agora - p.t) / 450) * 0.5; ctx.fillStyle = '#ff4d4f'; ctx.beginPath(); ctx.arc(p.x * W, p.y * H, W * 0.006, 0, 7); ctx.fill(); ctx.restore(); });
-      ctx.save(); ctx.fillStyle = '#ff4d4f'; ctx.beginPath(); ctx.arc(S.laser.x * W, S.laser.y * H, W * 0.0085, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,77,79,.35)'; ctx.lineWidth = W * 0.006; ctx.stroke(); ctx.restore();
+      S.laser.rastro.forEach((p) => { ctx.save(); ctx.globalAlpha = Math.max(0, 1 - (agora - p.t) / 450) * 0.5; ctx.fillStyle = '#ff4d4f'; ctx.beginPath(); ctx.arc(p.x * W, p.y * H, u * 0.006, 0, 7); ctx.fill(); ctx.restore(); });
+      ctx.save(); ctx.fillStyle = '#ff4d4f'; ctx.beginPath(); ctx.arc(S.laser.x * W, S.laser.y * H, u * 0.0085, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,77,79,.35)'; ctx.lineWidth = u * 0.006; ctx.stroke(); ctx.restore();
       S.sujo = true;
     }
   }
@@ -252,7 +327,7 @@
     } else if (S.ferr === 'borracha') apagarEm(p);
     else if (S.ferr === 'ponteiro') {
       S.laser = { x: p.x, y: p.y, rastro: [] };
-      S.atual = { tool: 'temp', cor: S.cor, w: LARGURA.temp, pts: [p] }; // arrastar com o ponteiro risca um traço que some sozinho
+      S.atual = { tool: 'temp', cor: S.cor, w: semZoom(LARGURA.temp, S.zoom), pts: [p] }; // arrastar com o ponteiro risca um traço que some sozinho
       S.temp.push(S.atual);
     }
   }
@@ -283,9 +358,9 @@
     e.preventDefault();
     const r = $('lousaPalco').getBoundingClientRect();
     const v = zoomEm({ zoom: S.zoom, tx: S.tx, ty: S.ty }, e.clientX - r.left, e.clientY - r.top, S.zoom * Math.pow(1.0018, -e.deltaY));
-    S.zoom = v.zoom; S.tx = v.tx; S.ty = v.ty; aplicarTransformacao();
+    S.zoom = v.zoom; S.tx = v.tx; S.ty = v.ty; aplicarTransformacao(); S.sujo = true; afinarDepois();
   }
-  function zoomBotao(fator) { const r = $('lousaPalco').getBoundingClientRect(); const v = zoomEm({ zoom: S.zoom, tx: S.tx, ty: S.ty }, r.width / 2, r.height / 2, S.zoom * fator); S.zoom = v.zoom; S.tx = v.tx; S.ty = v.ty; aplicarTransformacao(); }
+  function zoomBotao(fator) { const r = $('lousaPalco').getBoundingClientRect(); const v = zoomEm({ zoom: S.zoom, tx: S.tx, ty: S.ty }, r.width / 2, r.height / 2, S.zoom * fator); S.zoom = v.zoom; S.tx = v.tx; S.ty = v.ty; aplicarTransformacao(); S.sujo = true; afinarDepois(); }
   function escolherFerramenta(f) {
     S.ferr = f; S.laser = null; S.sujo = true;
     document.querySelectorAll('#lousaFerr [data-ferr]').forEach((b) => b.classList.toggle('ativa', b.dataset.ferr === f));
@@ -298,19 +373,25 @@
 
   // ---------- print, anotações, ata ----------
   function mostrarFlash(texto) { const f = $('lousaFlash'); f.textContent = texto; f.hidden = false; clearTimeout(S.tFlash); S.tFlash = setTimeout(() => { f.hidden = true; }, 2200); }
-  function tirarPrint() {
+  async function tirarPrint() {
     if (!S.pagina) { mostrarFlash('Espere a página carregar para tirar o print.'); return; }
     if (S.prints.length >= LIMITE_PRINTS) { mostrarFlash(`Limite de ${LIMITE_PRINTS} prints por reunião.`); return; }
-    const doc = $('lousaDoc');
-    const maior = Math.max(doc.width, doc.height), f = maior > 2000 ? 2000 / maior : 1;
-    const W = Math.round(doc.width * f), H = Math.round(doc.height * f);
-    const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const ctx = c.getContext('2d');
-    ctx.drawImage(doc, 0, 0, W, H);
-    riscosDaPagina().forEach((r) => tracar(ctx, r, W, H, 1)); // só os riscos que ficam (o ponteiro e o rabisco temporário não entram)
+    // O print é desenhado a partir do ORIGINAL (não do que está na tela, que muda com o zoom e o tamanho da janela).
+    const sessao = S, pagina = S.pagina, fonte = pagina.fonte;
+    const riscos = riscosDaPagina().slice();
+    let f = PRINT_LADO / Math.max(fonte.w, fonte.h);
+    if (fonte.tipo === 'bitmap') f = Math.min(1, f);
+    const W = Math.round(fonte.w * f), H = Math.round(fonte.h * f);
     let imagem;
-    try { imagem = c.toDataURL('image/jpeg', 0.84); } catch (e) { mostrarFlash('O navegador bloqueou o print desta imagem. Atualize a página e tente de novo.'); return; }
-    S.prints.push({ rotulo: S.pagina.rotulo, imagem });
+    try {
+      const d = await desenharPagina(fonte, W, H);
+      if (d.tarefa) await d.tarefa.promise;
+      const ctx = d.canvas.getContext('2d');
+      riscos.forEach((r) => tracar(ctx, r, W, H, 1)); // só os riscos que ficam (o ponteiro e o rabisco temporário não entram)
+      imagem = d.canvas.toDataURL('image/jpeg', 0.84);
+    } catch (e) { if (S === sessao) mostrarFlash('Não consegui fazer o print desta imagem.'); return; }
+    if (S !== sessao) return;
+    S.prints.push({ rotulo: pagina.rotulo, imagem });
     desenharPrints();
     mostrarFlash(`Print guardado (${S.prints.length}). Vai junto da ata.`);
   }
@@ -356,7 +437,7 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.erro || 'Não consegui salvar a reunião.');
       limparRascunho();
-      const texto = textoDaAta({ projeto: S.opcoes.projeto, apresentado: S.opcoes.apresentado, notas, quando: fim });
+      const texto = textoDaAta({ projeto: S.opcoes.projeto, notas, quando: fim });
       dialogo(`<p><b>Reunião salva.</b> Ela já está na aba <b>Reuniões</b> do projeto, no app. Só o escritório vê.</p><div class="lousa-dialogo-acoes"><button type="button" class="lousa-btn lousa-btn-texto" id="dlgCopiar">Copiar texto (WhatsApp)</button><button type="button" class="lousa-btn lousa-btn-texto principal" id="dlgFechar">Fechar a apresentação</button></div>`, () => {
         $('dlgCopiar').onclick = async () => { try { await navigator.clipboard.writeText(texto); $('dlgCopiar').textContent = 'Copiado'; } catch (e) { $('dlgCopiar').textContent = 'Não consegui copiar'; } };
         $('dlgFechar').onclick = () => { fecharDialogo(); fechar(); };
@@ -372,7 +453,7 @@
     montar();
     const itens = (opcoes.itens || []).map((i) => Object.assign({}, i));
     if (!itens.length) { alert('Não há nada para apresentar aqui ainda.'); return; }
-    S = { opcoes, itens, idx: 0, token: 0, tinta: {}, temp: [], laser: null, prints: [], ferr: 'ponteiro', cor: 'vermelho', zoom: 1, tx: 0, ty: 0, pagina: null, inicio: new Date(), sujo: true, apertado: false };
+    S = { opcoes, itens, idx: 0, token: 0, vezDoDesenho: 0,tinta: {}, temp: [], laser: null, prints: [], ferr: 'ponteiro', cor: 'vermelho', zoom: 1, tx: 0, ty: 0, pagina: null, inicio: new Date(), sujo: true, apertado: false };
     const rasc = lerRascunho();
     $('lousaTexto').value = rasc ? rasc.notas : '';
     if (rasc && rasc.inicio) S.inicio = new Date(rasc.inicio);
@@ -387,7 +468,7 @@
   }
   function fechar() {
     if (!S) return;
-    clearInterval(S.relogio); S.token++;
+    clearInterval(S.relogio); clearTimeout(S.tAfinar); S.token++;
     $('lousa').hidden = true; document.body.classList.remove('lousa-aberta');
     const dep = S.opcoes.aoFechar; S = null;
     if (dep) dep();

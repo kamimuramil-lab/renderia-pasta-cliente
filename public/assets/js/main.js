@@ -143,9 +143,23 @@ function itensDoProjetoCriativo() {
   (estado.categoriasOrdenadas || []).forEach((cat) => cat.fotos.filter((f) => f.tipo !== '360').forEach((f) => itens.push({ chave: 'foto_' + f.id, rotulo: cat.nome + ' - ' + (window.nomeParaCliente ? window.nomeParaCliente(f) : f.nomeExibicao), tipo: 'imagem', url: f.url })));
   return itens;
 }
+// Os links das imagens vencem em 1 hora e a reunião pode passar disso: pede a galeria de novo e troca os endereços (também na galeria que está
+// por baixo da lousa). No modo escritório essa leitura não conta como visita do cliente.
+async function renovarLinksDasImagens() {
+  const nova = await chamarAPI(`/api/cliente/${LINK_TOKEN}/galeria`);
+  const mapa = {};
+  [['planta_', 'plantas'], ['foto_', 'fotos']].forEach(([prefixo, lista]) => {
+    (nova[lista] || []).forEach((n) => {
+      mapa[prefixo + n.id] = n.url;
+      const aberta = (estado.galeria[lista] || []).find((x) => x.id === n.id);
+      if (aberta) aberta.url = n.url;
+    });
+  });
+  return mapa;
+}
 function apresentarProjetoCriativo() {
   if (!window.Apresentar || !estado.galeria) return;
-  window.Apresentar.abrir({ projeto: estado.galeria.nomeProjeto, apresentado: 'Projeto criativo (planta e imagens)', itens: itensDoProjetoCriativo(), logoUrl: logoDoEscritorio(estado.galeria), link: LINK_TOKEN, token: () => estado.tokenClienteAtual });
+  window.Apresentar.abrir({ projeto: estado.galeria.nomeProjeto, apresentado: 'Projeto criativo (planta e imagens)', itens: itensDoProjetoCriativo(), logoUrl: logoDoEscritorio(estado.galeria), link: LINK_TOKEN, token: () => estado.tokenClienteAtual, renovarLinks: renovarLinksDasImagens });
 }
 ['btnApresentarGaleria', 'btnApresentarPlanta'].forEach((id) => { const b = document.getElementById(id); if (b) b.addEventListener('click', apresentarProjetoCriativo); });
 
