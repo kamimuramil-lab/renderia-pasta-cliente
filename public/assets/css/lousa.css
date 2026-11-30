@@ -17,6 +17,31 @@ body.lousa-aberta{ overflow:hidden; }
 .lousa-pg{ min-width:46px; text-align:center; font-variant-numeric:tabular-nums; color:#aeb1b7; }
 .lousa-tempo{ font-variant-numeric:tabular-nums; color:#aeb1b7; font-size:12px; margin:0 4px; }
 .lousa-corpo{ flex:1; display:flex; min-height:0; }
+/* miniaturas das páginas, como num leitor de PDF; os títulos são os ambientes */
+.lousa-minis{ width:150px; flex-shrink:0; overflow-y:auto; overscroll-behavior:contain; padding:0 10px 12px; background:#131416; border-right:1px solid var(--lousa-borda); color-scheme:dark; scrollbar-width:thin; scrollbar-color:#43464d transparent; }
+.lousa.sem-miniaturas .lousa-minis, .lousa.uma-pagina .lousa-minis, .lousa.uma-pagina #lousaMinisBtn{ display:none; }
+.lousa-grupo{ display:block; width:100%; position:sticky; top:0; z-index:1; margin:0; padding:9px 2px 6px; border:0; background:#131416; color:#8f939b; font:inherit; font-size:10.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+.lousa-grupo:hover, .lousa-grupo.ativa{ color:#fff; }
+.lousa-pagina{ display:block; width:100%; margin:0 0 9px; padding:0; border:0; background:transparent; color:#8f939b; font:inherit; cursor:pointer; scroll-margin:34px 0 8px; }
+.lousa-pagina-quadro{ position:relative; display:flex; align-items:center; justify-content:center; width:100%; aspect-ratio:3 / 2; overflow:hidden; border-radius:5px; background:#222428; box-shadow:0 0 0 1px var(--lousa-borda); }
+.lousa-pagina:hover .lousa-pagina-quadro{ box-shadow:0 0 0 1px #6a6e76; }
+.lousa-pagina.ativa .lousa-pagina-quadro{ box-shadow:0 0 0 2px var(--destaque); }
+.lousa-pagina.ativa{ color:#fff; }
+.lousa-pagina-quadro > img, .lousa-pagina-quadro > canvas{ max-width:100%; max-height:100%; width:100%; height:100%; object-fit:contain; display:block; }
+.lousa-pagina-n{ display:block; margin-top:3px; font-size:10.5px; font-variant-numeric:tabular-nums; text-align:center; }
+.mini-vazio{ font-size:11px; color:#8f939b; }
+.mini-capa{ position:absolute; inset:0; display:flex; background:#1b1c1e; }
+.mini-capa img{ position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; }
+.mini-capa-texto{ position:relative; display:flex; align-items:center; justify-content:center; width:100%; padding:4px 6px; text-align:center; line-height:1.2; }
+.mini-capa-texto b{ font-size:10px; color:#fff; overflow:hidden; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow-wrap:anywhere; }
+.mini-capa.projeto img{ width:46%; filter:grayscale(1) brightness(.55); }
+.mini-capa.projeto .mini-capa-texto{ width:54%; margin-left:46%; }
+.mini-capa.projeto.sem-foto .mini-capa-texto{ width:100%; margin-left:0; }
+.mini-capa.ambiente .mini-capa-texto{ align-items:flex-end; justify-content:flex-start; text-align:left; background:linear-gradient(to top, rgba(0,0,0,.8), rgba(0,0,0,0) 70%); }
+.mini-capa.ambiente b{ font-weight:600; text-transform:uppercase; letter-spacing:.05em; }
+.mini-capa.ambiente.sem-foto{ background:#efe9dd; }
+.mini-capa.ambiente.sem-foto .mini-capa-texto{ align-items:center; justify-content:center; text-align:center; background:none; }
+.mini-capa.ambiente.sem-foto b{ color:#232323; }
 .lousa-ferr{ width:38px; padding:6px 4px; display:flex; flex-direction:column; align-items:center; gap:3px; background:#16171a; border-right:1px solid var(--lousa-borda); flex-shrink:0; }
 .lousa-ferr-btn{ width:30px; height:30px; padding:0; }
 .lousa-ferr-btn.ativa{ background:var(--destaque); color:var(--on-destaque); }
@@ -55,5 +80,5 @@ body.lousa-aberta{ overflow:hidden; }
 .lousa-dialogo-acoes .principal{ background:#e9eaec; color:#101113; border-color:#e9eaec; }
 .lousa-dialogo-acoes .perigo{ color:#ff8a8a; }
 .lousa-dialogo-erro{ margin-top:10px; padding:8px 10px; border-radius:8px; background:#5a1c1c; color:#ffd0d0; font-size:13px; }
-@media (max-width:760px){ .lousa-notas{ width:150px; } .lousa-titulo{ display:none; } }
+@media (max-width:760px){ .lousa-notas{ width:150px; } .lousa-titulo{ display:none; } .lousa-minis{ width:104px; padding:0 7px 10px; } }
 

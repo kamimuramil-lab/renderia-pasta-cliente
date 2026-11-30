@@ -137,11 +137,12 @@ $('btnIrParaPlanta').addEventListener('click', () => window.PlantaCliente.abrir(
 
 // ---------- Apresentar (modo escritório): a lousa com a(s) planta(s) e as imagens do Projeto criativo ----------
 function logoDoEscritorio(g) { return (g.iconePersonalizado && g.iconePersonalizado.url) || (g.marcaDagua && g.marcaDagua.ativa !== false && g.marcaDagua.url) || null; }
+// Na capa do projeto vai o logo (como no PDF); sem logo, o ícone.
+function logoDaCapa(g) { return (g.marcaDagua && g.marcaDagua.ativa !== false && g.marcaDagua.url) || (g.iconePersonalizado && g.iconePersonalizado.url) || null; }
+// Capa do projeto, plantas e, para cada ambiente, a capa e as imagens (sem 360°): ver lousa-capas.js.
 function itensDoProjetoCriativo() {
-  const g = estado.galeria; const itens = [];
-  (g.plantas || []).forEach((p) => itens.push({ chave: 'planta_' + p.id, rotulo: 'Planta - ' + (p.nome || 'baixa'), tipo: 'imagem', url: p.url }));
-  (estado.categoriasOrdenadas || []).forEach((cat) => cat.fotos.filter((f) => f.tipo !== '360').forEach((f) => itens.push({ chave: 'foto_' + f.id, rotulo: cat.nome + ' - ' + (window.nomeParaCliente ? window.nomeParaCliente(f) : f.nomeExibicao), tipo: 'imagem', url: f.url })));
-  return itens;
+  const g = estado.galeria;
+  return window.LousaCapas.montarRoteiro({ nomeProjeto: g.nomeProjeto, escritorio: g.nomeEscritorio, logoUrl: logoDaCapa(g), plantas: g.plantas, ambientes: estado.categoriasOrdenadas, nomeDaFoto: window.nomeParaCliente, quando: new Date() });
 }
 // Os links das imagens vencem em 1 hora e a reunião pode passar disso: pede a galeria de novo e troca os endereços (também na galeria que está
 // por baixo da lousa). No modo escritório essa leitura não conta como visita do cliente.
@@ -155,6 +156,12 @@ async function renovarLinksDasImagens() {
       if (aberta) aberta.url = n.url;
     });
   });
+  (nova.categorias || []).forEach((n) => { // as capas dos ambientes
+    if (!n.moodUrl) return;
+    mapa['mood_' + n.id] = n.moodUrl;
+    (estado.categoriasOrdenadas || []).concat(estado.galeria.categorias || []).filter((c) => c.id === n.id).forEach((c) => { c.moodUrl = n.moodUrl; });
+  });
+  if (logoDaCapa(nova)) mapa.logo = logoDaCapa(nova);
   return mapa;
 }
 function apresentarProjetoCriativo() {

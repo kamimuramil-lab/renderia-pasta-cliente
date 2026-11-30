@@ -38,8 +38,20 @@
   }
   // Fração da página que, com a página ampliada, mantém o mesmo tamanho na tela.
   const semZoom = (fracaoDaPagina, zoom) => fracaoDaPagina / (zoom || 1);
-  // Troca o endereço dos itens pelos novos (`mapa`: chave -> url).
-  function trocarLinks(itens, mapa) { itens.forEach((i) => { if (mapa && mapa[i.chave]) i.url = mapa[i.chave]; }); }
+  // Troca o endereço dos itens pelos novos (`mapa`: chave -> url). Nas capas, o endereço fica em `imagem` e `logo`.
+  function trocarLinks(itens, mapa) { itens.forEach((i) => [i, i.imagem, i.logo].forEach((ref) => { if (ref && mapa && mapa[ref.chave]) ref.url = mapa[ref.chave]; })); }
+  // Qual endereço vira a miniatura deste item (PDF e documento não têm: são desenhados).
+  const refDaMiniatura = (item) => (item.tipo === 'capa' ? item.imagem : (item.tipo === 'imagem' ? item : null));
+  // Agrupa os itens seguidos que têm o mesmo `grupo`. -> [{ grupo, indices: [] }]
+  function agrupar(itens) {
+    const grupos = [];
+    itens.forEach((item, i) => {
+      const nome = item.grupo || '';
+      const ultimo = grupos[grupos.length - 1];
+      if (ultimo && ultimo.grupo === nome) ultimo.indices.push(i); else grupos.push({ grupo: nome, indices: [i] });
+    });
+    return grupos;
+  }
   // Os links das imagens vencem em 1 hora. Falhou? Pede links novos e tenta de novo antes de desistir.
   async function carregarComRenovacao(item, { limpa, simples, renovar }) {
     let fonte = await limpa(item.url);
@@ -56,7 +68,7 @@
   // Risco (em frações) perto do ponto? (borracha)
   const riscoPerto = (risco, p, raio) => risco.pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < raio);
 
-  const api = { textoDaAta, duracao, fracao, zoomEm, riscoPerto, tamanhoDoDesenho, semZoom, trocarLinks, carregarComRenovacao, CORES, LARGURA };
+  const api = { textoDaAta, duracao, fracao, zoomEm, riscoPerto, tamanhoDoDesenho, semZoom, trocarLinks, refDaMiniatura, agrupar, carregarComRenovacao, CORES, LARGURA };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // ---------- a lousa (só no navegador) ----------
@@ -73,6 +85,7 @@
     mais: '<path d="M12 5v14M5 12h14"/>', menos: '<path d="M5 12h14"/>',
     ajustar: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
     notas: '<path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+    paginas: '<path d="M4 4h16v16H4z"/><path d="M10 4v16M6 8h2M6 12h2"/>',
     fechar: '<path d="M6 6l12 12M18 6L6 18"/>'
   };
   const svg = (n, t) => `<svg viewBox="0 0 24 24" width="${t || 17}" height="${t || 17}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONE[n]}</svg>`;
@@ -90,6 +103,7 @@
     el.id = 'lousa'; el.className = 'lousa'; el.hidden = true; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Apresentação');
     el.innerHTML = `
       <div class="lousa-topo">
+        <button type="button" class="lousa-btn" id="lousaMinisBtn" title="Mostrar/esconder as páginas (M)" aria-label="Miniaturas das páginas">${svg('paginas')}</button>
         <img id="lousaLogo" class="lousa-logo" alt="" hidden>
         <span class="lousa-titulo" id="lousaTitulo"></span>
         <span class="lousa-espaco"></span>
@@ -108,6 +122,7 @@
         <button type="button" class="lousa-btn" id="lousaSair" title="Sair (Esc)" aria-label="Sair">${svg('fechar')}</button>
       </div>
       <div class="lousa-corpo">
+        <nav class="lousa-minis" id="lousaMinis" aria-label="Páginas da apresentação"></nav>
         <div class="lousa-ferr" id="lousaFerr">
           ${ferramentas.map(([id, tit]) => `<button type="button" class="lousa-btn lousa-ferr-btn" data-ferr="${id}" title="${esc(tit)}" aria-label="${esc(tit)}">${svg(id)}</button>`).join('')}
           <span class="lousa-cores">${Object.entries(CORES).map(([n, c]) => `<button type="button" class="lousa-cor" data-cor="${n}" title="${n}" aria-label="Cor ${n}" style="background:${c}"></button>`).join('')}</span>
@@ -168,9 +183,15 @@
     })();
     return sessao.renovacao;
   }
+  const carregarDaGaleria = (ref) => carregarComRenovacao(ref, { limpa: imagemComCors, simples: imagemSimples, renovar: renovarLinks });
   async function obterFonte(item) {
     if (item.fonte) return item.fonte;
-    if (item.tipo === 'imagem') return (item.fonte = await carregarComRenovacao(item, { limpa: imagemComCors, simples: imagemSimples, renovar: renovarLinks }));
+    if (item.tipo === 'imagem') return (item.fonte = await carregarDaGaleria(item));
+    if (item.tipo === 'capa') {
+      const capa = await raiz.LousaCapas.fonteDaCapa(item, carregarDaGaleria);
+      if (!capa.incompleta) item.fonte = capa; // sem a foto, tenta de novo na próxima vez
+      return capa;
+    }
     if (item.tipo === 'pdfpag') {
       const pagina = await item.pdf.getPage(item.n);
       const v = pagina.getViewport({ scale: 1 });
@@ -188,10 +209,69 @@
       const i = S.itens.indexOf(item);
       const paginas = Array.from({ length: pdf.numPages }, (_, k) => ({ chave: `${item.chave}:p${k + 1}`, rotulo: pdf.numPages > 1 ? `${item.rotulo} · pág. ${k + 1}/${pdf.numPages}` : item.rotulo, tipo: 'pdfpag', pdf, n: k + 1 }));
       S.itens.splice(i, 1, ...paginas);
+      desenharMiniaturas();
       return obterFonte(S.itens[i]);
     }
     const bmp = await bitmapDe(await r.blob());
     return (item.fonte = { tipo: 'bitmap', bmp, w: bmp.width, h: bmp.height });
+  }
+
+  // ---------- miniaturas (coluna à esquerda, como num leitor de PDF) ----------
+  function htmlDaMiniatura(item, i) {
+    const ref = refDaMiniatura(item);
+    const img = ref ? `<img crossorigin="anonymous" loading="lazy" decoding="async" alt="" data-mini="${i}" src="${esc(ref.url)}">` : '';
+    if (item.tipo === 'capa') {
+      const modelo = item.capa.modelo + (ref ? '' : ' sem-foto');
+      return `<span class="mini-capa ${modelo}">${img}<span class="mini-capa-texto"><b>${esc(item.capa.titulo)}</b></span></span>`;
+    }
+    if (item.tipo === 'pdfpag') return `<canvas data-pdf="${i}"></canvas>`;
+    return img || '<span class="mini-vazio">Abrindo…</span>';
+  }
+  function desenharMiniaturas() {
+    const caixa = $('lousaMinis');
+    if (S.olheiro) { S.olheiro.disconnect(); S.olheiro = null; }
+    $('lousa').classList.toggle('uma-pagina', S.itens.length < 2);
+    caixa.innerHTML = agrupar(S.itens).map((g) => (g.grupo ? `<button type="button" class="lousa-grupo" data-ir="${g.indices[0]}">${esc(g.grupo)}</button>` : '')
+      + g.indices.map((i) => `<button type="button" class="lousa-pagina" data-ir="${i}" title="${esc(S.itens[i].rotulo)}" aria-label="Página ${i + 1}: ${esc(S.itens[i].rotulo)}"><span class="lousa-pagina-quadro">${htmlDaMiniatura(S.itens[i], i)}</span><span class="lousa-pagina-n">${i + 1}</span></button>`).join('')).join('');
+    const telas = caixa.querySelectorAll('canvas[data-pdf]');
+    if (!telas.length) return;
+    // páginas de PDF: desenha só as que aparecem, uma de cada vez
+    const sessao = S;
+    S.olheiro = new IntersectionObserver((entradas) => entradas.forEach((en) => {
+      if (!en.isIntersecting) return;
+      sessao.olheiro.unobserve(en.target);
+      const item = sessao.itens[Number(en.target.dataset.pdf)];
+      sessao.filaMini = (sessao.filaMini || Promise.resolve()).then(async () => {
+        if (S !== sessao || !item) return;
+        const base = item.pdf && await item.pdf.getPage(item.n);
+        const v = base.getViewport({ scale: 1 });
+        const escala = 240 / Math.max(v.width, v.height);
+        const vista = base.getViewport({ scale: escala });
+        en.target.width = Math.round(vista.width); en.target.height = Math.round(vista.height);
+        await base.render({ canvasContext: en.target.getContext('2d'), viewport: vista }).promise;
+      }).catch(() => { /* sem miniatura: o número da página continua */ });
+    }), { root: caixa, rootMargin: '200px' });
+    telas.forEach((t) => S.olheiro.observe(t));
+  }
+  // Miniatura que não carregou: 1) o link pode ter vencido (pede outro); 2) tenta sem CORS; 3) fica só o quadro.
+  async function aoFalharMiniatura(img) {
+    const sessao = S; if (!sessao || img.dataset.mini === undefined) return;
+    const item = sessao.itens[Number(img.dataset.mini)];
+    const ref = item && refDaMiniatura(item); if (!ref) return;
+    const tentativa = Number(img.dataset.tentativa || 0) + 1; img.dataset.tentativa = String(tentativa);
+    if (tentativa === 1) { await renovarLinks(); if (S === sessao) img.src = ref.url; }
+    else if (tentativa === 2) { img.removeAttribute('crossorigin'); img.src = ref.url; }
+    else img.style.visibility = 'hidden';
+  }
+  function marcarMiniatura() {
+    const caixa = $('lousaMinis');
+    caixa.querySelectorAll('.lousa-pagina').forEach((b) => {
+      const ativa = Number(b.dataset.ir) === S.idx;
+      b.classList.toggle('ativa', ativa);
+      if (ativa) { b.setAttribute('aria-current', 'page'); b.scrollIntoView({ block: 'nearest' }); } else b.removeAttribute('aria-current');
+    });
+    const grupo = agrupar(S.itens).find((g) => g.indices.includes(S.idx));
+    caixa.querySelectorAll('.lousa-grupo').forEach((b) => b.classList.toggle('ativa', !!grupo && Number(b.dataset.ir) === grupo.indices[0]));
   }
 
   // ---------- mostrar uma página ----------
@@ -217,6 +297,7 @@
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    if (fonte.tipo === 'capa') { fonte.pintar(ctx, w, h); return { canvas: c }; }
     if (fonte.tipo === 'bitmap') { ctx.drawImage(fonte.bmp, 0, 0, w, h); return { canvas: c }; }
     const tarefa = fonte.pagina.render({ canvasContext: ctx, viewport: fonte.pagina.getViewport({ scale: w / fonte.w }) });
     return { canvas: c, tarefa };
@@ -252,6 +333,7 @@
     $('lousaTitulo').textContent = item ? item.rotulo : '';
     $('lousaPg').textContent = `${S.itens.length ? S.idx + 1 : 0} / ${S.itens.length}`;
     $('lousaAnt').disabled = S.idx <= 0; $('lousaProx').disabled = S.idx >= S.itens.length - 1;
+    marcarMiniatura();
   }
   async function mostrar(i) {
     if (!S || i < 0 || i >= S.itens.length) return;
@@ -361,6 +443,8 @@
     S.zoom = v.zoom; S.tx = v.tx; S.ty = v.ty; aplicarTransformacao(); S.sujo = true; afinarDepois();
   }
   function zoomBotao(fator) { const r = $('lousaPalco').getBoundingClientRect(); const v = zoomEm({ zoom: S.zoom, tx: S.tx, ty: S.ty }, r.width / 2, r.height / 2, S.zoom * fator); S.zoom = v.zoom; S.tx = v.tx; S.ty = v.ty; aplicarTransformacao(); S.sujo = true; afinarDepois(); }
+  // a coluna muda a largura do palco: a página é ajustada de novo
+  function alternarMiniaturas() { $('lousa').classList.toggle('sem-miniaturas'); setTimeout(() => { if (S && S.pagina) mostrar(S.idx); }, 60); }
   function escolherFerramenta(f) {
     S.ferr = f; S.laser = null; S.sujo = true;
     document.querySelectorAll('#lousaFerr [data-ferr]').forEach((b) => b.classList.toggle('ativa', b.dataset.ferr === f));
@@ -459,7 +543,8 @@
     if (rasc && rasc.inicio) S.inicio = new Date(rasc.inicio);
     $('lousaLogo').hidden = !opcoes.logoUrl; if (opcoes.logoUrl) $('lousaLogo').src = opcoes.logoUrl;
     desenharPrints(); fecharDialogo(); aviso('');
-    const lousa = $('lousa'); lousa.hidden = false; document.body.classList.add('lousa-aberta');
+    const lousa = $('lousa'); lousa.classList.toggle('sem-miniaturas', window.innerWidth < 760); lousa.hidden = false; document.body.classList.add('lousa-aberta');
+    desenharMiniaturas();
     escolherFerramenta('ponteiro'); escolherCor('vermelho'); // começa no ponteiro (o lápis é escolha de quem quer deixar o traço)
     S.relogio = setInterval(() => { $('lousaTempo').textContent = duracao(Math.floor((Date.now() - S.inicio.getTime()) / 1000)); }, 1000);
     $('lousaTempo').textContent = duracao(Math.floor((Date.now() - S.inicio.getTime()) / 1000));
@@ -469,6 +554,8 @@
   function fechar() {
     if (!S) return;
     clearInterval(S.relogio); clearTimeout(S.tAfinar); S.token++;
+    if (S.olheiro) S.olheiro.disconnect();
+    $('lousaMinis').innerHTML = '';
     $('lousa').hidden = true; document.body.classList.remove('lousa-aberta');
     const dep = S.opcoes.aoFechar; S = null;
     if (dep) dep();
@@ -494,6 +581,9 @@
     $('lousaAjustar').addEventListener('click', ajustar);
     $('lousaPrint').addEventListener('click', tirarPrint);
     $('lousaNotasBtn').addEventListener('click', () => { $('lousa').classList.toggle('sem-notas'); setTimeout(() => { if (S && S.pagina) mostrar(S.idx); }, 60); });
+    $('lousaMinisBtn').addEventListener('click', alternarMiniaturas);
+    $('lousaMinis').addEventListener('click', (e) => { const b = e.target.closest('[data-ir]'); if (b && S && Number(b.dataset.ir) !== S.idx) mostrar(Number(b.dataset.ir)); });
+    $('lousaMinis').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') aoFalharMiniatura(e.target); }, true); // erro de imagem não sobe: ouve na descida
     $('lousaEncerrar').addEventListener('click', pedirEncerrar);
     $('lousaSair').addEventListener('click', pedirSair);
     $('lousaNotas').addEventListener('click', (e) => { const b = e.target.closest('[data-ins]'); if (b) inserirNota(b.dataset.ins); const rm = e.target.closest('[data-rm-print]'); if (rm) { S.prints.splice(Number(rm.dataset.rmPrint), 1); desenharPrints(); } });
@@ -514,6 +604,7 @@
       else if (k === '+' || k === '=') zoomBotao(1.25);
       else if (k === '-') zoomBotao(0.8);
       else if (k === '0') ajustar();
+      else if (k === 'm') alternarMiniaturas();
     });
   }
 
