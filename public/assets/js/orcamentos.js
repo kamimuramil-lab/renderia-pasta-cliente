@@ -131,16 +131,17 @@
   }
 
   // Ficha do produto (os mesmos campos do Memorial): foto, ambientes, quantidade, dimensões, especificações e link do produto.
-  // Só aparece o que o escritório preencheu.
+  // Só aparece o que o escritório preencheu; a exceção é "AMBIENTE:", sempre escrito (mesmo desenho do app).
   function fichaDoProduto(item) {
     const partes = [];
-    if ((item.ambientes || []).length) partes.push(`<div class="orc-chips">${item.ambientes.map((a) => `<span>${esc(a)}</span>`).join('')}</div>`);
+    const ambientes = item.ambientes || [];
+    partes.push(`<div class="orc-amb"><b>AMBIENTE:</b>${ambientes.length ? `<div class="orc-chips">${ambientes.map((a) => `<span>${esc(a)}</span>`).join('')}</div>` : '<span class="orc-vazio">—</span>'}</div>`);
     if (item.quantidade) partes.push(`<div class="orc-ficha-linha"><b>Quantidade:</b> ${esc(item.quantidade)}</div>`);
     if (item.dimensoes) partes.push(`<div class="orc-ficha-linha"><b>Dimensões:</b> ${esc(item.dimensoes)}</div>`);
     if (item.especificacoes) partes.push(`<div class="orc-ficha-linha">${esc(item.especificacoes)}</div>`);
     const produto = hrefSeguro(item.linkProduto);
     if (produto) partes.push(`<a class="orc-produto" href="${esc(produto)}" target="_blank" rel="noopener noreferrer">Ver produto ↗</a>`);
-    return partes.length ? `<div class="orc-ficha">${partes.join('')}</div>` : '';
+    return `<div class="orc-ficha">${partes.join('')}</div>`;
   }
   function miniaturaDoItem(item) {
     const fotos = item.fotos || [];
@@ -167,7 +168,8 @@
   function linha(item) {
     const href = hrefSeguro(item.url);
     const telefone = String(item.telefone || '').replace(/[^0-9+()\-\s]/g, '').trim();
-    const quem = [item.empresa, item.representante].filter(Boolean).map(esc).join(' · ');
+    // empresa, contato e telefone na mesma linha (o telefone continua clicável pra ligar)
+    const quem = [esc(item.empresa || ''), esc(item.representante || ''), telefone ? `<a href="tel:${esc(telefone)}">${esc(item.telefone)}</a>` : ''].filter(Boolean).join(' · ');
     const aberto = abertos.has(item.id);
     const comentarios = item.comentarios.map((c) => `<div class="orc-msg ${c.autor === 'cliente' ? 'minha' : 'escritorio'}"><span class="orc-msg-autor">${c.autor === 'cliente' ? 'Você' : 'Escritório'}</span>${esc(c.texto)}</div>`).join('');
     return `<article class="orc-row status-${esc(item.status)}" data-id="${esc(item.id)}">
@@ -177,7 +179,6 @@
         <div class="orc-c-texto">
         <h3>${esc(item.item)}${tagNovidade(item.id)}</h3>
         ${quem ? `<div class="orc-linha">${quem}</div>` : ''}
-        ${telefone ? `<div class="orc-linha"><a href="tel:${esc(telefone)}">${esc(item.telefone)}</a></div>` : ''}
         ${fichaDoProduto(item)}
         </div>
       </div>
@@ -185,7 +186,7 @@
         <span class="orc-abrir-slot">${href ? `<a class="orc-botao orc-abrir" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="Abrir o orçamento (arquivo do fornecedor)">Abrir ↗</a>` : ''}</span>
         <span class="orc-valor-num">${moeda(item.valor)}</span>
       </div>
-      <div class="orc-c-obs">${item.observacao ? esc(item.observacao) : '<span class="orc-vazio">—</span>'}</div>
+      <div class="orc-c-obs">${item.observacao ? esc(item.observacao) : '<span class="orc-obs-vazia">Observação</span>'}</div>
       <div class="orc-c-acoes">
         ${seletorDecisao(item)}
         ${botaoComentarios(item)}
