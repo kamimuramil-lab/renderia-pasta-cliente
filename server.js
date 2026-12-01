@@ -1472,7 +1472,7 @@ app.put('/api/app/galeria/:projetoId/meta', exigirSessaoArquiteto, exigirRecurso
 // ====================================================================
 // REGISTRO DE FOTOS PELO CELULAR (etapa 5B). A mesma tela de envio tem duas portas: o DASHBOARD (sessão da senha mestra +
 // projeto da conta) e o LINK DO PROJETO (só envia fotos daquele projeto; não expira; o escritório desativa ou troca).
-// As fotos ficam no armazenamento só até um computador com o RENDERIA confirmar que baixou (+ 7 dias). Ver lib/envios-obra.js.
+// As fotos ficam no armazenamento só até um computador com o RENDERIA confirmar que baixou (+ 1 dia). Ver lib/envios-obra.js.
 // ====================================================================
 // Limite próprio das portas de envio: um registro manda muitas fotos seguidas (o limite de login, de 20/min, travaria o envio).
 const pedidosDeEnvio = new Map();
@@ -1575,7 +1575,7 @@ app.get('/api/app/galeria/:projetoId/envios-obra', ...portasDoApp, rotaEnvio((re
 app.post('/api/app/galeria/:projetoId/envios-obra/:envioId/reservar', ...portasDoApp, rotaEnvio((req) => enviosLib.reservar(CAMINHO_DADOS, req.params.projetoId, req.params.envioId, req.body || {}, req.licencaUsuario)));
 app.post('/api/app/galeria/:projetoId/envios-obra/:envioId/confirmar', ...portasDoApp, rotaEnvio((req) => enviosLib.confirmar(CAMINHO_DADOS, req.params.projetoId, req.params.envioId, req.body || {}, req.licencaUsuario)));
 
-// Apaga o que um computador já confirmou há mais de 7 dias (e registros vazios abandonados). Roda ao ligar e a cada 6 h.
+// Apaga o que um computador já confirmou há mais de 1 dia (e registros vazios abandonados). Roda ao ligar e a cada 6 h.
 const limparEnviosDeObra = () => enviosLib.limpar(CAMINHO_DADOS, (chave) => storage.excluirArquivo(chave)).catch((e) => console.error('Limpeza das fotos de obra falhou:', e.message));
 limparEnviosDeObra();
 setInterval(limparEnviosDeObra, 6 * 60 * 60 * 1000).unref();

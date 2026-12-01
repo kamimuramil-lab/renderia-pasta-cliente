@@ -1,5 +1,5 @@
 // Registro de fotos pelo CELULAR: as duas portas (link do projeto e dashboard), reserva entre computadores, confirmação,
-// limpeza 7 dias depois e posse. Parte por HTTP real (sobe o server.js em porta livre, armazenamento local), parte pela lib
+// limpeza 1 dia depois e posse. Parte por HTTP real (sobe o server.js em porta livre, armazenamento local), parte pela lib
 // (prazos, com o relógio passado por parâmetro).
 const assert = require('assert');
 const crypto = require('crypto');
@@ -141,17 +141,17 @@ const PC_A = 'computador-aaaa'; const PC_B = 'computador-bbbb';
     assert.strictEqual(arquivos().length, 2, 'as fotos continuam na nuvem depois de confirmar');
     ok('um computador por vez; a confirmação cria UM registro sem link');
 
-    // ---------- 7 dias ----------
+    // ---------- 1 dia ----------
     const D = 24 * 3600 * 1000;
-    assert.strictEqual(envios.listarParaApagar(CAMINHO, Date.now() + 6 * D).length, 0);
-    const apagar = envios.listarParaApagar(CAMINHO, Date.now() + 8 * D);
+    assert.strictEqual(envios.listarParaApagar(CAMINHO, Date.now() + 23 * D / 24).length, 0);
+    const apagar = envios.listarParaApagar(CAMINHO, Date.now() + 25 * D / 24);
     assert.strictEqual(apagar.length, 1);
-    assert.strictEqual(await envios.limpar(CAMINHO, async () => { throw new Error('R2 fora do ar'); }, Date.now() + 8 * D), 0, 'se não apagar o arquivo, o cadastro fica pra tentar depois');
-    assert.strictEqual(envios.listarParaApagar(CAMINHO, Date.now() + 8 * D).length, 1);
-    assert.strictEqual(await envios.limpar(CAMINHO, async (k) => fs.unlinkSync(path.join(ARM, k)), Date.now() + 8 * D), 1);
+    assert.strictEqual(await envios.limpar(CAMINHO, async () => { throw new Error('R2 fora do ar'); }, Date.now() + 25 * D / 24), 0, 'se não apagar o arquivo, o cadastro fica pra tentar depois');
+    assert.strictEqual(envios.listarParaApagar(CAMINHO, Date.now() + 25 * D / 24).length, 1);
+    assert.strictEqual(await envios.limpar(CAMINHO, async (k) => fs.unlinkSync(path.join(ARM, k)), Date.now() + 25 * D / 24), 1);
     assert.strictEqual(arquivos().length, 0);
     assert.strictEqual((await api('GET', '/api/app/galeria/p1', { arq: true })).json.hub.documentos.length, 1, 'o registro continua');
-    ok('apaga só 7 dias depois da confirmação; o registro fica');
+    ok('apaga só 1 dia depois da confirmação; o registro fica');
 
     // ---------- nunca baixado nunca é apagado; abandonado no meio é liberado ----------
     const novo = envios.criarEnvio(CAMINHO, 'p1', { titulo: 'Abandonado', data: '2026-12-01' }, 'arqA');
