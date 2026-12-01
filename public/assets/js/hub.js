@@ -67,16 +67,23 @@
   const aparelhoClaro = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
   const temaEfetivo = () => lerTemaSalvo() || (aparelhoClaro() ? 'claro' : 'escuro');
   // O tema vale pra página toda (login, hub, galeria, planta) e os botões sol/lua ficam em cada topo (.btn-tema).
+  // Projeto com tema próprio (tema-projeto.js): quem manda no claro/escuro é a paleta, e o botão alterna entre os fundos de 60% e 30%.
+  const temaDoProjeto = () => (window.TemaProjeto && window.TemaProjeto.ativo() ? window.TemaProjeto : null);
   function aplicarTema() {
-    const salvo = lerTemaSalvo();
+    const projeto = temaDoProjeto();
+    const salvo = projeto ? (projeto.claro() ? 'claro' : 'escuro') : lerTemaSalvo();
     if (salvo) document.body.dataset.tema = salvo; else delete document.body.dataset.tema;
-    const claro = temaEfetivo() === 'claro';
+    const claro = projeto ? projeto.claro() : temaEfetivo() === 'claro';
     document.querySelectorAll('.btn-tema').forEach((b) => {
       b.innerHTML = svg(claro ? ICONE_LUA : ICONE_SOL, 18); // mostra pra onde vai trocar
       b.title = claro ? 'Mudar para o tema escuro' : 'Mudar para o tema claro';
     });
   }
-  document.querySelectorAll('.btn-tema').forEach((b) => b.addEventListener('click', () => { salvarTema(temaEfetivo() === 'claro' ? 'escuro' : 'claro'); aplicarTema(); }));
+  document.querySelectorAll('.btn-tema').forEach((b) => b.addEventListener('click', () => {
+    if (temaDoProjeto()) { window.TemaProjeto.alternar(); return; } // não mexe na escolha claro/escuro dos outros projetos
+    salvarTema(temaEfetivo() === 'claro' ? 'escuro' : 'claro'); aplicarTema();
+  }));
+  document.addEventListener('renderia:tema', aplicarTema);
   if (window.matchMedia) {
     const mq = window.matchMedia('(prefers-color-scheme: light)');
     (mq.addEventListener ? mq.addEventListener.bind(mq, 'change') : mq.addListener.bind(mq))(aplicarTema);

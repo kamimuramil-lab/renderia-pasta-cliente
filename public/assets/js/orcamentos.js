@@ -30,15 +30,19 @@
   const lerTema = () => { try { const t = localStorage.getItem(CHAVE_TEMA); return (t === 'claro' || t === 'escuro') ? t : null; } catch (e) { return null; } };
   const aparelhoClaro = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
   const temaEfetivo = () => lerTema() || (aparelhoClaro() ? 'claro' : 'escuro');
+  // Projeto com tema próprio (tema-projeto.js): quem manda no claro/escuro é a paleta, e o botão alterna entre os fundos de 60% e 30%.
+  const temaDoProjeto = () => (window.TemaProjeto && window.TemaProjeto.ativo() ? window.TemaProjeto : null);
   function aplicarTema() {
-    const salvo = lerTema();
+    const projeto = temaDoProjeto();
+    const salvo = projeto ? (projeto.claro() ? 'claro' : 'escuro') : lerTema();
     if (salvo) document.body.dataset.tema = salvo; else delete document.body.dataset.tema;
-    const claro = temaEfetivo() === 'claro';
+    const claro = projeto ? projeto.claro() : temaEfetivo() === 'claro';
     const d = claro ? 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z' : 'M12 17a5 5 0 100-10 5 5 0 000 10zM12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1';
     $('btnTema').innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
     $('btnTema').title = claro ? 'Mudar para o tema escuro' : 'Mudar para o tema claro';
   }
-  $('btnTema').addEventListener('click', () => { try { localStorage.setItem(CHAVE_TEMA, temaEfetivo() === 'claro' ? 'escuro' : 'claro'); } catch (e) { /* vale só nesta visita */ } aplicarTema(); });
+  document.addEventListener('renderia:tema', aplicarTema);
+  $('btnTema').addEventListener('click', () => { if (temaDoProjeto()) { window.TemaProjeto.alternar(); return; } try { localStorage.setItem(CHAVE_TEMA, temaEfetivo() === 'claro' ? 'escuro' : 'claro'); } catch (e) { /* vale só nesta visita */ } aplicarTema(); });
   if (window.matchMedia) { const mq = window.matchMedia('(prefers-color-scheme: light)'); (mq.addEventListener ? mq.addEventListener.bind(mq, 'change') : mq.addListener.bind(mq))(aplicarTema); }
   aplicarTema();
 
@@ -171,7 +175,7 @@
     // empresa, contato e telefone na mesma linha (o telefone continua clicável pra ligar)
     const quem = [esc(item.empresa || ''), esc(item.representante || ''), telefone ? `<a href="tel:${esc(telefone)}">${esc(item.telefone)}</a>` : ''].filter(Boolean).join(' · ');
     const aberto = abertos.has(item.id);
-    const comentarios = item.comentarios.map((c) => `<div class="orc-msg ${c.autor === 'cliente' ? 'minha' : 'escritorio'}"><span class="orc-msg-autor">${c.autor === 'cliente' ? 'Você' : 'Escritório'}</span>${esc(c.texto)}</div>`).join('');
+    const comentarios = item.comentarios.map((c) => `<div class="orc-msg ${c.autor === 'cliente' ? 'minha' : 'escritorio'}"><span class="orc-msg-autor">${c.autor === 'cliente' ? 'Você' : 'Escritório'}</span>${window.TextoComLinks.htmlSite(c.texto)}</div>`).join('');
     return `<article class="orc-row status-${esc(item.status)}" data-id="${esc(item.id)}">
       <label class="orc-c-somar" title="${temValor(item) ? 'Incluir este valor na soma' : 'Sem valor ainda'}"><input type="checkbox" data-somar ${somar.has(item.id) && temValor(item) ? 'checked' : ''} ${temValor(item) ? '' : 'disabled'} aria-label="Somar ${esc(item.item)}"></label>
       <div class="orc-c-item ${(item.fotos || []).length ? 'com-foto' : ''}">
@@ -385,7 +389,8 @@
       const info = await r.json();
       semLogin = info.semLogin === true;
       $('tituloLogin').textContent = `Orçamentos — ${info.nomeProjeto}`;
-      if (window.TemaCores) window.TemaCores.aplicar(info.cores); // cor de destaque do escritório (sem cor = o visual de sempre)
+      if (window.TemaProjeto) window.TemaProjeto.aplicarCores(info.cores, info.temaProjeto); // tema do projeto; sem ele, o destaque do escritório
+      else if (window.TemaCores) window.TemaCores.aplicar(info.cores);
       if (info.iconeUrl) { $('imgLogoLogin').src = info.iconeUrl; $('imgLogoOrc').src = info.iconeUrl; }
     } catch (e) { /* a tela de login continua com o título genérico */ }
     try { token = localStorage.getItem(CHAVE_TOKEN); } catch (e) { token = null; }

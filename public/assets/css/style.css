@@ -245,7 +245,10 @@ body.modo-escritorio .so-escritorio{ display:inline-flex !important; }
   padding:10px 18px; border-radius:10px; border:none; background:var(--steel-grad); color:#101214; font-weight:700; font-size:13px;
 }
 .lista-comentarios{ display:flex; flex-direction:column; gap:8px; }
-.comentario-item{ font-size:13px; color:var(--text-dim); background:var(--bg-elev); padding:9px 12px; border-radius:10px; }
+.comentario-item{ font-size:13px; color:var(--text-dim); background:var(--bg-elev); padding:9px 12px; border-radius:10px; overflow-wrap:anywhere; flex-shrink:0; }
+/* links dentro das mensagens: curtos, clicáveis e sem estourar a tela */
+.comentario-item, .orc-msg{ overflow-wrap:anywhere; min-width:0; }
+.link-texto{ color:var(--text); font-weight:700; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
 .miniatura-desenho-comentario{ max-width:160px; border-radius:8px; margin-bottom:6px; border:1px solid var(--line); }
 
 .btn-ver-historico{

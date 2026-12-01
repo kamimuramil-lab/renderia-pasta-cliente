@@ -190,7 +190,8 @@ function mostrarGaleria(galeria) {
   estado.semLogin = !!galeria.semLogin;
   aplicarModoEscritorio(galeria);
   document.body.classList.toggle('visual-novo', !!galeria.novoVisual); // servidor antigo não manda = visual de sempre
-  if (window.TemaCores) window.TemaCores.aplicar(galeria.coresEscritorio); // cor de destaque da conta (sem cor = o visual de sempre)
+  if (window.TemaProjeto) window.TemaProjeto.aplicarCores(galeria.coresEscritorio, galeria.temaProjeto); // tema do projeto; sem ele, o destaque da conta
+  else if (window.TemaCores) window.TemaCores.aplicar(galeria.coresEscritorio);
   $('btnIrParaPlanta').style.display = (window.PlantaCliente && window.PlantaCliente.temPlantaUtil(galeria)) ? 'flex' : 'none';
   $('telaLogin').style.display = 'none';
   $('telaGaleria').style.display = 'block';
@@ -564,7 +565,7 @@ function montarListaComentarios(foto) {
     lista.innerHTML = foto.comentarios.map((c) => `
       <div class="comentario-item">
         ${c.desenhoUrl ? `<img src="${c.desenhoUrl}" class="miniatura-desenho-comentario">` : ''}
-        ${escapeHtml(c.texto || (c.desenhoUrl ? '(alteração desenhada na imagem)' : ''))}
+        ${c.texto ? window.TextoComLinks.htmlSite(c.texto) : (c.desenhoUrl ? '(alteração desenhada na imagem)' : '')}
       </div>
     `).join('');
   }
@@ -757,7 +758,8 @@ async function aplicarIconePersonalizadoNaTelaDeLogin() {
     if (!resp.ok) return;
     const info = await resp.json();
     document.body.classList.toggle('visual-novo', !!info.novoVisual); // tema claro/escuro só se o dono tem o recurso
-    if (window.TemaCores) window.TemaCores.aplicar(info.cores); // a tela de login já nasce com a cor de destaque do escritório
+    if (window.TemaProjeto) window.TemaProjeto.aplicarCores(info.cores, info.temaProjeto); // a tela de login já nasce com as cores do projeto
+    else if (window.TemaCores) window.TemaCores.aplicar(info.cores);
     if (info.indisponivel) mostrarIndisponivel(info.aviso);
     if (info.iconeUrl) $('imgLogoLogin').src = info.iconeUrl;
     if (info.nomeProjeto) $('tituloLogin').textContent = `Galeria de ${info.nomeProjeto}`;

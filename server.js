@@ -347,12 +347,13 @@ async function galeriaComUrls(galeriaObj) {
       fotosExtras: await Promise.all((fotosExtras || []).map(async (f) => ({ id: f.id, url: await storage.urlTemporaria(f.r2Key) })))
     }))), plantas: await plantasMemorialComUrl(m.plantas) };
   }
-  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, ...resto } = galeriaObj;
+  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, avisos, ...resto } = galeriaObj;
   const estadoPerfil = galeria.lerEstado(CAMINHO_DADOS);
   const nomeEscritorio = galeria.nomeEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
   const contatosEscritorio = galeria.contatosEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
   const coresEscritorio = galeria.coresEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
-  return { ...resto, categorias, plantas, fotos, marcaDagua, iconePersonalizado, hub, novoVisual, nomeEscritorio, contatosEscritorio, coresEscritorio, memorial: memorialCliente };
+  const temaProjeto = novoVisual ? galeria.temaDoProjeto(galeriaObj) : null; // o tema do projeto faz parte do visual novo
+  return { ...resto, categorias, plantas, fotos, marcaDagua, iconePersonalizado, hub, novoVisual, nomeEscritorio, contatosEscritorio, coresEscritorio, temaProjeto, memorial: memorialCliente };
 }
 
 app.get('/saude', (req, res) => res.json({ ok: true, servico: 'renderia-pasta-cliente' }));
@@ -396,7 +397,8 @@ app.get('/api/app/galeria/:projetoId', exigirSessaoArquiteto, async (req, res) =
     if (g.licencaUsuario !== req.licencaUsuario) return res.status(403).json({ erro: 'Esse projeto não pertence a essa licença.' });
     // Só aqui (rota do arquiteto, dono conferido acima) a senha do cliente sai em texto: o escritório vê login e senha de cada projeto.
     // `loginOpcional` diz ao app que este servidor sabe ligar/desligar o login; `exigirLogin` = como está agora
-    res.json({ ...(await galeriaComUrls(g)), exigirLogin: g.exigirLogin !== false, loginOpcional: true, clienteSenha: galeria.senhaDoClientePeloDono(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario) });
+    // `aceitaTemaProjeto` diz ao app que este servidor conhece o tema do projeto; `temaProjetoEscolhido` = o que está gravado
+    res.json({ ...(await galeriaComUrls(g)), aceitaAvisos: true, aceitaTemaProjeto: true, temaProjetoEscolhido: galeria.temaDoProjeto(g), exigirLogin: g.exigirLogin !== false, loginOpcional: true, clienteSenha: galeria.senhaDoClientePeloDono(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario) });
   } catch (e) {
     res.status(500).json({ erro: e.message });
   }
@@ -451,6 +453,16 @@ app.put('/api/app/galeria/:projetoId/pdf-cliente', exigirSessaoArquiteto, exigir
   try {
     const { nomes, paleta, marca } = req.body || {};
     res.json({ ok: true, pdfCliente: galeria.atualizarPdfCliente(CAMINHO_DADOS, req.params.projetoId, { nomes, paleta, marca }, req.licencaUsuario) });
+  } catch (e) {
+    res.status(400).json({ erro: e.message });
+  }
+});
+
+// Tema deste projeto no site do cliente (uma das paletas, ou o padrão).
+app.put('/api/app/galeria/:projetoId/tema', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), (req, res) => {
+  try {
+    const { paleta, fundo } = req.body || {};
+    res.json({ ok: true, tema: galeria.definirTemaProjeto(CAMINHO_DADOS, req.params.projetoId, { paleta, fundo }, req.licencaUsuario) });
   } catch (e) {
     res.status(400).json({ erro: e.message });
   }
@@ -716,6 +728,17 @@ app.get('/api/app/status/:projetoId', exigirSessaoArquiteto, (req, res) => {
   // O selo do app acende também quando o cliente mexeu num orçamento (status/comentário).
   res.json({ existe: !!g, temComentarioNaoLido: g ? (g.temComentarioNaoLido || g.orcamentos.temNovidadeNaoLida) : false });
 });
+
+// SINO DO ARQUITETO: o resumo (bolinha das miniaturas) é uma chamada só pra todos os projetos da conta. "Marcar como lido" e
+// "limpar" nunca apagam comentário (ver lib/avisos.js).
+const rotaAvisos = (fazer) => (req, res) => {
+  try { res.json({ ok: true, ...fazer(req) }); }
+  catch (e) { res.status(/não foi encontrada|não encontrada/.test(e.message) ? 404 : 400).json({ erro: e.message }); }
+};
+app.get('/api/app/avisos', exigirSessaoArquiteto, rotaAvisos((req) => ({ projetos: galeria.resumoDeAvisos(CAMINHO_DADOS, req.licencaUsuario) })));
+app.get('/api/app/galeria/:projetoId/avisos', exigirSessaoArquiteto, rotaAvisos((req) => galeria.lerAvisos(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario)));
+app.post('/api/app/galeria/:projetoId/avisos/ler', exigirSessaoArquiteto, rotaAvisos((req) => galeria.marcarAvisosLidos(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.body || {})));
+app.post('/api/app/galeria/:projetoId/avisos/limpar', exigirSessaoArquiteto, rotaAvisos((req) => galeria.limparAvisos(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.body || {})));
 
 app.post('/api/app/galeria/:projetoId/fotos', exigirSessaoArquiteto, upload.single('arquivo'), async (req, res) => {
   try {
@@ -1130,7 +1153,8 @@ app.get('/api/orcamentos/:linkToken/info-publica', async (req, res) => {
     if (pers.iconeExibir && pers.iconeR2Key) iconeUrl = await storage.urlTemporaria(pers.iconeR2Key);
   } catch (e) { /* sem ícone: a página usa o padrão */ }
   const cores = galeria.coresEscritorioDaLicenca(galeria.lerEstado(CAMINHO_DADOS), g.licencaUsuario);
-  res.json({ nomeProjeto: g.nomeProjeto, iconeUrl, cores, semLogin: orcLib.entraSemLogin(CAMINHO_DADOS, req.params.linkToken) });
+  const temaProjeto = (await recursosDoDono(g)).paginaProjeto === true ? galeria.temaDoProjeto(g) : null;
+  res.json({ nomeProjeto: g.nomeProjeto, iconeUrl, cores, temaProjeto, semLogin: orcLib.entraSemLogin(CAMINHO_DADOS, req.params.linkToken) });
 });
 
 app.post('/api/orcamentos/:linkToken/login', limitarPorIP, async (req, res) => {
@@ -1196,7 +1220,8 @@ app.get('/api/cliente/:linkToken/info-publica', async (req, res) => {
   // `novoVisual`: o dono tem o recurso "Página do projeto" -> a página (inclusive o login) usa o tema claro/escuro novo.
   const cores = galeria.coresEscritorioDaLicenca(galeria.lerEstado(CAMINHO_DADOS), g.licencaUsuario); // cor de destaque da conta: a tela de login já nasce com ela
   const indisponivel = await galeriaIndisponivel(g); // assinatura do escritório vencida: a tela de login avisa e não deixa entrar
-  res.json({ nomeProjeto: g.nomeProjeto, iconeUrl, semLogin: g.exigirLogin === false, novoVisual: (await recursosDoDono(g)).paginaProjeto === true, cores, indisponivel, ...(indisponivel ? { aviso: MSG_PASTA_INDISPONIVEL } : {}) });
+  const novoVisual = (await recursosDoDono(g)).paginaProjeto === true;
+  res.json({ nomeProjeto: g.nomeProjeto, iconeUrl, semLogin: g.exigirLogin === false, novoVisual, cores, temaProjeto: novoVisual ? galeria.temaDoProjeto(g) : null, indisponivel, ...(indisponivel ? { aviso: MSG_PASTA_INDISPONIVEL } : {}) });
 });
 
 app.post('/api/cliente/:linkToken/login', limitarPorIP, async (req, res) => {
