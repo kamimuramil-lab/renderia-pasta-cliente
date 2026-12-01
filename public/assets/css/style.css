@@ -1229,3 +1229,11 @@ tr.mem-destaque td, .mem-card.mem-destaque{ animation:memDestaque 2.1s ease; }
 @media (max-width:980px){ .orc-bloco{ margin:10px 8px; } .orc-bloco .orc-row{ padding-left:10px; padding-right:10px; } .orc-bloco .orc-grupo-cab{ padding:12px; } }
 @media (max-width:520px){ .orc-filtro{ width:100%; border-radius:12px; } .orc-filtro button{ flex:1 1 auto; padding:8px 6px; font-size:12.5px; } }
 
+/* Dashboard: fotos da obra (enviar pelo celular) */
+.dash-fotos{ display:block; width:100%; margin-top:12px; padding:10px 12px; font:inherit; font-size:13.5px; font-weight:600; color:var(--text); background:transparent; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
+.dash-fotos:hover, .dash-fotos:focus-visible{ border-color:var(--steel-500); }
+.dash-btn-cheio{ display:block; width:100%; text-align:center; text-decoration:none; }
+.hidden.dash-sem, #fotosObraSemLink.hidden, .dash-link-envio.hidden, #fotosObraCompartilhar.hidden{ display:none; }
+.dash-link-envio input{ width:100%; padding:10px; font:inherit; font-size:13px; color:var(--text); background:transparent; border:1px solid var(--line); border-radius:8px; }
+.dash-link-acoes{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.dash-link-acoes button{ flex:1 1 90px; }

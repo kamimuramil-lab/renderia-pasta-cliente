@@ -11,6 +11,7 @@ const reunioesLib = require('./lib/reunioes');
 const orcLib = require('./lib/orcamentos');
 const memLib = require('./lib/memorial');
 const dashLib = require('./lib/dashboard');
+const enviosLib = require('./lib/envios-obra');
 const storage = require('./lib/storage');
 const backup = require('./lib/backup');
 const atividades = require('./lib/atividades');
@@ -346,7 +347,7 @@ async function galeriaComUrls(galeriaObj) {
       fotosExtras: await Promise.all((fotosExtras || []).map(async (f) => ({ id: f.id, url: await storage.urlTemporaria(f.r2Key) })))
     }))), plantas: await plantasMemorialComUrl(m.plantas) };
   }
-  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, ...resto } = galeriaObj;
+  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, ...resto } = galeriaObj;
   const estadoPerfil = galeria.lerEstado(CAMINHO_DADOS);
   const nomeEscritorio = galeria.nomeEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
   const contatosEscritorio = galeria.contatosEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
@@ -1467,5 +1468,129 @@ app.post('/api/app/dashboard/catalogo/excluir', exigirSessaoArquiteto, exigirRec
 app.post('/api/app/dashboard/catalogo/renomear', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaDash((req) => dashLib.renomearEmTudo(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).lista, (req.body || {}).de, (req.body || {}).para)));
 app.post('/api/app/dashboard/catalogo/remover', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaDash((req) => dashLib.removerDoCatalogo(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).lista, (req.body || {}).chave)));
 app.put('/api/app/galeria/:projetoId/meta', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaDash((req) => ({ meta: dashLib.definirMeta(CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, req.body || {}) })));
+
+// ====================================================================
+// REGISTRO DE FOTOS PELO CELULAR (etapa 5B). A mesma tela de envio tem duas portas: o DASHBOARD (sessão da senha mestra +
+// projeto da conta) e o LINK DO PROJETO (só envia fotos daquele projeto; não expira; o escritório desativa ou troca).
+// As fotos ficam no armazenamento só até um computador com o RENDERIA confirmar que baixou (+ 7 dias). Ver lib/envios-obra.js.
+// ====================================================================
+// Limite próprio das portas de envio: um registro manda muitas fotos seguidas (o limite de login, de 20/min, travaria o envio).
+const pedidosDeEnvio = new Map();
+function limitarEnvios(req, res, next) {
+  const agora = Date.now();
+  // por porta E aparelho: atrás do Render o req.ip é o do intermediário, e um limite só por ele seria dividido entre todos os escritórios
+  const quem = `${req.params.linkEnvio || req.params.linkDash || ''}|${ipDaRequisicao(req)}`;
+  const r = pedidosDeEnvio.get(quem) || { n: 0, desde: agora };
+  if (agora - r.desde > 60000) { r.n = 0; r.desde = agora; }
+  r.n++;
+  pedidosDeEnvio.set(quem, r);
+  if (pedidosDeEnvio.size > 5000) pedidosDeEnvio.clear();
+  if (r.n > 240) return res.status(429).json({ erro: 'Muitos envios em pouco tempo. Aguarde um minuto.' });
+  next();
+}
+const rotaEnvio = (fn) => async (req, res) => {
+  try { res.json(Object.assign({ ok: true }, await fn(req))); } catch (e) { res.status(e.status || 400).json({ erro: e.message }); }
+};
+async function portaDoLink(req, res, next) {
+  const achado = enviosLib.resolverLink(CAMINHO_DADOS, req.params.linkEnvio);
+  if (!achado) return res.status(404).json({ erro: 'Este link de envio não vale mais. Peça um novo ao escritório.' });
+  try { if ((await situacaoDoDashboard(achado.licencaUsuario)) !== 'ok') return res.status(403).json({ erro: MSG_PASTA_INDISPONIVEL }); }
+  catch (e) { return res.status(500).json({ erro: 'Erro conferindo a licença do escritório.' }); }
+  req.envioAlvo = Object.assign({ origem: 'link' }, achado);
+  next();
+}
+function portaDoDashboard(req, res, next) {
+  const g = galeria.lerEstado(CAMINHO_DADOS).galerias.find((x) => x.projetoId === req.params.projetoId && x.licencaUsuario === req.licencaConta);
+  if (!g) return res.status(404).json({ erro: 'Projeto não encontrado nesta conta.' });
+  req.envioAlvo = { origem: 'dashboard', projetoId: g.projetoId, licencaUsuario: g.licencaUsuario, nomeProjeto: g.nomeProjeto };
+  next();
+}
+const uploadDeObra = multer({ storage: multer.memoryStorage(), limits: { fileSize: enviosLib.LIMITE_BYTES_FOTO } });
+function receberArquivoDeObra(req, res, next) {
+  uploadDeObra.single('arquivo')(req, res, (e) => (e ? res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ erro: e.code === 'LIMIT_FILE_SIZE' ? 'Essa foto ficou grande demais.' : 'Não consegui receber a foto.' }) : next()));
+}
+const ehJpeg = (b) => !!b && b.length > 4 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+
+function rotasDeEnvio(prefixo, portas) {
+  const alvo = (req) => req.envioAlvo;
+  app.get(prefixo, ...portas, rotaEnvio((req) => {
+    const estado = galeria.lerEstado(CAMINHO_DADOS);
+    return {
+      nomeProjeto: alvo(req).nomeProjeto, nomeEscritorio: galeria.nomeEscritorioDaLicenca(estado, alvo(req).licencaUsuario),
+      envios: enviosLib.listarDoProjeto(CAMINHO_DADOS, alvo(req).projetoId, alvo(req).licencaUsuario),
+      limites: { fotosPorEnvio: enviosLib.LIMITE_FOTOS_POR_ENVIO }
+    };
+  }));
+  app.post(`${prefixo}/registros`, ...portas, rotaEnvio((req) => ({
+    envio: enviosLib.criarEnvio(CAMINHO_DADOS, alvo(req).projetoId, Object.assign({}, req.body, { origem: alvo(req).origem }), alvo(req).licencaUsuario)
+  })));
+  app.post(`${prefixo}/registros/:envioId/fotos`, ...portas, receberArquivoDeObra, rotaEnvio(async (req) => {
+    if (!req.file || !ehJpeg(req.file.buffer)) throw new enviosLib.ErroEnvio('A foto não chegou como imagem JPEG.');
+    const { projetoId, licencaUsuario } = alvo(req);
+    const chave = (req.body || {}).chave;
+    const pode = enviosLib.conferirPodeReceberFoto(CAMINHO_DADOS, projetoId, req.params.envioId, { chave, bytes: req.file.size }, licencaUsuario);
+    if (pode.jaExiste) return { envio: pode.envio, repetida: true };
+    await storage.salvarArquivo(pode.r2Key, req.file.buffer, 'image/jpeg');
+    let r;
+    try {
+      r = enviosLib.registrarFoto(CAMINHO_DADOS, projetoId, req.params.envioId, {
+        fotoId: pode.fotoId, r2Key: pode.r2Key, chave, nome: (req.body || {}).nome, bytes: req.file.size, sha1: crypto.createHash('sha1').update(req.file.buffer).digest('hex')
+      }, licencaUsuario);
+    } catch (e) { await apagarDoArmazenamento(pode.r2Key); throw e; }
+    if (r.descartar) await apagarDoArmazenamento(pode.r2Key);
+    return { envio: r.envio, repetida: r.descartar };
+  }));
+  app.post(`${prefixo}/registros/:envioId/concluir`, ...portas, rotaEnvio((req) => {
+    const envio = enviosLib.concluirEnvio(CAMINHO_DADOS, alvo(req).projetoId, req.params.envioId, alvo(req).licencaUsuario);
+    return { envio };
+  }));
+  app.delete(`${prefixo}/registros/:envioId`, ...portas, rotaEnvio(async (req) => {
+    const { projetoId, licencaUsuario } = alvo(req);
+    for (const chave of enviosLib.cancelarEnvio(CAMINHO_DADOS, projetoId, req.params.envioId, licencaUsuario)) await storage.excluirArquivo(chave);
+    enviosLib.removerEnvio(CAMINHO_DADOS, projetoId, req.params.envioId);
+    return {};
+  }));
+}
+rotasDeEnvio('/api/envio/:linkEnvio', [limitarEnvios, portaDoLink]);
+rotasDeEnvio('/api/dashboard/:linkDash/projetos/:projetoId/envio', [limitarEnvios, exigirSessaoDashboard, portaDoDashboard]);
+
+// O link do projeto, gerenciado pelo dashboard e pelo app.
+const urlDoLinkDeEnvio = (token) => (token ? `/enviar-fotos?l=${token}` : null);
+function rotasDoLinkDeEnvio(prefixo, portas, licencaDe) {
+  app.get(prefixo, ...portas, rotaEnvio((req) => ({ link: urlDoLinkDeEnvio(enviosLib.lerLink(CAMINHO_DADOS, req.params.projetoId, licencaDe(req))) })));
+  app.post(prefixo, ...portas, rotaEnvio((req) => ({ link: urlDoLinkDeEnvio(enviosLib.criarLink(CAMINHO_DADOS, req.params.projetoId, licencaDe(req), { trocar: (req.body || {}).trocar === true })) })));
+  app.delete(prefixo, ...portas, rotaEnvio((req) => { enviosLib.desativarLink(CAMINHO_DADOS, req.params.projetoId, licencaDe(req)); return { link: null }; }));
+}
+rotasDoLinkDeEnvio('/api/dashboard/:linkDash/projetos/:projetoId/link-envio', [exigirSessaoDashboard], (req) => req.licencaConta);
+const portasDoApp = [exigirSessaoArquiteto, exigirRecurso('paginaProjeto')];
+rotasDoLinkDeEnvio('/api/app/galeria/:projetoId/link-envio', portasDoApp, (req) => req.licencaUsuario);
+
+// Lado do COMPUTADOR: o que está esperando, pegar a vez, confirmar.
+app.get('/api/app/envios-obra', ...portasDoApp, rotaEnvio(async (req) => ({
+  envios: await Promise.all(enviosLib.pendentesDaConta(CAMINHO_DADOS, req.licencaUsuario, String(req.query.computador || '')).map(async (e) => ({
+    ...e, fotos: await Promise.all(e.fotos.map(async ({ r2Key, ...f }) => ({ ...f, url: await storage.urlTemporaria(r2Key) })))
+  })))
+})));
+app.get('/api/app/galeria/:projetoId/envios-obra', ...portasDoApp, rotaEnvio((req) => ({ envios: enviosLib.listarDoProjeto(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario) })));
+app.post('/api/app/galeria/:projetoId/envios-obra/:envioId/reservar', ...portasDoApp, rotaEnvio((req) => enviosLib.reservar(CAMINHO_DADOS, req.params.projetoId, req.params.envioId, req.body || {}, req.licencaUsuario)));
+app.post('/api/app/galeria/:projetoId/envios-obra/:envioId/confirmar', ...portasDoApp, rotaEnvio((req) => enviosLib.confirmar(CAMINHO_DADOS, req.params.projetoId, req.params.envioId, req.body || {}, req.licencaUsuario)));
+
+// Apaga o que um computador já confirmou há mais de 7 dias (e registros vazios abandonados). Roda ao ligar e a cada 6 h.
+const limparEnviosDeObra = () => enviosLib.limpar(CAMINHO_DADOS, (chave) => storage.excluirArquivo(chave)).catch((e) => console.error('Limpeza das fotos de obra falhou:', e.message));
+limparEnviosDeObra();
+setInterval(limparEnviosDeObra, 6 * 60 * 60 * 1000).unref();
+
+// A tela de envio (celular).
+const CAMINHO_ENVIO_HTML = path.join(__dirname, 'public', 'enviar-fotos.html');
+const ENVIO_HTML_BRUTO = fs.existsSync(CAMINHO_ENVIO_HTML) ? fs.readFileSync(CAMINHO_ENVIO_HTML, 'utf8') : '';
+app.get('/enviar-fotos', (req, res) => {
+  let nome = null;
+  const achado = enviosLib.resolverLink(CAMINHO_DADOS, req.query.l);
+  if (achado) nome = achado.nomeProjeto;
+  const html = comVersaoNosAssets(storage.MODO_LOCAL ? fs.readFileSync(CAMINHO_ENVIO_HTML, 'utf8') : ENVIO_HTML_BRUTO)
+    .split('__OG_TITULO__').join(nome ? `${String(nome).replace(/[<>&"]/g, ' ')} — Enviar fotos` : 'Enviar fotos da obra')
+    .split('__OG_IMAGEM__').join(`${req.protocol}://${req.get('host')}/assets/img/logo.jpg`);
+  res.set('Referrer-Policy', 'no-referrer').send(html); // o endereço carrega o link de envio
+});
 
 app.listen(PORTA, () => console.log(`Servidor da Pasta do Cliente rodando na porta ${PORTA}`));

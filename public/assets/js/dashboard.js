@@ -167,7 +167,8 @@
     return `<article class="dash-card" data-id="${esc(p.projetoId)}" tabindex="0" role="button" aria-label="Abrir a pasta do cliente de ${esc(p.nome)}">
       <div class="dash-capa ${p.capaUrl ? 'com-foto' : ''}" ${p.capaUrl ? `style="background-image:url('${esc(p.capaUrl)}')"` : ''}>${p.capaUrl ? '' : (iconeConta ? `<img class="dash-capa-logo" src="${esc(iconeConta)}" alt="">` : '<span>Sem capa</span>')}</div>
       <button type="button" class="dash-editar" data-editar title="Editar etiquetas (arquiteto, tipo, situação)" aria-label="Editar etiquetas de ${esc(p.nome)}">✎</button>
-      <div class="dash-corpo"><h3>${esc(p.nome)}</h3><div class="dash-chips">${chips}</div></div>
+      <div class="dash-corpo"><h3>${esc(p.nome)}</h3><div class="dash-chips">${chips}</div>
+        <button type="button" class="dash-fotos" data-fotos aria-label="Fotos da obra de ${esc(p.nome)}">📷 Fotos da obra</button></div>
     </article>`;
   }
 
@@ -220,12 +221,72 @@
     const card = e.target.closest('.dash-card');
     if (!card) return;
     if (e.target.closest('[data-editar]')) { abrirEdicao(card.dataset.id); return; }
+    if (e.target.closest('[data-fotos]')) { abrirFotosDaObra(card.dataset.id); return; }
     abrirProjeto(card.dataset.id);
   });
   $('dashLista').addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('dash-grupo-titulo')) { e.preventDefault(); alternarGrupo(e.target); return; }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('dash-card')) { e.preventDefault(); abrirProjeto(e.target.dataset.id); }
   });
+
+  // ---------- fotos da obra (enviar pelo celular) ----------
+  // "Enviar agora" usa a entrada do dashboard; o LINK DO PROJETO é pra quem não tem (e não deve ter) a senha mestra: só envia
+  // fotos daquele projeto, não expira e pode ser trocado ou desativado aqui.
+  let fotosDe = null; // projeto com a janela aberta
+  let linkDeEnvio = null;
+  const caminhoDoLink = (id) => `/api/dashboard/${LINK}/projetos/${encodeURIComponent(id)}/link-envio`;
+  const enderecoCompleto = (caminho) => new URL(caminho, window.location.origin).href;
+  function desenharLinkDeEnvio(carregando) {
+    $('fotosObraSemLink').classList.toggle('hidden', !!carregando || !!linkDeEnvio);
+    $('fotosObraComLink').classList.toggle('hidden', !!carregando || !linkDeEnvio);
+    $('fotosObraCarregando').classList.toggle('hidden', !carregando);
+    $('fotosObraUrl').value = linkDeEnvio ? enderecoCompleto(linkDeEnvio) : '';
+    $('fotosObraCompartilhar').classList.toggle('hidden', !navigator.share);
+  }
+  async function abrirFotosDaObra(id) {
+    const p = projetos.find((x) => x.projetoId === id);
+    if (!p) return;
+    fotosDe = p; linkDeEnvio = null;
+    $('fotosObraTitulo').textContent = p.nome;
+    $('fotosObraEnviar').href = `/enviar-fotos?c=${encodeURIComponent(LINK)}&p=${encodeURIComponent(id)}`;
+    desenharLinkDeEnvio(true);
+    $('modalFotosObra').classList.remove('hidden');
+    try {
+      const r = await chamar(caminhoDoLink(id));
+      if (fotosDe !== p) return;
+      linkDeEnvio = r.link; desenharLinkDeEnvio(false);
+    } catch (e) {
+      if (fotosDe === p) { desenharLinkDeEnvio(false); avisar(e.message, true); }
+    }
+  }
+  function fecharFotosDaObra() { $('modalFotosObra').classList.add('hidden'); fotosDe = null; }
+  async function mudarLinkDeEnvio(metodo, corpo, aviso) {
+    const p = fotosDe;
+    if (!p) return;
+    try {
+      const r = await chamar(caminhoDoLink(p.projetoId), enviar(metodo, corpo));
+      if (fotosDe !== p) return;
+      linkDeEnvio = r.link; desenharLinkDeEnvio(false); avisar(aviso);
+    } catch (e) { avisar(e.message, true); }
+  }
+  $('fotosObraCriar').addEventListener('click', () => mudarLinkDeEnvio('POST', {}, 'Link criado.'));
+  $('fotosObraTrocar').addEventListener('click', () => {
+    if (window.confirm('Trocar o link?\n\nO link atual para de funcionar na hora. Quem for enviar fotos vai precisar do novo.')) mudarLinkDeEnvio('POST', { trocar: true }, 'Link novo criado.');
+  });
+  $('fotosObraDesativar').addEventListener('click', () => {
+    if (window.confirm('Desativar o link?\n\nNinguém mais consegue enviar fotos por ele. As fotos já enviadas continuam.')) mudarLinkDeEnvio('DELETE', {}, 'Link desativado.');
+  });
+  $('fotosObraCopiar').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText($('fotosObraUrl').value); avisar('Link copiado.'); }
+    catch (e) { $('fotosObraUrl').select(); avisar('Não consegui copiar sozinho: o link está selecionado, copie por ele.', true); }
+  });
+  $('fotosObraCompartilhar').addEventListener('click', async () => {
+    try { await navigator.share({ title: `Enviar fotos — ${fotosDe.nome}`, text: `Use este link para enviar as fotos da obra (${fotosDe.nome}):`, url: $('fotosObraUrl').value }); }
+    catch (e) { /* a pessoa fechou a janela de compartilhar */ }
+  });
+  $('fotosObraFechar').addEventListener('click', fecharFotosDaObra);
+  $('modalFotosObra').addEventListener('click', (e) => { if (e.target === $('modalFotosObra')) fecharFotosDaObra(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modalFotosObra').classList.contains('hidden')) fecharFotosDaObra(); });
 
   // ---------- editar etiquetas ----------
   function desenharChipsEdicao() {
@@ -373,7 +434,7 @@
     try { await carregar(); avisar('Atualizado.'); } catch (e) { avisar(e.message, true); } finally { botao.disabled = false; }
   });
   function atualizarAoVoltar() {
-    if (document.hidden || $('telaDash').style.display === 'none' || editando || Date.now() - carregadoEm < 15000) return;
+    if (document.hidden || fotosDe || $('telaDash').style.display === 'none' || editando || Date.now() - carregadoEm < 15000) return;
     carregar().catch(() => { /* sem rede: fica o que já está na tela */ });
   }
   document.addEventListener('visibilitychange', atualizarAoVoltar);

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>__OG_TITULO__</title>
+<meta property="og:title" content="__OG_TITULO__">
+<meta property="og:description" content="Envio de fotos da obra para o escritório.">
+<meta property="og:image" content="__OG_IMAGEM__">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="__OG_IMAGEM__">
+<link rel="apple-touch-icon" href="__OG_IMAGEM__">
+<link rel="stylesheet" href="assets/css/enviar-fotos.css">
+</head>
+<body>
+<main class="envio">
+  <header class="topo">
+    <a class="voltar escondido" id="linkVoltar" href="#">‹ Dashboard</a>
+    <p class="escritorio" id="nomeEscritorio"></p>
+    <h1 id="nomeProjeto">Carregando…</h1>
+    <p class="sub">Novo registro de fotos</p>
+  </header>
+
+  <section class="caixa erro-geral escondido" id="erroGeral">
+    <p id="textoErroGeral"></p>
+    <a class="botao botao-principal escondido" id="linkEntrar" href="#">Entrar no dashboard</a>
+    <button type="button" class="botao escondido" id="btnRecarregar">Tentar de novo</button>
+  </section>
+
+  <section id="formulario" class="escondido">
+    <div class="caixa" id="caixaDados">
+      <label>Nome do registro<input type="text" id="campoNome" maxlength="120" autocomplete="off"></label>
+      <label>Data<input type="date" id="campoData"></label>
+      <label>Pavimento <small>(opcional)</small><input type="text" id="campoPavimento" maxlength="60" autocomplete="off"></label>
+      <label>Observação <small>(opcional)</small><textarea id="campoObs" maxlength="500" rows="2"></textarea></label>
+    </div>
+
+    <div class="caixa" id="caixaFotos">
+      <div class="botoes-fotos">
+        <label class="botao">🖼 Escolher da galeria<input type="file" id="entradaGaleria" accept="image/*" multiple></label>
+        <label class="botao">📷 Tirar foto<input type="file" id="entradaCamera" accept="image/*" capture="environment"></label>
+      </div>
+      <p class="dica">As fotos são reduzidas no próprio aparelho antes de enviar. A foto tirada por aqui pode não ficar salva na galeria do celular: para guardar uma cópia, use a câmera normal e depois "Escolher da galeria".</p>
+      <p class="aviso escondido" id="avisoFotos"></p>
+      <ul class="miniaturas" id="listaFotos"></ul>
+    </div>
+
+    <div class="barra-enviar">
+      <div class="progresso escondido" id="progresso"><div id="progressoBarra"></div></div>
+      <p class="estado" id="textoEstado" role="status" aria-live="polite"></p>
+      <button type="button" class="botao botao-principal" id="btnEnviar" disabled>Escolha as fotos</button>
+      <button type="button" class="botao botao-discreto escondido" id="btnDesistir">Descartar este envio</button>
+    </div>
+  </section>
+
+  <section class="caixa pronto escondido" id="telaPronto">
+    <h2>✓ Fotos enviadas</h2>
+    <p id="textoPronto"></p>
+    <p class="dica">Um computador do escritório com o RENDERIA aberto vai baixar as fotos para a pasta do projeto. Até lá elas ficam guardadas na nuvem. Pode fechar esta página.</p>
+    <button type="button" class="botao botao-principal" id="btnOutro">Fazer outro registro</button>
+  </section>
+
+  <section class="caixa escondido" id="caixaHistorico">
+    <h2>Envios deste projeto</h2>
+    <ul class="historico" id="listaHistorico"></ul>
+  </section>
+</main>
+<script src="assets/js/enviar-fotos.js"></script>
+</body>
+</html>

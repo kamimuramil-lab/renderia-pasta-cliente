@@ -82,6 +82,28 @@
     <div class="dash-modal-acoes"><button type="button" class="dash-btn-sec" id="dashModalCancelar">Cancelar</button><button type="button" class="dash-btn-pri" id="dashModalSalvar">Salvar</button></div>
   </div>
 </div>
+<!-- Fotos da obra: enviar agora, ou o link do projeto pra outra pessoa -->
+<div class="dash-modal hidden" id="modalFotosObra" role="dialog" aria-modal="true" aria-labelledby="fotosObraTitulo">
+  <div class="dash-modal-caixa">
+    <div class="dash-modal-topo"><strong id="fotosObraTitulo">Fotos da obra</strong><button type="button" id="fotosObraFechar" aria-label="Fechar">✕</button></div>
+    <a class="dash-btn-pri dash-btn-cheio" id="fotosObraEnviar" href="#">📷 Enviar fotos agora</a>
+    <div class="dash-campo">
+      <span class="dash-rotulo">Link para outra pessoa enviar</span>
+      <span class="dash-sublegenda">Só envia fotos deste projeto, sem a senha mestra. Não expira. Quem receber pode repassar: troque ou desative quando quiser.</span>
+      <span class="dash-sem hidden" id="fotosObraCarregando">Carregando…</span>
+      <div class="hidden" id="fotosObraSemLink"><button type="button" class="dash-btn-sec dash-btn-cheio" id="fotosObraCriar">Criar link de envio</button></div>
+      <div class="dash-link-envio hidden" id="fotosObraComLink">
+        <input type="text" id="fotosObraUrl" readonly aria-label="Link de envio">
+        <div class="dash-link-acoes">
+          <button type="button" class="dash-btn-pri hidden" id="fotosObraCompartilhar">Enviar link</button>
+          <button type="button" class="dash-btn-sec" id="fotosObraCopiar">Copiar</button>
+          <button type="button" class="dash-btn-sec" id="fotosObraTrocar">Trocar</button>
+          <button type="button" class="dash-btn-sec" id="fotosObraDesativar">Desativar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="orc-toast" id="dashToast" role="status" aria-live="polite"></div>
 
 <script src="assets/js/dashboard.js"></script>
