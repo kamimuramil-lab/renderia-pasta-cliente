@@ -194,6 +194,7 @@
       <div class="hub-doc-info">
         <div class="hub-doc-titulo">${esc(d.titulo)}${htmlTag(d.secao, d.id)}</div>
         <div class="hub-doc-meta">
+          ${/^\d{4}-\d{2}-\d{2}$/.test(d.data || '') ? `<span>${esc(d.data.split('-').reverse().join('/'))}</span>` : ''}
           ${d.pavimento ? `<span>${esc(d.pavimento)}</span>` : ''}
           ${d.secao === SEM_VERSOES ? '' : `<span>REV.${esc(d.revisao)}</span>
           <span class="hub-selo hub-selo-${esc(String(d.status).toLowerCase())}">${esc(status)}</span>`}

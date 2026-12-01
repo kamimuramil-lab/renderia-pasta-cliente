@@ -329,7 +329,7 @@ async function galeriaComUrls(galeriaObj) {
   const recursosVivos = await recursosDoDono(galeriaObj); // o que o dono tem AGORA (ao vivo, com reserva)
   const novoVisual = recursosVivos.paginaProjeto === true;
   const hub = novoVisual
-    ? { ...galeriaObj.hub, gruposExecutivo: hubLib.gruposDoExecutivo(galeriaObj.hub), capaUrl: fotoCapa ? fotoCapa.url : null }
+    ? { ...galeriaObj.hub, gruposExecutivo: hubLib.gruposDoExecutivo(galeriaObj.hub), capaUrl: fotoCapa ? fotoCapa.url : null, registroFotos: true }
     : { dadosProjeto: '', links: {}, gruposExecutivo: hubLib.gruposDoExecutivo({}), documentos: [], capaFotoId: null, capaUrl: null };
   // `orcamentos` (valores, login e senha da Pasta de Orçamentos) NUNCA sai por aqui: esta resposta vai pro app E pro cliente
   // da Pasta Cliente, e quem recebe a Pasta Cliente não pode alcançar os valores. O app lê os orçamentos por rotas próprias.
@@ -1309,7 +1309,8 @@ app.get('/api/cliente/:linkToken/galeria', exigirSessaoCliente, async (req, res)
     delete resultado.exigirLogin;
     if (req.semLogin) resultado.semLogin = true;
     // Controle interno de avisos (quem o escritório já avisou sobre cada documento) é SÓ do escritório: nunca sai pro cliente final.
-    if (resultado.hub && Array.isArray(resultado.hub.documentos)) resultado.hub = { ...resultado.hub, documentos: resultado.hub.documentos.map(({ controleInterno, ...doc }) => doc) };
+    // O mesmo vale pro registro de fotos que ainda não tem link (e pro caminho da pasta dele).
+    if (resultado.hub && Array.isArray(resultado.hub.documentos)) resultado.hub = { ...resultado.hub, documentos: hubLib.documentosParaCliente(resultado.hub.documentos) };
     delete resultado.vistoCliente;
     resultado.novidadesCliente = galeria.novidadesDoCliente(g); // bolinhas: o que mudou desde que o CLIENTE abriu cada aba (o escritório vê o mesmo, só lendo)
     if (req.somenteLeitura) resultado.modoEscritorio = true;
