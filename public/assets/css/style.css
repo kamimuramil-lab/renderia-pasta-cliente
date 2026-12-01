@@ -1210,3 +1210,19 @@ tr.mem-destaque td, .mem-card.mem-destaque{ animation:memDestaque 2.1s ease; }
 .orc-zoom-seta.esq{ left:8px; top:calc(50% - 21px); }
 .orc-zoom-seta.dir{ right:8px; top:calc(50% - 21px); }
 .orc-zoom-conta{ position:absolute; bottom:14px; left:0; right:0; text-align:center; color:#fff; font-size:13px; }
+/* Orçamentos: cada categoria é UM bloco (tarja do nome em cima, sem linha separando, e os orçamentos dentro) + filtro dos aprovados */
+.orc-bloco{ margin:14px 12px; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:rgba(128,128,128,.05); background:color-mix(in srgb, var(--text) 4%, transparent); }
+.orc-bloco .orc-grupo-cab{ border:0; padding:13px 16px; background:rgba(128,128,128,.2); background:color-mix(in srgb, var(--text) 12%, var(--bg-elev)); }
+.orc-bloco .orc-grupo-clicavel:hover, .orc-bloco .orc-grupo-clicavel:focus-visible{ background:rgba(128,128,128,.26); background:color-mix(in srgb, var(--text) 17%, var(--bg-elev)); }
+.orc-bloco .orc-row{ padding-left:9px; padding-right:9px; }
+.orc-bloco .orc-row:last-child{ border-bottom:0; }
+.orc-filtro-barra{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:0 0 12px; }
+.orc-filtro{ display:inline-flex; flex-wrap:wrap; gap:3px; padding:3px; border:1px solid var(--line); border-radius:999px; background:var(--bg-elev); }
+.orc-filtro button{ border:0; border-radius:999px; background:transparent; color:var(--text-dim); font:inherit; font-size:13.5px; font-weight:700; padding:7px 15px; cursor:pointer; }
+.orc-filtro button:hover{ color:var(--text); }
+.orc-filtro button.ativo{ background:var(--destaque); color:var(--on-destaque); }
+.orc-filtro-nota{ font-size:13px; color:var(--text-dim); }
+.orc-filtro-vazio{ padding:30px 22px; text-align:center; color:var(--text-dim); }
+@media (max-width:980px){ .orc-bloco{ margin:10px 8px; } .orc-bloco .orc-row{ padding-left:10px; padding-right:10px; } .orc-bloco .orc-grupo-cab{ padding:12px; } }
+@media (max-width:520px){ .orc-filtro{ width:100%; border-radius:12px; } .orc-filtro button{ flex:1 1 auto; padding:8px 6px; font-size:12.5px; } }
+

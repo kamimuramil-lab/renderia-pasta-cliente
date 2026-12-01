@@ -205,10 +205,14 @@
     const itens = dados.itens;
     const soma = (lista) => lista.reduce((t, i) => t + (temValor(i) ? i.valor : 0), 0);
     const marcados = itens.filter((i) => somar.has(i.id) && temValor(i));
-    const comValor = itens.filter(temValor).length;
+    const naTela = itens.filter(passaNoFiltro);
+    const comValor = naTela.filter(temValor).length;
+    const marcadosFora = marcados.filter((i) => !passaNoFiltro(i)).length;
+    const linhaDaTela = filtro === 'todos' ? '' : `<div class="orc-total-linha"><span>Total do que está aparecendo <small>(${naTela.length} ${naTela.length === 1 ? 'orçamento' : 'orçamentos'}, sem os recusados)</small></span><strong>${moeda(soma(naTela.filter((i) => i.status !== 'recusado')))}</strong></div>`;
     return `<div class="orc-total-acoes"><button type="button" class="orc-botao" data-acao-somar="todos" ${comValor ? '' : 'disabled'}>☑ Somar todos</button><button type="button" class="orc-botao" data-acao-somar="nenhum" ${marcados.length ? '' : 'disabled'}>Limpar seleção</button></div>
       <div class="orc-total-linha"><span>Total de todos os orçamentos <small>(sem os recusados)</small></span><strong>${moeda(soma(itens.filter((i) => i.status !== 'recusado')))}</strong></div>
-      <div class="orc-total-linha destaque"><span>Total dos selecionados <small>(${marcados.length} ${marcados.length === 1 ? 'orçamento' : 'orçamentos'})</small></span><strong>${moeda(soma(marcados))}</strong></div>`;
+      ${linhaDaTela}
+      <div class="orc-total-linha destaque"><span>Total dos selecionados <small>(${marcados.length} ${marcados.length === 1 ? 'orçamento' : 'orçamentos'}${marcadosFora ? `, ${marcadosFora} fora do filtro` : ''})</small></span><strong>${moeda(soma(marcados))}</strong></div>`;
   }
   const atualizarTotais = () => { const caixa = $('orcTotais'); if (caixa) caixa.innerHTML = totaisHtml(); };
 
@@ -233,25 +237,39 @@
     gravarRecolhidas();
     renderizar();
   }
+  // ---------- Filtro dos aprovados (Todos / Ocultar aprovados / Só aprovados): fica lembrado neste aparelho. Só visual. ----------
+  const FILTROS = [{ id: 'todos', nome: 'Todos' }, { id: 'sem_aprovados', nome: 'Ocultar aprovados' }, { id: 'so_aprovados', nome: 'Só aprovados' }];
+  const CHAVE_FILTRO = `renderia_orc_filtro_${LINK}`;
+  let filtro = 'todos';
+  try { const f = localStorage.getItem(CHAVE_FILTRO); if (FILTROS.some((x) => x.id === f)) filtro = f; } catch (e) { /* sem armazenamento: começa em Todos */ }
+  const passaNoFiltro = (i) => (filtro === 'so_aprovados' ? i.status === 'fechado' : (filtro === 'sem_aprovados' ? i.status !== 'fechado' : true));
+  const itensVisiveis = () => dados.itens.filter(passaNoFiltro);
+  function barraDoFiltro() {
+    const escondidos = dados.itens.length - itensVisiveis().length;
+    return `<div class="orc-filtro-barra"><div class="orc-filtro" role="group" aria-label="Filtrar orçamentos">${FILTROS.map((f) => `<button type="button" data-filtro="${f.id}" class="${f.id === filtro ? 'ativo' : ''}" aria-pressed="${f.id === filtro}">${f.nome}</button>`).join('')}</div>${escondidos ? `<span class="orc-filtro-nota">${escondidos} ${escondidos === 1 ? 'orçamento escondido' : 'orçamentos escondidos'} pelo filtro</span>` : ''}</div>`;
+  }
+
   function renderizar() {
     const itens = dados.itens;
+    const visiveis = itensVisiveis();
     if (!itens.length) { $('orcLista').innerHTML = '<div class="vazio-galeria">Ainda não há orçamentos por aqui. Volte em breve!</div>'; return; }
     // Os orçamentos ficam AGRUPADOS POR CATEGORIA (Marcenaria, Iluminação...), na ordem que o escritório definiu; cada orçamento
     // mostra o próprio status (menu de decisão). O total de cada categoria soma o que está nela (sem os recusados).
     const somaDe = (lista) => lista.filter((i) => i.status !== 'recusado').reduce((t, i) => t + (temValor(i) ? i.valor : 0), 0);
     const categorias = (dados.categorias && dados.categorias.length) ? dados.categorias : [{ id: '', nome: 'Orçamentos' }]; // servidor sem categorias: um grupo só
     const grupos = categorias.map((c) => {
-      const doGrupo = itens.filter((i) => (c.id ? i.categoriaId === c.id : true));
+      const doGrupo = visiveis.filter((i) => (c.id ? i.categoriaId === c.id : true));
       if (!doGrupo.length) return '';
       const sub = somaDe(doGrupo);
       const fechada = recolhidas.has(c.id);
       // fechada, a categoria ainda avisa se tem novidade (orçamento novo/alterado ou resposta do escritório) lá dentro
       const temNovo = fechada && doGrupo.some((i) => (novidades && novidades.tag('orcamentos', i.id)) || novasDoEscritorio(i));
-      return `<div class="orc-grupo-cab orc-grupo-clicavel" data-cat="${esc(c.id)}" role="button" tabindex="0" aria-expanded="${!fechada}" title="${fechada ? 'Mostrar' : 'Esconder'} os orçamentos desta categoria"><span class="orc-grupo-seta" aria-hidden="true">${fechada ? '▸' : '▾'}</span><span class="orc-grupo-nome">${esc(c.nome)}</span> <span>${doGrupo.length}</span>${temNovo ? '<span class="hub-novo">NOVO</span>' : ''}${sub > 0 ? `<span class="orc-grupo-soma">${moeda(sub)}</span>` : ''}</div>${fechada ? '' : doGrupo.map(linha).join('')}`;
+      return `<section class="orc-bloco"><div class="orc-grupo-cab orc-grupo-clicavel" data-cat="${esc(c.id)}" role="button" tabindex="0" aria-expanded="${!fechada}" title="${fechada ? 'Mostrar' : 'Esconder'} os orçamentos desta categoria"><span class="orc-grupo-seta" aria-hidden="true">${fechada ? '▸' : '▾'}</span><span class="orc-grupo-nome">${esc(c.nome)}</span> <span>${doGrupo.length}</span>${temNovo ? '<span class="hub-novo">NOVO</span>' : ''}${sub > 0 ? `<span class="orc-grupo-soma">${moeda(sub)}</span>` : ''}</div>${fechada ? '' : doGrupo.map(linha).join('')}</section>`;
     }).join('');
-    $('orcLista').innerHTML = `${avisoDeNovidades()}<div class="orc-tabela">
+    const semNada = visiveis.length ? '' : `<div class="orc-filtro-vazio">${filtro === 'so_aprovados' ? 'Ainda não há orçamento aprovado.' : 'Todos os orçamentos já estão aprovados.'} Escolha “Todos” para ver a lista completa.</div>`;
+    $('orcLista').innerHTML = `${avisoDeNovidades()}${barraDoFiltro()}<div class="orc-tabela">
       <div class="orc-cab"><span>Somar</span><span>Orçamento</span><span class="orc-c-valor">Valor</span><span>Observação</span><span>Decisão</span></div>
-      ${grupos}
+      ${grupos}${semNada}
       <div class="orc-totais" id="orcTotais">${totaisHtml()}</div>
     </div>`;
   }
@@ -296,6 +314,13 @@
   });
   $('orcLista').addEventListener('click', (e) => { const cab = e.target.closest('[data-cat]'); if (cab) alternarCategoria(cab.dataset.cat); });
   $('orcLista').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-filtro]');
+    if (!b || !dados) return;
+    filtro = b.dataset.filtro;
+    try { localStorage.setItem(CHAVE_FILTRO, filtro); } catch (err) { /* vale só nesta visita */ }
+    renderizar();
+  });
+  $('orcLista').addEventListener('click', (e) => {
     const b = e.target.closest('[data-acao-foto]');
     const it = b && dados && dados.itens.find((x) => x.id === b.closest('[data-id]').dataset.id);
     if (it) ampliarFotos(it.fotos, it.item);
@@ -308,7 +333,7 @@
   $('orcLista').addEventListener('click', async (e) => {
     const botaoSomar = e.target.closest('[data-acao-somar]');
     if (botaoSomar && dados) {
-      somar = botaoSomar.dataset.acaoSomar === 'todos' ? new Set(dados.itens.filter(temValor).map((i) => i.id)) : new Set();
+      somar = botaoSomar.dataset.acaoSomar === 'todos' ? new Set(itensVisiveis().filter(temValor).map((i) => i.id)) : new Set(); // "Somar todos" = todos os que estão na tela
       gravarSomar();
       $('orcLista').querySelectorAll('input[data-somar]').forEach((c) => { c.checked = somar.has(c.closest('[data-id]').dataset.id); });
       atualizarTotais();

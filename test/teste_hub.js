@@ -63,8 +63,8 @@ assert.throws(() => hub.adicionarDocumento(CAMINHO, 'projH', { secao: 'executivo
 assert.throws(() => hub.adicionarDocumento(CAMINHO, 'projH', { secao: 'inexistente', titulo: 't', url: URL1 }, DONO), /Seção/);
 assert.throws(() => hub.adicionarDocumento(CAMINHO, 'projH', { secao: 'visitas', titulo: '', url: URL1 }, DONO), /Título/);
 assert.throws(() => hub.adicionarDocumento(CAMINHO, 'projH', { secao: 'visitas', titulo: 'x', url: 'ftp://a.com/x' }, DONO), /inválido/);
-assert.throws(() => hub.adicionarDocumento(CAMINHO, 'projH', { secao: 'visitas', titulo: 'x', url: URL1, status: 'QUALQUER' }, DONO), /Status/);
-assert.throws(() => hub.adicionarDocumento(CAMINHO, 'projH', { secao: 'visitas', titulo: 'x', url: URL1, revisao: -1 }, DONO), /Revisão/);
+assert.throws(() => hub.adicionarDocumento(CAMINHO, 'projH', { secao: 'planta_original', titulo: 'x', url: URL1, status: 'QUALQUER' }, DONO), /Status/);
+assert.throws(() => hub.adicionarDocumento(CAMINHO, 'projH', { secao: 'planta_original', titulo: 'x', url: URL1, revisao: -1 }, DONO), /Revisão/);
 // seção que não é executivo ignora o grupo
 r = hub.adicionarDocumento(CAMINHO, 'projH', { secao: 'planta_original', grupo: 'lixo', titulo: 'Planta original', url: URL1 }, DONO);
 assert.strictEqual(r.documento.grupo, '');

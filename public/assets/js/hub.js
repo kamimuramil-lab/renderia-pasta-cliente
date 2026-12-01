@@ -31,7 +31,12 @@
   }
 
   function hubDe(galeria) { return (galeria && galeria.hub) || { dadosProjeto: '', links: {}, gruposExecutivo: [], documentos: [] }; }
-  function documentosDaSecao(galeria, secao) { return hubDe(galeria).documentos.filter((d) => d.secao === secao); }
+  // A aba Fotos não tem revisão nem status: todo link vale igual (mesmo um que tenha ficado marcado como antigo no passado).
+  const SEM_VERSOES = 'visitas';
+  function documentosDaSecao(galeria, secao) {
+    const docs = hubDe(galeria).documentos.filter((d) => d.secao === secao);
+    return secao === SEM_VERSOES ? docs.map((d) => ({ ...d, status: 'ATUAL' })) : docs;
+  }
   function fotosValidas(galeria) { return (galeria.fotos || []).filter((f) => !f.arquivada); }
 
   // Tem hub quando há dados do projeto, documentos ou capa. Só links não conta (eles não aparecem aqui).
@@ -190,8 +195,8 @@
         <div class="hub-doc-titulo">${esc(d.titulo)}${htmlTag(d.secao, d.id)}</div>
         <div class="hub-doc-meta">
           ${d.pavimento ? `<span>${esc(d.pavimento)}</span>` : ''}
-          <span>REV.${esc(d.revisao)}</span>
-          <span class="hub-selo hub-selo-${esc(String(d.status).toLowerCase())}">${esc(status)}</span>
+          ${d.secao === SEM_VERSOES ? '' : `<span>REV.${esc(d.revisao)}</span>
+          <span class="hub-selo hub-selo-${esc(String(d.status).toLowerCase())}">${esc(status)}</span>`}
         </div>
         ${d.observacao ? `<div class="hub-doc-obs">${esc(d.observacao)}</div>` : ''}
       </div>

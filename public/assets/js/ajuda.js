@@ -64,6 +64,12 @@
       lista: [['ATUAL', 'é a versão vigente: use esta.'], ['REVISÃO', 'está sendo revisada: espere a nova versão antes de executar ou orçar.'], ['ANTIGA', 'versão substituída: não use para obra nem orçamento.']],
       como: ['Toque em “Abrir” para ver o arquivo numa nova aba. Se ele estiver em revisão ou for antigo, o sistema avisa antes de abrir.', 'Para voltar, use o botão “Tela inicial” no topo.']
     },
+    links_fotos: {
+      titulo: 'Fotos',
+      oque: 'Aqui ficam os links das fotos do projeto, como os registros das visitas à obra.',
+      lista: [['Abrir', 'abre as fotos numa nova aba.'], ['Compartilhar', 'copia o link para você enviar a alguém.']],
+      como: ['Para voltar, use o botão “Tela inicial” no topo.']
+    },
     memorial: {
       titulo: 'Memorial de itens',
       oque: 'A lista de tudo que compõe o projeto, separada por setor, com foto, ambiente, empresa, especificações, dimensões e quantidade.',
@@ -89,7 +95,7 @@
       como: ['Uma bolinha indica orçamento novo ou atualizado desde a sua última visita.']
     }
   };
-  const TELA_DA_SECAO = { planta_original: 'documentos', conceitual: 'documentos', executivo: 'documentos', visitas: 'documentos', memorial: 'memorial' };
+  const TELA_DA_SECAO = { planta_original: 'documentos', conceitual: 'documentos', executivo: 'documentos', visitas: 'links_fotos', memorial: 'memorial' };
   const COMPLEMENTO_EXECUTIVO = 'Neste projeto executivo, confira que o arquivo é o ATUAL antes de mandar para a obra ou para um fornecedor.';
 
   let cfg = null; // { nomeProjeto, nomeEscritorio, contatos, telaAtual: () => 'inicio'|'galeria'|... , cartoes: () => ['planta_original', ...] }
