@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>__OG_TITULO__</title>
+<meta property="og:title" content="__OG_TITULO__">
+<meta property="og:description" content="Acompanhamento de obra.">
+<meta property="og:image" content="__OG_IMAGEM__">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="__OG_IMAGEM__">
+<link rel="apple-touch-icon" href="__OG_IMAGEM__">
+<link rel="stylesheet" href="assets/css/enviar-fotos.css">
+<link rel="stylesheet" href="assets/css/acompanhamento.css">
+</head>
+<body>
+<main class="envio acomp">
+  <header class="topo">
+    <p class="escritorio" id="nomeEscritorio"></p>
+    <h1 id="nomeProjeto">Carregando…</h1>
+    <p class="sub">Acompanhamento de obra</p>
+  </header>
+
+  <section class="caixa erro-geral escondido" id="erroGeral">
+    <p id="textoErroGeral"></p>
+    <button type="button" class="botao escondido" id="btnRecarregar">Tentar de novo</button>
+  </section>
+
+  <!-- LISTA DOS REGISTROS -->
+  <section id="telaLista" class="escondido">
+    <button type="button" class="botao botao-principal" id="btnNovoRegistro">＋ Novo registro</button>
+    <p class="estado" id="avisoLista" role="status"></p>
+    <ul class="registros" id="listaRegistros"></ul>
+    <p class="dica escondido" id="listaVazia">Nenhum registro ainda. Toque em "Novo registro" para começar.</p>
+  </section>
+
+  <!-- EDITOR DE UM REGISTRO -->
+  <section id="telaEditor" class="escondido">
+    <div class="barra-topo-editor">
+      <button type="button" class="botao botao-pequeno" id="btnVoltar">‹ Fechar</button>
+      <span class="situacao-salvo" id="situacaoSalvo" role="status" aria-live="polite"></span>
+    </div>
+    <div class="caixa">
+      <label>Data<input type="date" id="campoData"></label>
+      <label>Nome da loja<input type="text" id="campoLoja" maxlength="120" autocomplete="off" placeholder="Ex.: Loja Centro"></label>
+    </div>
+    <div id="blocos"></div>
+    <button type="button" class="botao" id="btnNovaNota">＋ Nova nota</button>
+    <p class="aviso escondido" id="avisoFotos"></p>
+    <input type="file" id="entradaGaleria" class="entrada-oculta" accept="image/*" multiple>
+    <input type="file" id="entradaCamera" class="entrada-oculta" accept="image/*" capture="environment">
+    <div class="barra-enviar">
+      <button type="button" class="botao botao-principal" id="btnConcluir">✓ Concluir registro</button>
+    </div>
+  </section>
+</main>
+<script src="assets/js/acompanhamento.js"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+/* Acompanhamento de obra (celular). Usa as variáveis e a base de enviar-fotos.css. */
+.acomp .registros{ list-style:none; margin-top:12px; }
+.acomp .registros li{ background:var(--caixa); border:1px solid var(--linha); border-radius:14px; padding:12px 14px; margin-bottom:10px; cursor:pointer; }
+.acomp .registros li:active{ background:var(--fundo); }
+.acomp .registros strong{ display:block; overflow-wrap:anywhere; }
+.acomp .registros .meta{ color:var(--apagado); font-size:13px; margin-top:2px; }
+.acomp .registros .trecho{ color:var(--apagado); font-size:14px; margin-top:6px; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.acomp .etiqueta{ display:inline-block; font-size:11px; font-weight:600; padding:2px 8px; border-radius:20px; border:1px solid var(--linha); color:var(--apagado); margin-left:6px; vertical-align:middle; }
+.acomp .etiqueta.concluido{ color:var(--ok); border-color:var(--ok); }
+.acomp .etiqueta.local{ color:var(--erro); border-color:var(--erro); }
+.barra-topo-editor{ position:sticky; top:0; z-index:5; display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--fundo); padding:8px 0 10px; margin-bottom:6px; }
+.botao-pequeno{ width:auto; min-height:42px; padding:6px 14px; }
+.situacao-salvo{ font-size:13px; color:var(--apagado); text-align:right; }
+.situacao-salvo.ok{ color:var(--ok); }
+.situacao-salvo.aviso-salvo{ color:var(--erro); }
+.bloco-texto{ display:block; width:100%; min-height:96px; margin:0 0 12px; padding:12px; font:inherit; font-size:16px; line-height:1.45; color:var(--texto); background:var(--caixa); border:1px solid var(--linha); border-radius:12px; resize:none; overflow:hidden; }
+.bloco-fotos{ display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin:0 0 12px; }
+.bloco-foto{ position:relative; border-radius:12px; overflow:hidden; background:var(--caixa); border:1px solid var(--linha); aspect-ratio:4/3; }
+.bloco-foto img{ width:100%; height:100%; object-fit:cover; display:block; }
+.bloco-foto .selo{ position:absolute; left:0; right:0; bottom:0; padding:3px 6px; font-size:11px; text-align:center; background:rgba(0,0,0,.72); color:#fff; }
+.bloco-foto.falhou{ border-color:var(--erro); border-width:2px; }
+.bloco-foto.falhou .selo{ background:rgba(150,35,25,.92); }
+.bloco-foto button{ position:absolute; top:4px; right:4px; width:34px; height:34px; border:0; border-radius:50%; background:rgba(0,0,0,.72); color:#fff; font-size:15px; display:flex; align-items:center; justify-content:center; }
+.entrada-oculta{ position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+.nota{ background:var(--caixa); border:1px solid var(--linha); border-radius:14px; padding:12px; margin-bottom:14px; }
+.nota-topo{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.nota-titulo{ font-size:13px; font-weight:700; color:var(--apagado); text-transform:uppercase; letter-spacing:.05em; }
+.nota-excluir{ background:none; border:0; color:var(--erro); font:inherit; font-size:13px; padding:6px 4px; }
+.nota .bloco-texto{ margin-bottom:10px; background:var(--fundo); }
+.nota-acoes{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.nota-acoes .botao{ min-height:44px; font-size:14px; }
+#btnNovaNota{ margin:2px 0 14px; }

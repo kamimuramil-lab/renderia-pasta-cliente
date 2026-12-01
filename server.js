@@ -12,6 +12,7 @@ const orcLib = require('./lib/orcamentos');
 const memLib = require('./lib/memorial');
 const dashLib = require('./lib/dashboard');
 const enviosLib = require('./lib/envios-obra');
+const acompLib = require('./lib/acompanhamento');
 const storage = require('./lib/storage');
 const backup = require('./lib/backup');
 const atividades = require('./lib/atividades');
@@ -347,7 +348,7 @@ async function galeriaComUrls(galeriaObj) {
       fotosExtras: await Promise.all((fotosExtras || []).map(async (f) => ({ id: f.id, url: await storage.urlTemporaria(f.r2Key) })))
     }))), plantas: await plantasMemorialComUrl(m.plantas) };
   }
-  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, avisos, ...resto } = galeriaObj;
+  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, acompanhamento, acompanhamentoLink, avisos, ...resto } = galeriaObj;
   const estadoPerfil = galeria.lerEstado(CAMINHO_DADOS);
   const nomeEscritorio = galeria.nomeEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
   const contatosEscritorio = galeria.contatosEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
@@ -1504,7 +1505,7 @@ const pedidosDeEnvio = new Map();
 function limitarEnvios(req, res, next) {
   const agora = Date.now();
   // por porta E aparelho: atrás do Render o req.ip é o do intermediário, e um limite só por ele seria dividido entre todos os escritórios
-  const quem = `${req.params.linkEnvio || req.params.linkDash || ''}|${ipDaRequisicao(req)}`;
+  const quem = `${req.params.linkEnvio || req.params.linkDash || req.params.linkAcomp || ''}|${ipDaRequisicao(req)}`;
   const r = pedidosDeEnvio.get(quem) || { n: 0, desde: agora };
   if (agora - r.desde > 60000) { r.n = 0; r.desde = agora; }
   r.n++;
@@ -1616,6 +1617,93 @@ app.get('/enviar-fotos', (req, res) => {
     .split('__OG_TITULO__').join(nome ? `${String(nome).replace(/[<>&"]/g, ' ')} — Enviar fotos` : 'Enviar fotos da obra')
     .split('__OG_IMAGEM__').join(`${req.protocol}://${req.get('host')}/assets/img/logo.jpg`);
   res.set('Referrer-Policy', 'no-referrer').send(html); // o endereço carrega o link de envio
+});
+
+// ====================================================================
+// ACOMPANHAMENTO DE OBRA (dez/2026): registros de texto + fotos feitos pelo arquiteto no celular, por um link do projeto (sem senha).
+// Só o escritório vê (nada vai pra página do cliente). As fotos ficam no armazenamento enquanto o registro existir. Ver lib/acompanhamento.js.
+// ====================================================================
+async function portaDoLinkAcomp(req, res, next) {
+  const achado = acompLib.resolverLink(CAMINHO_DADOS, req.params.linkAcomp);
+  if (!achado) return res.status(404).json({ erro: 'Este link de acompanhamento não vale mais. Peça um novo no RENDERIA.' });
+  try { if ((await situacaoDoDashboard(achado.licencaUsuario)) !== 'ok') return res.status(403).json({ erro: MSG_PASTA_INDISPONIVEL }); }
+  catch (e) { return res.status(500).json({ erro: 'Erro conferindo a licença do escritório.' }); }
+  req.acompAlvo = achado;
+  next();
+}
+const uploadDeAcomp = multer({ storage: multer.memoryStorage(), limits: { fileSize: acompLib.LIMITE_BYTES_FOTO } });
+function receberArquivoDeAcomp(req, res, next) {
+  uploadDeAcomp.single('arquivo')(req, res, (e) => (e ? res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ erro: e.code === 'LIMIT_FILE_SIZE' ? 'Essa foto ficou grande demais.' : 'Não consegui receber a foto.' }) : next()));
+}
+const urlDaFotoDeAcomp = (r2Key) => storage.urlTemporaria(r2Key);
+// o arquivo é enviado ao armazenamento ANTES de entrar no cadastro; se o cadastro recusar, o arquivo sobrando é apagado
+async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
+  if (!req.file || !ehJpeg(req.file.buffer)) throw new acompLib.ErroAcompanhamento('A foto não chegou como imagem JPEG.');
+  const corpo = req.body || {};
+  const pode = acompLib.conferirPodeReceberFoto(CAMINHO_DADOS, projetoId, req.params.registroId, { fotoId: corpo.chave, bytes: req.file.size }, licencaUsuario);
+  if (pode.jaExiste) return { repetida: true };
+  await storage.salvarArquivo(pode.r2Key, req.file.buffer, 'image/jpeg');
+  let r;
+  try {
+    r = acompLib.registrarFoto(CAMINHO_DADOS, projetoId, req.params.registroId, {
+      fotoId: corpo.chave, r2Key: pode.r2Key, nome: corpo.nome, bytes: req.file.size, sha1: crypto.createHash('sha1').update(req.file.buffer).digest('hex'), apos: corpo.apos
+    }, licencaUsuario);
+  } catch (e) { await apagarDoArmazenamento(pode.r2Key); throw e; }
+  if (r.descartar) await apagarDoArmazenamento(pode.r2Key);
+  return { repetida: r.descartar };
+}
+
+// Lado do CELULAR (link do projeto)
+{
+  const P = '/api/acomp/:linkAcomp';
+  const portas = [limitarEnvios, portaDoLinkAcomp];
+  const alvo = (req) => req.acompAlvo;
+  app.get(P, ...portas, rotaEnvio((req) => ({
+    nomeProjeto: alvo(req).nomeProjeto, nomeEscritorio: galeria.nomeEscritorioDaLicenca(galeria.lerEstado(CAMINHO_DADOS), alvo(req).licencaUsuario),
+    registros: acompLib.listarDoProjeto(CAMINHO_DADOS, alvo(req).projetoId, alvo(req).licencaUsuario),
+    limites: { fotosPorRegistro: acompLib.LIMITE_FOTOS_POR_REGISTRO, textoDoBloco: acompLib.LIMITE_TEXTO_DO_BLOCO }
+  })));
+  app.post(`${P}/registros`, ...portas, rotaEnvio((req) => ({ registro: acompLib.criarRegistro(CAMINHO_DADOS, alvo(req).projetoId, req.body, alvo(req).licencaUsuario) })));
+  app.get(`${P}/registros/:registroId`, ...portas, rotaEnvio(async (req) => ({
+    registro: await acompLib.obterRegistro(CAMINHO_DADOS, alvo(req).projetoId, req.params.registroId, alvo(req).licencaUsuario, urlDaFotoDeAcomp)
+  })));
+  app.put(`${P}/registros/:registroId`, ...portas, rotaEnvio((req) => ({
+    registro: acompLib.salvarRegistro(CAMINHO_DADOS, alvo(req).projetoId, req.params.registroId, req.body, alvo(req).licencaUsuario)
+  })));
+  app.post(`${P}/registros/:registroId/fotos`, ...portas, receberArquivoDeAcomp, rotaEnvio((req) => receberFotoDeAcomp(req, alvo(req))));
+  app.delete(`${P}/registros/:registroId/fotos/:fotoId`, ...portas, rotaEnvio(async (req) => {
+    const chave = acompLib.removerFoto(CAMINHO_DADOS, alvo(req).projetoId, req.params.registroId, req.params.fotoId, alvo(req).licencaUsuario);
+    if (chave) await apagarDoArmazenamento(chave);
+    return {};
+  }));
+}
+
+// Lado do APP (sessão do arquiteto): o link, a lista completa (pra copiar pra pasta do projeto e gerar PDF) e excluir registro
+{
+  const urlDoLink = (token) => (token ? `/acompanhamento?l=${token}` : null);
+  const P = '/api/app/galeria/:projetoId';
+  app.get(`${P}/link-acompanhamento`, ...portasDoApp, rotaEnvio((req) => ({ link: urlDoLink(acompLib.lerLink(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario)) })));
+  app.post(`${P}/link-acompanhamento`, ...portasDoApp, rotaEnvio((req) => ({ link: urlDoLink(acompLib.criarLink(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, { trocar: (req.body || {}).trocar === true })) })));
+  app.delete(`${P}/link-acompanhamento`, ...portasDoApp, rotaEnvio((req) => { acompLib.desativarLink(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario); return { link: null }; }));
+  app.get(`${P}/acompanhamento`, ...portasDoApp, rotaEnvio(async (req) => ({
+    registros: await acompLib.registrosCompletos(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, urlDaFotoDeAcomp)
+  })));
+  app.delete(`${P}/acompanhamento/:registroId`, ...portasDoApp, rotaEnvio(async (req) => {
+    for (const chave of acompLib.chavesDoRegistro(CAMINHO_DADOS, req.params.projetoId, req.params.registroId, req.licencaUsuario)) await apagarDoArmazenamento(chave);
+    acompLib.removerRegistro(CAMINHO_DADOS, req.params.projetoId, req.params.registroId, req.licencaUsuario);
+    return {};
+  }));
+}
+
+// A tela do celular.
+const CAMINHO_ACOMP_HTML = path.join(__dirname, 'public', 'acompanhamento.html');
+const ACOMP_HTML_BRUTO = fs.existsSync(CAMINHO_ACOMP_HTML) ? fs.readFileSync(CAMINHO_ACOMP_HTML, 'utf8') : '';
+app.get('/acompanhamento', (req, res) => {
+  const achado = acompLib.resolverLink(CAMINHO_DADOS, req.query.l);
+  const html = comVersaoNosAssets(storage.MODO_LOCAL ? fs.readFileSync(CAMINHO_ACOMP_HTML, 'utf8') : ACOMP_HTML_BRUTO)
+    .split('__OG_TITULO__').join(achado ? `${String(achado.nomeProjeto).replace(/[<>&"]/g, ' ')} — Acompanhamento` : 'Acompanhamento de obra')
+    .split('__OG_IMAGEM__').join(`${req.protocol}://${req.get('host')}/assets/img/logo.jpg`);
+  res.set('Referrer-Policy', 'no-referrer').send(html); // o endereço carrega o link
 });
 
 app.listen(PORTA, () => console.log(`Servidor da Pasta do Cliente rodando na porta ${PORTA}`));

@@ -1,0 +1,596 @@
+// Tela de ACOMPANHAMENTO DE OBRA (/acompanhamento?l=<link do projeto>), feita para o celular.
+// Cada registro = data + nome da loja + blocos de texto e fotos NA ORDEM em que foram feitos.
+// Salva sozinho: cada alteração é guardada NO APARELHO na hora (localStorage; as fotos que ainda não subiram ficam no IndexedDB) e enviada ao
+// servidor logo depois. Se a tela apagar, a rede cair ou a página fechar, nada se perde: ao voltar, o que estava guardado continua e sobe.
+(function () {
+  const LADO_MAXIMO = 2560;
+  const QUALIDADE = 0.82;
+  const ESPERA_DIGITANDO = 1200;
+  const ESPERA_RETENTATIVA = 6000;
+
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(window.location.search);
+  const LINK = params.get('l');
+  const REGISTRO_PEDIDO = params.get('r');
+  const BASE = LINK ? `/api/acomp/${encodeURIComponent(LINK)}` : null;
+
+  const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+  const novoIdBloco = () => 'bl_' + hex(9);
+  const novoIdFoto = () => 'ft_' + hex(10);
+  const hojeLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const dataBR = (iso) => String(iso || '').split('-').reverse().join('/');
+  const nFotos = (n) => `${n} ${n === 1 ? 'foto' : 'fotos'}`;
+  const mostrar = (id, sim) => $(id).classList.toggle('escondido', !sim);
+  const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // ---------- guardado no aparelho ----------
+  const CHAVE_RASCUNHOS = `acomp_rascunhos_${LINK}`;
+  function lerRascunhos() { try { return JSON.parse(localStorage.getItem(CHAVE_RASCUNHOS) || '{}') || {}; } catch (e) { return {}; } }
+  function gravarRascunhos(obj) { try { localStorage.setItem(CHAVE_RASCUNHOS, JSON.stringify(obj)); return true; } catch (e) { return false; } }
+  const memoriaFotos = new Map(); // reserva se o IndexedDB não estiver disponível
+  let dbPromessa = null;
+  function abrirDb() {
+    if (!dbPromessa) {
+      dbPromessa = new Promise((resolve) => {
+        try {
+          const pedido = indexedDB.open('renderia-acompanhamento', 1);
+          pedido.onupgradeneeded = () => pedido.result.createObjectStore('fotos');
+          pedido.onsuccess = () => resolve(pedido.result);
+          pedido.onerror = () => resolve(null);
+        } catch (e) { resolve(null); }
+      });
+    }
+    return dbPromessa;
+  }
+  async function guardarFoto(chave, valor) {
+    memoriaFotos.set(chave, valor);
+    const db = await abrirDb();
+    if (!db) return;
+    await new Promise((resolve) => { try { const t = db.transaction('fotos', 'readwrite'); t.objectStore('fotos').put(valor, chave); t.oncomplete = resolve; t.onerror = resolve; t.onabort = resolve; } catch (e) { resolve(); } });
+  }
+  async function lerFoto(chave) {
+    if (memoriaFotos.has(chave)) return memoriaFotos.get(chave);
+    const db = await abrirDb();
+    if (!db) return null;
+    return new Promise((resolve) => { try { const r = db.transaction('fotos').objectStore('fotos').get(chave); r.onsuccess = () => resolve(r.result || null); r.onerror = () => resolve(null); } catch (e) { resolve(null); } });
+  }
+  async function apagarFoto(chave) {
+    memoriaFotos.delete(chave);
+    const db = await abrirDb();
+    if (!db) return;
+    await new Promise((resolve) => { try { const t = db.transaction('fotos', 'readwrite'); t.objectStore('fotos').delete(chave); t.oncomplete = resolve; t.onerror = resolve; t.onabort = resolve; } catch (e) { resolve(); } });
+  }
+
+  // ---------- rede ----------
+  async function chamar(caminho, opcoes = {}) {
+    let resp;
+    try { resp = await fetch(BASE + caminho, opcoes); }
+    catch (e) { const erro = new Error('Sem conexão.'); erro.semRede = true; throw erro; }
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) { const erro = new Error(json.erro || 'O servidor não respondeu direito.'); erro.status = resp.status; throw erro; }
+    return json;
+  }
+  const comJson = (metodo, corpo, extra) => Object.assign({ method: metodo, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo || {}) }, extra || {});
+  const definitivo = (e) => e && !e.semRede && e.status && e.status < 500 && e.status !== 429; // erro que repetir não resolve
+
+  // ---------- o registro aberto ----------
+  // reg = { chave, id (null até o servidor criar), data, loja, concluido, sujo, versao, blocos: [{ id, tipo:'texto', texto } | { id, tipo:'foto', nome, estado:'ok'|'pendente'|'falhou', url, miniatura }] }
+  let reg = null;
+  let limites = { fotosPorRegistro: 200 };
+  let temporizadorSalvar = null;
+  let temporizadorRetentativa = null;
+  let sincronizando = false;
+  let sincronizarDeNovo = false;
+  let preparando = 0;
+  let enviandoFotos = false;
+  let filaPreparo = Promise.resolve();
+  let chaveAberta = null;
+
+  const chaveLocal = (r) => r.id || ('novo_' + r.chave);
+  function paraRascunho(r) {
+    return {
+      chave: r.chave, id: r.id, data: r.data, loja: r.loja, concluido: !!r.concluido, sujo: !!r.sujo,
+      blocos: r.blocos.map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado }))
+    };
+  }
+  function guardarLocal() {
+    if (!reg) return;
+    const todos = lerRascunhos();
+    if (reg.id) delete todos['novo_' + reg.chave];
+    todos[chaveLocal(reg)] = paraRascunho(reg);
+    if (!gravarRascunhos(todos)) situacao('⚠ O celular não deixou guardar uma cópia; mantenha esta página aberta.', 'aviso-salvo');
+  }
+  function esquecerLocal(r) {
+    const todos = lerRascunhos();
+    delete todos[chaveLocal(r)]; delete todos['novo_' + r.chave];
+    gravarRascunhos(todos);
+  }
+
+  function situacao(texto, classe) { const el = $('situacaoSalvo'); el.textContent = texto; el.className = 'situacao-salvo' + (classe ? ' ' + classe : ''); }
+  function atualizarSituacao() {
+    if (!reg) return;
+    const fotosFaltando = reg.blocos.filter((b) => b.tipo === 'foto' && b.estado !== 'ok').length;
+    if (preparando) return situacao(`Preparando ${nFotos(preparando)}…`);
+    if (enviandoFotos) return situacao(`Enviando fotos (${fotosFaltando} restante${fotosFaltando === 1 ? '' : 's'})…`);
+    if (sincronizando) return situacao('Salvando…');
+    if (reg.sujo || fotosFaltando) {
+      if (reg.ultimoErroDefinitivo) return situacao(`⚠ ${reg.ultimoErroDefinitivo}`, 'aviso-salvo');
+      return situacao(reg.semRede ? '⚠ Sem conexão: guardado no celular. Envia sozinho quando o sinal voltar.' : 'Alterações ainda não enviadas…', reg.semRede ? 'aviso-salvo' : '');
+    }
+    situacao('✓ Salvo', 'ok');
+  }
+
+  // ---------- desenhar o editor ----------
+  function autoAltura(ta) { ta.style.height = 'auto'; ta.style.height = Math.max(96, ta.scrollHeight + 2) + 'px'; }
+
+  // Uma NOTA = um bloco de texto + as fotos que vêm logo depois dele (até o próximo texto).
+  function normalizarNotas(r) {
+    if (!r.blocos.length || r.blocos[0].tipo !== 'texto') r.blocos.unshift({ id: novoIdBloco(), tipo: 'texto', texto: '' });
+  }
+  function notasDe(r) {
+    const notas = [];
+    r.blocos.forEach((b) => { if (b.tipo === 'texto') notas.push({ texto: b, fotos: [] }); else if (notas.length) notas[notas.length - 1].fotos.push(b); });
+    return notas;
+  }
+  let notaAlvo = null; // a nota que pediu as fotos (id do bloco de texto dela)
+
+  function desenharFoto(b) {
+    const caixa = document.createElement('div');
+    caixa.className = 'bloco-foto' + (b.estado === 'falhou' ? ' falhou' : '');
+    const img = document.createElement('img');
+    img.alt = b.nome || 'foto'; img.loading = 'lazy';
+    img.src = b.miniatura || b.url || '';
+    img.addEventListener('error', () => { if (!b.recarregado && reg.id) { b.recarregado = true; recarregarLinks(); } });
+    caixa.appendChild(img);
+    if (b.estado !== 'ok') { const selo = document.createElement('span'); selo.className = 'selo'; selo.textContent = b.estado === 'falhou' ? 'não enviou — toque para tentar' : 'ainda não enviada'; caixa.appendChild(selo); }
+    if (b.estado === 'falhou') caixa.addEventListener('click', () => { b.estado = 'pendente'; desenharBlocos(); enviarFotosPendentes(); });
+    const x = document.createElement('button');
+    x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Tirar esta foto');
+    x.addEventListener('click', (ev) => { ev.stopPropagation(); tirarFoto(b); });
+    caixa.appendChild(x);
+    return caixa;
+  }
+  function botaoDaNota(texto, aoClicar) {
+    const bt = document.createElement('button');
+    bt.type = 'button'; bt.className = 'botao'; bt.textContent = texto;
+    bt.addEventListener('click', aoClicar);
+    return bt;
+  }
+
+  function desenharBlocos() {
+    const area = $('blocos');
+    area.textContent = '';
+    const notas = notasDe(reg);
+    notas.forEach((nota, i) => {
+      const b = nota.texto;
+      const cartao = document.createElement('div');
+      cartao.className = 'nota'; cartao.dataset.nota = b.id;
+      const topo = document.createElement('div'); topo.className = 'nota-topo';
+      const titulo = document.createElement('span'); titulo.className = 'nota-titulo'; titulo.textContent = 'Nota ' + (i + 1);
+      topo.appendChild(titulo);
+      if (notas.length > 1) {
+        const x = document.createElement('button');
+        x.type = 'button'; x.className = 'nota-excluir'; x.textContent = '✕ Excluir nota'; x.setAttribute('aria-label', 'Excluir a nota ' + (i + 1));
+        x.addEventListener('click', () => excluirNota(b));
+        topo.appendChild(x);
+      }
+      cartao.appendChild(topo);
+      const ta = document.createElement('textarea');
+      ta.className = 'bloco-texto'; ta.value = b.texto; ta.dataset.id = b.id; ta.rows = 3; ta.maxLength = 20000;
+      ta.placeholder = 'Escreva a nota aqui. As fotos dela entram logo abaixo.';
+      ta.addEventListener('input', () => { b.texto = ta.value; autoAltura(ta); alterou(); });
+      cartao.appendChild(ta);
+      requestAnimationFrame(() => autoAltura(ta));
+      if (nota.fotos.length) {
+        const grade = document.createElement('div'); grade.className = 'bloco-fotos';
+        nota.fotos.forEach((f) => grade.appendChild(desenharFoto(f)));
+        cartao.appendChild(grade);
+      }
+      const acoes = document.createElement('div'); acoes.className = 'nota-acoes';
+      acoes.appendChild(botaoDaNota('🖼 Fotos da galeria', () => { notaAlvo = b.id; $('entradaGaleria').click(); }));
+      acoes.appendChild(botaoDaNota('📷 Tirar foto', () => { notaAlvo = b.id; $('entradaCamera').click(); }));
+      cartao.appendChild(acoes);
+      area.appendChild(cartao);
+    });
+    atualizarSituacao();
+  }
+
+  // Nota nova no fim (se a última ainda está vazia, é nela que se escreve)
+  function novaNota() {
+    if (!reg) return;
+    const notas = notasDe(reg);
+    const ultima = notas[notas.length - 1];
+    let alvo;
+    if (ultima && !ultima.texto.texto.trim() && !ultima.fotos.length) alvo = ultima.texto.id;
+    else {
+      alvo = novoIdBloco();
+      reg.blocos.push({ id: alvo, tipo: 'texto', texto: '' });
+      desenharBlocos(); alterou();
+    }
+    const ta = document.querySelector('.bloco-texto[data-id="' + alvo + '"]');
+    if (ta) { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); ta.focus(); }
+  }
+
+  async function excluirNota(b) {
+    const nota = notasDe(reg).find((n) => n.texto === b);
+    if (!nota) return;
+    const algo = b.texto.trim() || nota.fotos.length;
+    if (algo && !window.confirm('Excluir esta nota' + (nota.fotos.length ? ' e as ' + nFotos(nota.fotos.length) + ' dela' : '') + '?\n\nNão dá para desfazer.')) return;
+    const r = reg;
+    try {
+      for (const f of nota.fotos) if (f.estado === 'ok' && r.id) await chamar('/registros/' + encodeURIComponent(r.id) + '/fotos/' + encodeURIComponent(f.id), { method: 'DELETE' }).catch((e) => { if (e.status !== 404) throw e; });
+    } catch (e) { situacao('⚠ Não consegui excluir as fotos agora: ' + e.message, 'aviso-salvo'); return; }
+    for (const f of nota.fotos) { await apagarFoto(r.chave + ':' + f.id); if (f.miniatura) URL.revokeObjectURL(f.miniatura); }
+    const ids = new Set([b.id, ...nota.fotos.map((f) => f.id)]);
+    r.blocos = r.blocos.filter((x) => !ids.has(x.id));
+    normalizarNotas(r);
+    desenharBlocos(); alterou();
+  }
+
+  async function recarregarLinks() { // os endereços das fotos duram 1 h: pede de novo
+    try {
+      const r = (await chamar(`/registros/${encodeURIComponent(reg.id)}`)).registro;
+      const porId = new Map(r.blocos.filter((b) => b.tipo === 'foto').map((b) => [b.id, b.url]));
+      reg.blocos.forEach((b) => { if (b.tipo === 'foto' && porId.has(b.id)) b.url = porId.get(b.id); });
+      desenharBlocos();
+    } catch (e) { /* sem rede: a foto aparece depois */ }
+  }
+
+  // ---------- alterações e salvamento ----------
+  function alterou() {
+    if (!reg) return;
+    reg.sujo = true; reg.versao = (reg.versao || 0) + 1;
+    reg.ultimoErroDefinitivo = '';
+    guardarLocal();
+    atualizarSituacao();
+    clearTimeout(temporizadorSalvar);
+    temporizadorSalvar = setTimeout(() => sincronizar(), ESPERA_DIGITANDO);
+  }
+
+  function corpoDoRegistro() {
+    return {
+      data: reg.data, loja: reg.loja, concluido: !!reg.concluido,
+      blocos: reg.blocos.filter((b) => b.tipo === 'texto' || b.estado === 'ok').map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto' }))
+    };
+  }
+
+  // `fechando`: a página está sumindo (keepalive deixa o pedido terminar mesmo assim)
+  async function sincronizar({ fechando } = {}) {
+    if (!reg) return;
+    clearTimeout(temporizadorSalvar); clearTimeout(temporizadorRetentativa);
+    if (sincronizando) { sincronizarDeNovo = true; return; }
+    if (!reg.sujo) return;
+    if (!reg.data) { reg.ultimoErroDefinitivo = 'Informe a data do registro.'; atualizarSituacao(); return; }
+    sincronizando = true; atualizarSituacao();
+    const r = reg; const versao = r.versao;
+    try {
+      if (!r.id) {
+        const criado = await chamar('/registros', comJson('POST', { chave: r.chave, data: r.data, loja: r.loja }, fechando ? { keepalive: true } : null));
+        const todos = lerRascunhos(); delete todos['novo_' + r.chave]; gravarRascunhos(todos);
+        r.id = criado.registro.id;
+        if (r === reg) history.replaceState(null, '', `${location.pathname}?l=${encodeURIComponent(LINK)}&r=${encodeURIComponent(r.id)}`);
+      }
+      await chamar(`/registros/${encodeURIComponent(r.id)}`, comJson('PUT', corpoDoRegistro(), fechando ? { keepalive: true } : null));
+      r.semRede = false; r.ultimoErroDefinitivo = '';
+      if (r.versao === versao) { r.sujo = false; }
+      if (r === reg) guardarLocal();
+    } catch (e) {
+      r.semRede = !!e.semRede;
+      if (definitivo(e)) r.ultimoErroDefinitivo = e.message;
+      else { clearTimeout(temporizadorRetentativa); temporizadorRetentativa = setTimeout(() => sincronizar(), ESPERA_RETENTATIVA); }
+    } finally {
+      sincronizando = false;
+      if (r === reg) { atualizarSituacao(); guardarLocal(); }
+      if (sincronizarDeNovo) { sincronizarDeNovo = false; if (reg && reg.sujo && !reg.ultimoErroDefinitivo) sincronizar(); }
+    }
+    if (reg === r && !r.sujo) enviarFotosPendentes();
+  }
+
+  // ---------- fotos ----------
+  function abrirImagem(arquivo) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(arquivo);
+      const img = new Image();
+      img.onload = () => resolve({ img, soltar: () => URL.revokeObjectURL(url) });
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('este aparelho não conseguiu abrir o formato dessa foto')); };
+      img.src = url;
+    });
+  }
+  function desenhar(img, lado) {
+    const escala = Math.min(1, lado / Math.max(img.naturalWidth, img.naturalHeight));
+    const tela = document.createElement('canvas');
+    tela.width = Math.max(1, Math.round(img.naturalWidth * escala));
+    tela.height = Math.max(1, Math.round(img.naturalHeight * escala));
+    const ctx = tela.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, tela.width, tela.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, tela.width, tela.height);
+    return tela;
+  }
+  const paraJpeg = (tela, q) => new Promise((resolve, reject) => tela.toBlob((b) => { tela.width = tela.height = 1; if (b) resolve(b); else reject(new Error('o aparelho ficou sem memória para preparar a foto')); }, 'image/jpeg', q));
+  const blobParaUrl = (blob) => URL.createObjectURL(blob);
+
+  function acrescentarFotos(lista, idNota) {
+    const arquivos = Array.from(lista || []);
+    if (!arquivos.length || !reg) return;
+    const meu = reg;
+    preparando += arquivos.length;
+    $('avisoFotos').textContent = ''; mostrar('avisoFotos', false);
+    atualizarSituacao();
+    const falhas = []; let sobraram = 0;
+    filaPreparo = filaPreparo.then(async () => {
+      for (const arquivo of arquivos) {
+        try {
+          const totalFotos = meu.blocos.filter((b) => b.tipo === 'foto').length;
+          if (totalFotos >= (limites.fotosPorRegistro || 200)) { sobraram++; }
+          else {
+            const { img, soltar } = await abrirImagem(arquivo);
+            let blob; let mini;
+            try { blob = await paraJpeg(desenhar(img, LADO_MAXIMO), QUALIDADE); mini = await paraJpeg(desenhar(img, 480), 0.7); } finally { soltar(); }
+            const id = novoIdFoto();
+            const nome = String(arquivo.name || 'foto').replace(/\.[^.]*$/, '') + '.jpg';
+            await guardarFoto(`${meu.chave}:${id}`, { blob, mini, nome });
+            if (reg !== meu) { await apagarFoto(`${meu.chave}:${id}`); continue; }
+            inserirFoto({ id, tipo: 'foto', nome, estado: 'pendente', miniatura: blobParaUrl(mini) }, idNota);
+          }
+        } catch (e) { falhas.push(`${arquivo.name || 'foto'}: ${e.message}`); }
+        preparando--;
+        if (reg === meu) atualizarSituacao();
+      }
+      if (reg === meu) {
+        const avisos = [];
+        if (falhas.length) avisos.push(`Não entraram: ${falhas.slice(0, 3).join('; ')}${falhas.length > 3 ? ` e mais ${falhas.length - 3}` : ''}.`);
+        if (sobraram) avisos.push(`Cada registro aceita até ${limites.fotosPorRegistro} fotos: ${sobraram} ficaram de fora. Faça outro registro.`);
+        $('avisoFotos').textContent = avisos.join(' '); mostrar('avisoFotos', !!avisos.length);
+      }
+      enviarFotosPendentes();
+    });
+  }
+
+  // a foto entra no fim da nota que pediu (depois da última foto dela); sem nota válida, no fim do registro
+  function inserirFoto(bloco, idNota) {
+    let pos = reg.blocos.length;
+    const ini = reg.blocos.findIndex((b) => b.tipo === 'texto' && b.id === idNota);
+    if (ini >= 0) { pos = ini + 1; while (pos < reg.blocos.length && reg.blocos[pos].tipo === 'foto') pos++; }
+    reg.blocos.splice(pos, 0, bloco);
+    reg.sujo = true; reg.versao = (reg.versao || 0) + 1;
+    guardarLocal();
+    desenharBlocos();
+  }
+
+  async function enviarFotosPendentes() {
+    if (enviandoFotos || !reg) return;
+    const r = reg;
+    enviandoFotos = true; atualizarSituacao();
+    manterTelaLigada(true);
+    try {
+      for (;;) {
+        if (reg !== r) break;
+        if (r.sujo || !r.id) { await sincronizarAgora(); if (r.sujo || !r.id) break; } // o registro precisa existir no servidor antes da foto
+        const b = r.blocos.find((x) => x.tipo === 'foto' && x.estado === 'pendente');
+        if (!b) break;
+        const guardada = await lerFoto(`${r.chave}:${b.id}`);
+        if (!guardada) { b.estado = 'falhou'; guardarLocal(); desenharBlocos(); continue; }
+        const anterior = r.blocos[r.blocos.indexOf(b) - 1];
+        const form = new FormData();
+        form.append('chave', b.id); form.append('nome', b.nome || guardada.nome || 'foto.jpg');
+        if (anterior) form.append('apos', anterior.id);
+        form.append('arquivo', guardada.blob, b.nome || 'foto.jpg');
+        try {
+          await chamar(`/registros/${encodeURIComponent(r.id)}/fotos`, { method: 'POST', body: form });
+          b.estado = 'ok'; r.semRede = false;
+          await apagarFoto(`${r.chave}:${b.id}`);
+          r.sujo = true; r.versao = (r.versao || 0) + 1; // a ordem final vai no próximo salvamento
+          guardarLocal();
+          if (reg === r) desenharBlocos();
+          await sincronizarAgora();
+        } catch (e) {
+          if (e.semRede || !definitivo(e)) { r.semRede = !!e.semRede; clearTimeout(temporizadorRetentativa); temporizadorRetentativa = setTimeout(() => enviarFotosPendentes(), ESPERA_RETENTATIVA); break; }
+          b.estado = 'falhou'; r.ultimoErroDefinitivo = e.message; guardarLocal(); if (reg === r) desenharBlocos();
+        }
+      }
+    } finally {
+      enviandoFotos = false;
+      manterTelaLigada(false);
+      if (reg === r) atualizarSituacao();
+    }
+  }
+  const sincronizarAgora = async () => { clearTimeout(temporizadorSalvar); if (sincronizando) { await esperarFim(); } if (reg && reg.sujo) await sincronizar(); if (sincronizando) await esperarFim(); };
+  async function esperarFim() { for (let i = 0; i < 400 && sincronizando; i++) await esperar(50); }
+
+  async function tirarFoto(b) {
+    if (!window.confirm('Tirar esta foto do registro?\n\nEla some do registro (a cópia que está na galeria do seu celular não muda).')) return;
+    const r = reg;
+    try {
+      if (b.estado === 'ok' && r.id) await chamar(`/registros/${encodeURIComponent(r.id)}/fotos/${encodeURIComponent(b.id)}`, { method: 'DELETE' });
+    } catch (e) { if (e.status !== 404) { situacao(`⚠ Não consegui tirar a foto agora: ${e.message}`, 'aviso-salvo'); return; } }
+    await apagarFoto(`${r.chave}:${b.id}`);
+    if (b.miniatura) URL.revokeObjectURL(b.miniatura);
+    r.blocos = r.blocos.filter((x) => x !== b);
+    normalizarNotas(r);
+    desenharBlocos();
+    alterou();
+  }
+
+  let travaDeTela = null;
+  async function manterTelaLigada(sim) {
+    try {
+      if (sim && navigator.wakeLock) travaDeTela = await navigator.wakeLock.request('screen');
+      else if (!sim && travaDeTela) { await travaDeTela.release(); travaDeTela = null; }
+    } catch (e) { /* nem todo aparelho deixa */ }
+  }
+
+  // ---------- telas ----------
+  function aberturaDoEditor() {
+    mostrar('telaLista', false); mostrar('erroGeral', false); mostrar('telaEditor', true);
+    $('campoData').value = reg.data; $('campoLoja').value = reg.loja;
+    mostrar('avisoFotos', false);
+    desenharBlocos();
+    window.scrollTo(0, 0);
+    chaveAberta = chaveLocal(reg);
+  }
+
+  function novoRegistro() {
+    reg = { chave: 'r' + hex(10), id: null, data: hojeLocal(), loja: '', concluido: false, sujo: true, versao: 1, blocos: [{ id: novoIdBloco(), tipo: 'texto', texto: '' }] };
+    guardarLocal();
+    aberturaDoEditor();
+    sincronizar(); // já cria o registro no servidor: a partir daqui nada se perde
+  }
+
+  // Abre um registro: o servidor vale, a não ser que este aparelho tenha algo guardado que ainda não subiu.
+  async function abrirRegistro(id) {
+    const local = lerRascunhos()[id];
+    let doServidor = null;
+    try { doServidor = (await chamar(`/registros/${encodeURIComponent(id)}`)).registro; }
+    catch (e) { if (!local) throw e; }
+    if (local && local.sujo) {
+      reg = { chave: local.chave, id: local.id, data: local.data, loja: local.loja, concluido: !!local.concluido, sujo: true, versao: 1, blocos: [] };
+      const urls = new Map(((doServidor && doServidor.blocos) || []).filter((b) => b.tipo === 'foto').map((b) => [b.id, b.url]));
+      for (const b of local.blocos) {
+        if (b.tipo === 'texto') reg.blocos.push({ id: b.id, tipo: 'texto', texto: b.texto });
+        else {
+          const nb = { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado, url: urls.get(b.id) };
+          if (b.estado !== 'ok') { const g = await lerFoto(`${local.chave}:${b.id}`); if (g && g.mini) nb.miniatura = blobParaUrl(g.mini); else nb.estado = nb.estado === 'ok' ? 'ok' : 'falhou'; }
+          if (b.estado === 'ok' && !nb.url) continue; // a foto saiu do servidor: não volta sozinha
+          reg.blocos.push(nb);
+        }
+      }
+      // fotos que o servidor tem e o rascunho não cita (de outro aparelho): entram no fim
+      (doServidor ? doServidor.blocos : []).filter((b) => b.tipo === 'foto' && !reg.blocos.some((x) => x.id === b.id)).forEach((b) => reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url }));
+      normalizarNotas(reg);
+    } else {
+      reg = { chave: (local && local.chave) || ('s' + id), id: doServidor.id, data: doServidor.data, loja: doServidor.loja, concluido: !!doServidor.concluido, sujo: false, versao: 0,
+        blocos: doServidor.blocos.map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url })) };
+      normalizarNotas(reg);
+    }
+    aberturaDoEditor();
+    atualizarSituacao();
+    if (reg.sujo) sincronizar();
+    else enviarFotosPendentes();
+  }
+  async function abrirRascunhoNovo(chave) {
+    const local = lerRascunhos()[chave];
+    if (!local) return;
+    reg = { chave: local.chave, id: null, data: local.data, loja: local.loja, concluido: !!local.concluido, sujo: true, versao: 1, blocos: [] };
+    for (const b of local.blocos) {
+      if (b.tipo === 'texto') reg.blocos.push({ id: b.id, tipo: 'texto', texto: b.texto });
+      else { const g = await lerFoto(`${local.chave}:${b.id}`); reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, estado: g ? 'pendente' : 'falhou', miniatura: g && g.mini ? blobParaUrl(g.mini) : '' }); }
+    }
+    normalizarNotas(reg);
+    aberturaDoEditor();
+    sincronizar();
+  }
+
+  async function fecharEditor() {
+    if (!reg) return;
+    clearTimeout(temporizadorSalvar);
+    guardarLocal();
+    $('btnVoltar').disabled = true;
+    situacao('Salvando…');
+    try { await sincronizarAgora(); await Promise.race([enviarFotosPendentes(), esperar(15000)]); } catch (e) { /* o que não subiu fica guardado no aparelho */ }
+    $('btnVoltar').disabled = false;
+    // tudo no servidor: a cópia guardada no aparelho não serve mais (só o que ainda não subiu continua guardado)
+    if (reg.id && !reg.sujo && !reg.blocos.some((b) => b.tipo === 'foto' && b.estado !== 'ok')) esquecerLocal(reg);
+    reg = null; chaveAberta = null;
+    history.replaceState(null, '', `${location.pathname}?l=${encodeURIComponent(LINK)}`);
+    await mostrarLista();
+  }
+
+  async function concluir() {
+    if (!reg) return;
+    reg.concluido = true; alterou();
+    $('btnConcluir').disabled = true;
+    await fecharEditor();
+    $('btnConcluir').disabled = false;
+  }
+
+  function etiquetaDe(texto, classe) { const s = document.createElement('span'); s.className = 'etiqueta ' + classe; s.textContent = texto; return s; }
+  function desenharLista(registros) {
+    const rascunhosNovos = Object.entries(lerRascunhos()).filter(([k, d]) => k.startsWith('novo_') && !d.id);
+    const ul = $('listaRegistros'); ul.textContent = '';
+    rascunhosNovos.forEach(([chave, d]) => {
+      const li = document.createElement('li');
+      const titulo = document.createElement('strong'); titulo.textContent = `${dataBR(d.data)} · ${d.loja || 'Sem nome'}`; titulo.appendChild(etiquetaDe('guardado no celular', 'local'));
+      const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = 'Ainda não chegou ao servidor. Toque para abrir e enviar.';
+      li.append(titulo, meta);
+      li.addEventListener('click', () => abrirRascunhoNovo(chave));
+      ul.appendChild(li);
+    });
+    registros.forEach((r) => {
+      const li = document.createElement('li');
+      const titulo = document.createElement('strong'); titulo.textContent = `${dataBR(r.data)} · ${r.loja || 'Sem nome'}`;
+      titulo.appendChild(etiquetaDe(r.concluido ? 'concluído' : 'em andamento', r.concluido ? 'concluido' : ''));
+      const sujo = (lerRascunhos()[r.id] || {}).sujo;
+      if (sujo) titulo.appendChild(etiquetaDe('alterações não enviadas', 'local'));
+      const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = nFotos(r.nFotos);
+      li.append(titulo, meta);
+      if (r.trecho) { const t = document.createElement('div'); t.className = 'trecho'; t.textContent = r.trecho; li.appendChild(t); }
+      li.addEventListener('click', () => abrirRegistro(r.id).catch((e) => { $('avisoLista').textContent = e.message; }));
+      ul.appendChild(li);
+    });
+    mostrar('listaVazia', !rascunhosNovos.length && !registros.length);
+  }
+  async function mostrarLista() {
+    mostrar('telaEditor', false); mostrar('telaLista', true); mostrar('erroGeral', false);
+    $('avisoLista').textContent = '';
+    try {
+      const r = await chamar('');
+      limites = Object.assign(limites, r.limites || {});
+      desenharLista(r.registros);
+    } catch (e) {
+      desenharLista([]);
+      $('avisoLista').textContent = e.semRede ? 'Sem conexão: mostrando só o que está guardado neste celular.' : e.message;
+    }
+  }
+
+  function falhaGeral(mensagem, recarregar) {
+    $('textoErroGeral').textContent = mensagem;
+    mostrar('erroGeral', true); mostrar('telaLista', false); mostrar('telaEditor', false);
+    mostrar('btnRecarregar', !!recarregar);
+  }
+
+  async function iniciar() {
+    if (!BASE) return falhaGeral('Link incompleto. Confira se você copiou o endereço inteiro.');
+    try {
+      const r = await chamar('');
+      $('nomeProjeto').textContent = r.nomeProjeto;
+      $('nomeEscritorio').textContent = r.nomeEscritorio || '';
+      limites = Object.assign(limites, r.limites || {});
+      if (REGISTRO_PEDIDO && r.registros.some((x) => x.id === REGISTRO_PEDIDO)) return await abrirRegistro(REGISTRO_PEDIDO);
+      mostrar('erroGeral', false); mostrar('telaLista', true);
+      desenharLista(r.registros);
+    } catch (e) {
+      $('nomeProjeto').textContent = 'Acompanhamento';
+      if (e.semRede && Object.keys(lerRascunhos()).length) { mostrar('telaLista', true); desenharLista([]); $('avisoLista').textContent = 'Sem conexão: mostrando só o que está guardado neste celular.'; return; }
+      falhaGeral(e.message, !!(e.semRede || e.status >= 500));
+    }
+  }
+
+  // ---------- ligações ----------
+  $('btnNovoRegistro').addEventListener('click', novoRegistro);
+  $('btnVoltar').addEventListener('click', fecharEditor);
+  $('btnConcluir').addEventListener('click', concluir);
+  $('btnRecarregar').addEventListener('click', iniciar);
+  $('campoData').addEventListener('input', (e) => { if (reg) { reg.data = e.target.value; alterou(); } });
+  $('campoLoja').addEventListener('input', (e) => { if (reg) { reg.loja = e.target.value; alterou(); } });
+  $('entradaGaleria').addEventListener('change', (e) => { acrescentarFotos(e.target.files, notaAlvo); e.target.value = ''; });
+  $('entradaCamera').addEventListener('change', (e) => { acrescentarFotos(e.target.files, notaAlvo); e.target.value = ''; });
+  $('btnNovaNota').addEventListener('click', novaNota);
+
+  // a tela apagou / a aba foi para o fundo / a página vai fechar: guarda e tenta enviar JÁ
+  function aoSumir() { if (reg) { guardarLocal(); if (reg.sujo && !sincronizando) sincronizar({ fechando: true }); } }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) aoSumir();
+    else if (reg) { atualizarSituacao(); if (reg.sujo) sincronizar(); enviarFotosPendentes(); }
+  });
+  window.addEventListener('pagehide', aoSumir);
+  window.addEventListener('online', () => { if (reg) { reg.semRede = false; sincronizar(); enviarFotosPendentes(); } });
+  window.addEventListener('beforeunload', (e) => {
+    if (reg && (reg.sujo || reg.blocos.some((b) => b.tipo === 'foto' && b.estado !== 'ok'))) { guardarLocal(); e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // para os testes (nenhum efeito na tela)
+  window.__acomp = { estado: () => reg, sincronizar, rascunhos: lerRascunhos };
+
+  iniciar();
+})();
