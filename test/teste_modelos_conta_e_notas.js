@@ -1,6 +1,7 @@
 // Etapa 2 do Briefing (modelos da CONTA: duplicar, editar, salvar do projeto, padrão, excluir) e NOTAS do projeto (post-its).
 // HTTP real: sobe o server.js em porta livre com armazenamento local e uma licença FALSA de 2 contas.
 const assert = require('assert');
+const modelosConta = require('../lib/briefing-modelos-conta');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -46,7 +47,18 @@ const ok = (m) => console.log('OK  ' + m);
     let r = await api('GET', '/api/app/briefing-modelos', { arq: true });
     assert.strictEqual(r.status, 200);
     assert.ok(r.json.editorModelos === true && r.json.limites && r.json.limites.modelos === 30, 'avisa que o servidor tem o editor');
-    assert.deepStrictEqual(r.json.modelos.map((m) => [m.id, m.fabrica]), [['residencial-interiores', true]]);
+    assert.deepStrictEqual(r.json.modelos.map((m) => [m.id, m.fabrica]), ['residencial-interiores', 'residencial-arquitetura', 'corporativo', 'comercial', 'saude-clinica'].map((id) => [id, true]));
+    // os 4 modelos trazidos do Monday passam na mesma validação do editor (ids únicos, textos e limites)
+    for (const id of ['residencial-interiores', 'residencial-arquitetura', 'corporativo', 'comercial', 'saude-clinica']) assert.ok(modelosConta.validarEstrutura(require('../lib/briefing-modelos').obter(id)), id);
+    ok('5 modelos de fábrica (Interiores, Arquitetura, Corporativo, Comercial, Saúde) e todos válidos');
+
+    // modelo NOVO do zero (janela Templates)
+    const rv = await api('POST', '/api/app/briefing-modelos', { arq: true, corpo: { vazio: true } });
+    assert.strictEqual(rv.status, 200, JSON.stringify(rv.json));
+    assert.ok(rv.json.modelo.nome === 'Novo modelo' && rv.json.modelo.baseId === null && rv.json.modelo.estrutura.secoes.length === 1 && rv.json.modelo.estrutura.conversa.length === 2);
+    assert.strictEqual((await api('POST', '/api/app/briefing-modelos', { arq: true, corpo: { vazio: true } })).json.modelo.nome, 'Novo modelo (2)');
+    for (const m of (await api('GET', '/api/app/briefing-modelos', { arq: true })).json.modelos.filter((x) => /^Novo modelo/.test(x.nome))) assert.strictEqual((await api('DELETE', '/api/app/briefing-modelos/' + m.id, { arq: true })).status, 200);
+    ok('modelo novo em branco: nasce válido, nome sem repetir');
     assert.strictEqual(r.json.padrao, null);
 
     // duplicar o de fábrica
@@ -131,7 +143,7 @@ const ok = (m) => console.log('OK  ' + m);
 
     // outra conta não vê nem mexe
     r = await api('GET', '/api/app/briefing-modelos', { arq: 'tokB' });
-    assert.deepStrictEqual(r.json.modelos.map((m) => m.id), ['residencial-interiores']);
+    assert.deepStrictEqual(r.json.modelos.map((m) => m.id), ['residencial-interiores', 'residencial-arquitetura', 'corporativo', 'comercial', 'saude-clinica']);
     assert.strictEqual((await api('PUT', '/api/app/briefing-modelos/' + cop.id, { arq: 'tokB', corpo: { nome: 'roubado' } })).status, 404);
     assert.strictEqual((await api('DELETE', '/api/app/briefing-modelos/' + cop.id, { arq: 'tokB' })).status, 404);
     assert.strictEqual((await api('POST', '/api/app/briefing-modelos', { arq: 'tokB', corpo: { deModeloId: cop.id } })).status, 404);
@@ -150,11 +162,11 @@ const ok = (m) => console.log('OK  ' + m);
     assert.deepStrictEqual([r.status, r.json.notas], [200, []]);
     assert.strictEqual(r.json.limites.notas, 100);
     const notas = [
-      { id: 'nt_a1', titulo: 'Reunião com marceneiro', data: '2026-12-02', cor: 'amarelo', itens: [
+      { id: 'nt_a1', titulo: 'Reunião com marceneiro', data: '2026-12-02', cor: 'amarelo', aba: 'briefing', itens: [
         { id: 'ni_1', texto: 'Medir nicho da sala\nconferir tomada', status: 'aberto' },
         { id: 'ni_2', texto: 'Enviar desenho', status: 'andamento' },
         { id: 'ni_3', texto: 'Aprovar orçamento', status: 'concluido' }] },
-      { titulo: 'Sem id e sem data', data: 'xx', cor: 'roxo', itens: [{ texto: 'a', status: 'inventado' }] }
+      { titulo: 'Sem id e sem data', data: 'xx', cor: 'roxo', aba: 'NÃO VALE', itens: [{ texto: 'a', status: 'inventado' }] }
     ];
     r = await api('PUT', '/api/app/galeria/p1/notas', { arq: true, corpo: { notas } });
     assert.strictEqual(r.status, 200, JSON.stringify(r.json));
@@ -163,7 +175,8 @@ const ok = (m) => console.log('OK  ' + m);
     assert.deepStrictEqual(salvas[0].itens.map((i) => i.status), ['aberto', 'andamento', 'concluido']);
     assert.strictEqual(salvas[0].itens[0].texto, 'Medir nicho da sala\nconferir tomada');
     assert.ok(/^nt_/.test(salvas[1].id) && /^\d{4}-\d{2}-\d{2}$/.test(salvas[1].data) && salvas[1].cor === '' && salvas[1].itens[0].status === 'aberto', 'valores estranhos viram o padrão');
-    ok('notas: salvar e ler (status, texto com linhas, valores inválidos corrigidos)');
+    assert.deepStrictEqual(salvas.map((n) => n.aba), ['briefing', ''], 'a aba da nota é guardada; valor estranho vira sem aba');
+    ok('notas: salvar e ler (status, texto com linhas, aba, valores inválidos corrigidos)');
     assert.strictEqual((await api('PUT', '/api/app/galeria/p1/notas', { arq: true, corpo: { notas: 'x' } })).status, 400);
     assert.strictEqual((await api('PUT', '/api/app/galeria/p1/notas', { arq: true, corpo: { notas: Array.from({ length: 101 }, () => ({})) } })).status, 400);
     assert.strictEqual((await api('PUT', '/api/app/galeria/p1/notas', { arq: true, corpo: { notas: [{ titulo: 'x'.repeat(121) }] } })).status, 400);
