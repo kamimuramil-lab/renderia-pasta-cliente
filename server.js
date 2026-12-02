@@ -13,6 +13,7 @@ const memLib = require('./lib/memorial');
 const dashLib = require('./lib/dashboard');
 const enviosLib = require('./lib/envios-obra');
 const acompLib = require('./lib/acompanhamento');
+const briefingLib = require('./lib/briefing');
 const storage = require('./lib/storage');
 const backup = require('./lib/backup');
 const atividades = require('./lib/atividades');
@@ -348,7 +349,7 @@ async function galeriaComUrls(galeriaObj) {
       fotosExtras: await Promise.all((fotosExtras || []).map(async (f) => ({ id: f.id, url: await storage.urlTemporaria(f.r2Key) })))
     }))), plantas: await plantasMemorialComUrl(m.plantas) };
   }
-  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, acompanhamento, acompanhamentoLink, avisos, ...resto } = galeriaObj;
+  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, acompanhamento, acompanhamentoLink, avisos, briefing, ...resto } = galeriaObj;
   const estadoPerfil = galeria.lerEstado(CAMINHO_DADOS);
   const nomeEscritorio = galeria.nomeEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
   const contatosEscritorio = galeria.contatosEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
@@ -1701,6 +1702,21 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
     acompLib.removerRegistro(CAMINHO_DADOS, req.params.projetoId, req.params.registroId, req.licencaUsuario);
     return {};
   }));
+}
+
+// BRIEFING do projeto (modelos, preenchimento e anotações). Só o escritório vê: nada vai pra página do cliente. Ver lib/briefing.js.
+{
+  const P = '/api/app/galeria/:projetoId/briefing';
+  app.get('/api/app/briefing-modelos', exigirSessaoArquiteto, rotaEnvio(() => ({
+    modelos: briefingLib.listarModelos().map((m) => ({ ...m, estrutura: (({ conversa, secoes }) => ({ conversa, secoes }))(briefingLib.obterModelo(m.id)) }))
+  })));
+  app.get(P, exigirSessaoArquiteto, rotaEnvio((req) => ({
+    briefing: briefingLib.ler(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario),
+    modelos: briefingLib.listarModelos(), limites: briefingLib.LIMITES
+  })));
+  app.post(P, exigirSessaoArquiteto, rotaEnvio((req) => ({ briefing: briefingLib.criar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.body || {}) })));
+  app.put(P, exigirSessaoArquiteto, rotaEnvio((req) => briefingLib.salvar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.body || {})));
+  app.delete(P, exigirSessaoArquiteto, rotaEnvio((req) => { briefingLib.remover(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario); return {}; }));
 }
 
 // A tela do celular.
