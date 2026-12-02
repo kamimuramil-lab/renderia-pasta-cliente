@@ -196,6 +196,8 @@
   // ---------- Lista de documentos de uma seção ----------
   function linhaDocumento(d) {
     const href = hrefSeguro(d.url);
+    const hrefDwg = d.secao === SEM_VERSOES ? null : hrefSeguro(d.urlDwg); // DWG: mesmo documento e revisão, outro formato
+    const compartilhar = href || hrefDwg;
     const status = ROTULO_STATUS[d.status] || d.status;
     return `<div class="hub-doc status-${esc(String(d.status).toLowerCase())}">
       <div class="hub-doc-info">
@@ -208,9 +210,10 @@
         </div>
         ${d.observacao ? `<div class="hub-doc-obs">${esc(d.observacao)}</div>` : ''}
       </div>
-      ${href ? `<div class="hub-doc-botoes"><a class="hub-doc-abrir" data-status="${esc(d.status)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>
-      <button type="button" class="hub-doc-compartilhar" data-compartilhar="${esc(href)}" title="Copiar o link deste documento para compartilhar" aria-label="Copiar o link do documento">${ICONE_COMPARTILHAR}</button>
-      ${(d.secao === 'planta_original' || d.secao === 'conceitual') ? `<button type="button" class="hub-doc-abrir so-escritorio" data-apresentar="${esc(d.id)}" title="Apresentar este arquivo numa lousa">Apresentar</button>` : ''}</div>` : ''}
+      ${compartilhar ? `<div class="hub-doc-botoes">${href ? `<a class="hub-doc-abrir" data-status="${esc(d.status)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${hrefDwg ? 'PDF' : 'Abrir'} ↗</a>` : ''}
+      ${hrefDwg ? `<a class="hub-doc-abrir hub-doc-dwg" data-status="${esc(d.status)}" href="${esc(hrefDwg)}" target="_blank" rel="noopener noreferrer" title="Arquivo em DWG (mesma revisão)">DWG ↗</a>` : ''}
+      <button type="button" class="hub-doc-compartilhar" data-compartilhar="${esc(compartilhar)}" title="Copiar o link deste documento para compartilhar" aria-label="Copiar o link do documento">${ICONE_COMPARTILHAR}</button>
+      ${href && (d.secao === 'planta_original' || d.secao === 'conceitual') ? `<button type="button" class="hub-doc-abrir so-escritorio" data-apresentar="${esc(d.id)}" title="Apresentar este arquivo numa lousa">Apresentar</button>` : ''}</div>` : ''}
     </div>`;
   }
 

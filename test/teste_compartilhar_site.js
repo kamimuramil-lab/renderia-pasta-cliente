@@ -7,10 +7,10 @@ const ok = (m) => console.log('OK  ' + m);
 const hub = ler('assets', 'js', 'hub.js'), css = ler('assets', 'css', 'style.css');
 
 const linha = hub.match(/function linhaDocumento\(d\) \{[\s\S]*?\n  \}/)[0];
-assert.ok(linha.includes('class="hub-doc-compartilhar"') && linha.includes('data-compartilhar="${esc(href)}"'), 'cada documento com link tem o botão de compartilhar');
+assert.ok(linha.includes('class="hub-doc-compartilhar"') && linha.includes('data-compartilhar="${esc(compartilhar)}"'), 'cada documento com link tem o botão de compartilhar');
 assert.ok(linha.includes('aria-label="Copiar o link do documento"') && linha.includes('title="Copiar o link deste documento para compartilhar"'), 'só o ícone: com dica e nome acessível');
 assert.ok(linha.indexOf('hub-doc-abrir"') < linha.indexOf('hub-doc-compartilhar'), 'ao lado do "Abrir"');
-assert.ok(linha.includes('${href ? `<div class="hub-doc-botoes">'), 'documento sem link não tem botões (nem o de compartilhar)');
+assert.ok(linha.includes('${compartilhar ? `<div class="hub-doc-botoes">') && linha.includes('const compartilhar = href || hrefDwg;'), 'documento sem link não tem botões (nem o de compartilhar)');
 assert.ok(linha.includes('data-apresentar="${esc(d.id)}"'), 'o Apresentar do modo escritório continua');
 ok('documentos do cliente: botão de compartilhar ao lado do Abrir (só com link), Apresentar preservado');
 
