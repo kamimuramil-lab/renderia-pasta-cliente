@@ -15,9 +15,9 @@ const TP = require('../public/assets/js/tema-projeto.js');
 const noApp = path.join(__dirname, '..', '..', 'skp-to-360-ia', 'renderer', 'cores-app.js');
 if (fs.existsSync(noApp)) {
   assert.deepStrictEqual(TP.PALETAS, require(noApp).PALETAS, 'as paletas do site são as mesmas do app (mesmos ids, nomes e cores)');
-  ok('22 paletas idênticas às do app');
+  ok('42 paletas idênticas às do app');
 }
-assert.strictEqual(TP.PALETAS.length, 22);
+assert.strictEqual(TP.PALETAS.length, 42);
 
 // ---------- 2) contraste nas 44 variações (página e barra de cima) ----------
 const pior = (cor, fundos) => Math.min(...fundos.map((f) => TC.contraste(cor, f)));

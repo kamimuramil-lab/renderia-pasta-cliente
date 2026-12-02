@@ -13,8 +13,8 @@ const ok = (m) => console.log('OK  ' + m);
 
 // ---------- Parte A: resolvedor ----------
 (async () => {
-  const TODOS = { paginaProjeto: true, orcamentos: true, memorial: true };
-  const NENHUM = { paginaProjeto: false, orcamentos: false, memorial: false };
+  const TODOS = { paginaProjeto: true, orcamentos: true, memorial: true, obra: true };
+  const NENHUM = { paginaProjeto: false, orcamentos: false, memorial: false, obra: false };
   let relogio = 1000; const agora = () => relogio;
   let chamadas = 0; let resposta = { ok: true, corpo: { encontrada: true, nivel: 'completo', recursos: TODOS } }; let ultimoPedido = null;
   const fetchFalso = async (url, opc) => {
@@ -28,7 +28,7 @@ const ok = (m) => console.log('OK  ' + m);
 
   // sem configuração = só a cópia (comportamento de sempre)
   const inativo = criarResolvedor({ urlLicenca: null, segredo: null, fetchFn: fetchFalso });
-  assert.deepStrictEqual(await inativo.obter('a', { paginaProjeto: true }), { paginaProjeto: true, orcamentos: false, memorial: false });
+  assert.deepStrictEqual(await inativo.obter('a', { paginaProjeto: true }), { paginaProjeto: true, orcamentos: false, memorial: false, obra: false });
   assert.strictEqual(await inativo.obter('a', null), null);
   assert.strictEqual(criarResolvedor({ urlLicenca: 'http://x', segredo: null, fetchFn: fetchFalso }).ativo, false, 'sem segredo não liga');
   assert.strictEqual(chamadas, 0, 'sem configuração não consulta nada');
@@ -61,7 +61,7 @@ const ok = (m) => console.log('OK  ' + m);
   // falha: vale o último valor conhecido, e não reconsulta a cada pedido
   chamadas = 0; relogio += 61000; resposta = { erro: 'conexão recusada' };
   const avisos = []; const R2 = criarResolvedor({ urlLicenca: 'http://l', segredo: 's', ttlMs: 60000, falhaMs: 15000, fetchFn: fetchFalso, agora, aviso: (m) => avisos.push(m) });
-  assert.deepStrictEqual(await R2.obter('x', { paginaProjeto: true }), { paginaProjeto: true, orcamentos: false, memorial: false }, 'sem nada confirmado, vale a cópia');
+  assert.deepStrictEqual(await R2.obter('x', { paginaProjeto: true }), { paginaProjeto: true, orcamentos: false, memorial: false, obra: false }, 'sem nada confirmado, vale a cópia');
   await R2.obter('x', { paginaProjeto: true }); await R2.obter('x', { paginaProjeto: true });
   assert.strictEqual(chamadas, 1, 'não martela o servidor de licença enquanto ele está fora');
   assert.strictEqual(avisos.length, 1); assert.ok(!avisos[0].includes('s)') || true);

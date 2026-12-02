@@ -214,7 +214,7 @@ const recursosDono = recursosDonoLib.criarResolvedor({
 });
 // O que o DONO da galeria tem AGORA ({ paginaProjeto, orcamentos, memorial }); sem como confirmar, a cópia guardada na galeria.
 async function recursosDoDono(g) {
-  return (await recursosDono.obter(g && g.licencaUsuario, g && g.recursosAtivos)) || { paginaProjeto: false, orcamentos: false, memorial: false };
+  return (await recursosDono.obter(g && g.licencaUsuario, g && g.recursosAtivos)) || { paginaProjeto: false, orcamentos: false, memorial: false, obra: false };
 }
 // Assinatura VENCIDA = acesso restrito pro cliente final e pro dashboard (o arquiteto já é barrado no servidor de licença: a sessão dele deixa
 // de valer). NADA é apagado: renovar a licença reabre tudo (em até ~1 min, pelo cache). Sem como confirmar (nada configurado), libera como sempre.
@@ -279,7 +279,7 @@ async function exigirSessaoArquiteto(req, res, next) {
 }
 
 // Trava por recurso da licença: o arquiteto sem o recurso recebe 403 (o app já esconde a tela; isto vale pra quem chamar a API direto).
-const NOME_RECURSO = { paginaProjeto: 'Página do projeto', orcamentos: 'Pasta de Orçamentos', memorial: 'Memorial de itens' };
+const NOME_RECURSO = { paginaProjeto: 'Página do projeto', orcamentos: 'Pasta de Orçamentos', memorial: 'Memorial de itens', obra: 'Obra (relatórios de visita, fotos pelo celular e registro de fotos)' };
 function exigirRecurso(recurso) {
   return (req, res, next) => {
     if (req.recursos && req.recursos[recurso] === true) return next();
@@ -867,6 +867,7 @@ app.post('/api/app/galeria/:projetoId/documentos/previa', exigirSessaoArquiteto,
 });
 
 app.post('/api/app/galeria/:projetoId/documentos', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), (req, res) => {
+  if (req.body && req.body.pastaRegistro && !(req.recursos && req.recursos.obra === true)) return res.status(403).json({ erro: 'O registro de fotos faz parte do plano Black.', semRecurso: 'obra' });
   try {
     const r = hubLib.adicionarDocumento(CAMINHO_DADOS, req.params.projetoId, req.body || {}, req.licencaUsuario);
     res.json({ ok: true, documento: r.documento, substituidos: r.substituidos });
@@ -876,6 +877,7 @@ app.post('/api/app/galeria/:projetoId/documentos', exigirSessaoArquiteto, exigir
 });
 
 app.put('/api/app/galeria/:projetoId/documentos/:docId', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), (req, res) => {
+  if (req.body && req.body.pastaRegistro && !(req.recursos && req.recursos.obra === true)) return res.status(403).json({ erro: 'O registro de fotos faz parte do plano Black.', semRecurso: 'obra' });
   try {
     const r = hubLib.editarDocumento(CAMINHO_DADOS, req.params.projetoId, req.params.docId, req.body || {}, req.licencaUsuario);
     res.json({ ok: true, documento: r.documento, substituidos: r.substituidos });
@@ -1587,8 +1589,14 @@ function rotasDoLinkDeEnvio(prefixo, portas, licencaDe) {
   app.post(prefixo, ...portas, rotaEnvio((req) => ({ link: urlDoLinkDeEnvio(enviosLib.criarLink(CAMINHO_DADOS, req.params.projetoId, licencaDe(req), { trocar: (req.body || {}).trocar === true })) })));
   app.delete(prefixo, ...portas, rotaEnvio((req) => { enviosLib.desativarLink(CAMINHO_DADOS, req.params.projetoId, licencaDe(req)); return { link: null }; }));
 }
-rotasDoLinkDeEnvio('/api/dashboard/:linkDash/projetos/:projetoId/link-envio', [exigirSessaoDashboard], (req) => req.licencaConta);
-const portasDoApp = [exigirSessaoArquiteto, exigirRecurso('paginaProjeto')];
+// O dashboard também só cria link de envio de fotos se a conta tem a OBRA (Black); sem como confirmar, vale como antes.
+const exigirObraDaConta = async (req, res, next) => {
+  try { const r = await recursosDono.obter(req.licencaConta, null); if (!r || r.obra !== false) return next(); } catch (e) { return next(); }
+  res.status(403).json({ erro: 'Os links de envio de fotos fazem parte do plano Black.', recurso: 'obra' });
+};
+rotasDoLinkDeEnvio('/api/dashboard/:linkDash/projetos/:projetoId/link-envio', [exigirSessaoDashboard, exigirObraDaConta], (req) => req.licencaConta);
+// Obra (Black): relatórios de visita, fotos pelo celular e links de envio. Antes saíam com a Página do projeto.
+const portasDoApp = [exigirSessaoArquiteto, exigirRecurso('obra')];
 rotasDoLinkDeEnvio('/api/app/galeria/:projetoId/link-envio', portasDoApp, (req) => req.licencaUsuario);
 
 // Lado do COMPUTADOR: o que está esperando, pegar a vez, confirmar.

@@ -30,7 +30,7 @@ const PC_A = 'computador-aaaa'; const PC_B = 'computador-bbbb';
     req.on('end', () => {
       const usuario = /tokB/.test(corpo) ? 'arqB' : 'arqA';
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ valida: true, usuario, limiteFotos: 50, recursos: { paginaProjeto: true } }));
+      res.end(JSON.stringify({ valida: true, usuario, limiteFotos: 50, recursos: { paginaProjeto: true, obra: true } }));
     });
   });
   await new Promise((r) => licenca.listen(0, '127.0.0.1', r));

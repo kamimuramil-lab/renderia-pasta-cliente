@@ -19,7 +19,7 @@ const PASTA = { local: 'projeto', caminho: 'Registro de Fotos/2026-11-30 - Visit
     let corpo = ''; req.on('data', (c) => { corpo += c; });
     req.on('end', () => {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ valida: true, usuario: 'arqA', limiteFotos: 50, recursos: { paginaProjeto: true } }));
+      res.end(JSON.stringify({ valida: true, usuario: 'arqA', limiteFotos: 50, recursos: { paginaProjeto: true, obra: true } }));
     });
   });
   await new Promise((r) => licenca.listen(0, '127.0.0.1', r));

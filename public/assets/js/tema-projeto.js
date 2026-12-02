@@ -32,7 +32,27 @@
     p('uva-gema', 'Uva · Lavanda · Gema', '#2f1858', '#d5ccf4', '#ffc300'),
     p('argila-menta', 'Rosa Argila · Vinho · Menta Elétrica', '#e8ccc2', '#4f1b28', '#2ee6a8'),
     p('noite-pimenta', 'Meia-Noite · Baunilha · Pimenta', '#121f40', '#ede5d7', '#ff3b30'),
-    p('areia-choque', 'Areia · Petróleo · Rosa Choque', '#e2dac6', '#0d4a5c', '#ff2e88')
+    p('areia-choque', 'Areia · Petróleo · Rosa Choque', '#e2dac6', '#0d4a5c', '#ff2e88'),
+    p('lilas-rosa-sol', 'Rosa Chiclete · Lilás Profundo · Sol', '#efa4cb', '#3a2c5a', '#f8d57a'),
+    p('creme-rosa-cobalto', 'Creme · Rosa Antigo · Cobalto', '#f7f0e0', '#214e91', '#e295b5'),
+    p('baunilha-algodao-cacau', 'Baunilha · Algodão-Doce · Cacau', '#fff1d6', '#5b342c', '#f7a7c0'),
+    p('neve-ceu-rosa-bebe', 'Neve · Azul Profundo · Rosa Bebê', '#fbfbfd', '#1e3a46', '#f3b2d4'),
+    p('carvao-floresta-carmesim', 'Verde Floresta · Marfim · Vermelho Carmesim', '#12342a', '#e9e4da', '#b3201f'),
+    p('grafite-ameixa-manteiga', 'Grafite Quente · Ameixa · Manteiga', '#2c2b29', '#f7da8c', '#7d5577'),
+    p('linho-pinheiro-tomate', 'Linho · Verde Pinheiro · Tomate', '#ede0cf', '#1f4f33', '#d94c31'),
+    p('petroleo-nevoa-citrino', 'Azul Petróleo · Névoa · Citrino', '#06293d', '#e9e4de', '#baea26'),
+    p('gelo-noite-anil', 'Branco Gelo · Preto Noite · Anil', '#fefcff', '#020003', '#272d77'),
+    p('tinta-perola-lima', 'Preto Tinta · Pérola · Lima', '#0b0c10', '#f5f0ec', '#c6ed24'),
+    p('beringela-areia-orquidea', 'Beringela · Areia Rosada · Orquídea', '#3b253c', '#ebd8ca', '#982fa6'),
+    p('trigo-salvia-terracota', 'Trigo · Sálvia Escura · Terracota', '#e8dbc8', '#2f4033', '#c97a5a'),
+    p('carvao-lavanda-limao', 'Preto Carvão · Lavanda Elétrica · Limão', '#171717', '#fff21a', '#a66bff'),
+    p('aco-lilas-ambar', 'Azul Aço · Lilás Claro · Âmbar', '#263754', '#d9c8e3', '#ef9500'),
+    p('damasco-cacau-rubi', 'Damasco · Cacau Escuro · Rubi', '#ffc07b', '#462326', '#bf302c'),
+    p('marfim-bordo-rosa-antigo', 'Marfim · Bordô · Rosa Antigo', '#f6edda', '#500d1e', '#ca8c9c'),
+    p('areia-anil-papoula', 'Areia · Anil Acinzentado · Vermelho Papoula', '#e7d1a8', '#47557f', '#d62d30'),
+    p('mocha-champanhe-ambar', 'Marrom Mocha · Dourado Champanhe · Âmbar Queimado', '#5b4632', '#f4d9a0', '#c8792c'),
+    p('creme-cacau-ferrugem', 'Creme · Cacau · Ferrugem', '#f6edda', '#422623', '#b74203'),
+    p('meianoite-eletrico-cantalupo', 'Preto Meia-Noite · Azul Gelo · Laranja Cantalupo', '#0f1218', '#d6eefb', '#ff7a4f')
   ];
   const paletaPorId = (id) => PALETAS.find((x) => x.id === id) || null;
 
