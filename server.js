@@ -14,6 +14,8 @@ const dashLib = require('./lib/dashboard');
 const enviosLib = require('./lib/envios-obra');
 const acompLib = require('./lib/acompanhamento');
 const briefingLib = require('./lib/briefing');
+const modelosContaLib = require('./lib/briefing-modelos-conta');
+const notasLib = require('./lib/notas');
 const storage = require('./lib/storage');
 const backup = require('./lib/backup');
 const atividades = require('./lib/atividades');
@@ -349,7 +351,7 @@ async function galeriaComUrls(galeriaObj) {
       fotosExtras: await Promise.all((fotosExtras || []).map(async (f) => ({ id: f.id, url: await storage.urlTemporaria(f.r2Key) })))
     }))), plantas: await plantasMemorialComUrl(m.plantas) };
   }
-  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, acompanhamento, acompanhamentoLink, avisos, briefing, ...resto } = galeriaObj;
+  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, acompanhamento, acompanhamentoLink, avisos, briefing, notas, ...resto } = galeriaObj;
   const estadoPerfil = galeria.lerEstado(CAMINHO_DADOS);
   const nomeEscritorio = galeria.nomeEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
   const contatosEscritorio = galeria.contatosEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
@@ -1707,16 +1709,26 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
 // BRIEFING do projeto (modelos, preenchimento e anotações). Só o escritório vê: nada vai pra página do cliente. Ver lib/briefing.js.
 {
   const P = '/api/app/galeria/:projetoId/briefing';
-  app.get('/api/app/briefing-modelos', exigirSessaoArquiteto, rotaEnvio(() => ({
-    modelos: briefingLib.listarModelos().map((m) => ({ ...m, estrutura: (({ conversa, secoes }) => ({ conversa, secoes }))(briefingLib.obterModelo(m.id)) }))
-  })));
-  app.get(P, exigirSessaoArquiteto, rotaEnvio((req) => ({
-    briefing: briefingLib.ler(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario),
-    modelos: briefingLib.listarModelos(), limites: briefingLib.LIMITES
-  })));
+  // modelos: os de fábrica + os da conta (etapa 2), com a estrutura de cada um
+  app.get('/api/app/briefing-modelos', exigirSessaoArquiteto, rotaEnvio((req) => Object.assign(modelosContaLib.listarComEstrutura(CAMINHO_DADOS, req.licencaUsuario), { limites: modelosContaLib.LIMITES, editorModelos: true })));
+  app.post('/api/app/briefing-modelos', exigirSessaoArquiteto, rotaEnvio((req) => ({ modelo: modelosContaLib.criar(CAMINHO_DADOS, req.licencaUsuario, req.body || {}) })));
+  app.put('/api/app/briefing-modelos-padrao', exigirSessaoArquiteto, rotaEnvio((req) => modelosContaLib.definirPadrao(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).id || null)));
+  app.put('/api/app/briefing-modelos/:modeloId', exigirSessaoArquiteto, rotaEnvio((req) => ({ modelo: modelosContaLib.salvar(CAMINHO_DADOS, req.licencaUsuario, req.params.modeloId, req.body || {}) })));
+  app.delete('/api/app/briefing-modelos/:modeloId', exigirSessaoArquiteto, rotaEnvio((req) => { modelosContaLib.remover(CAMINHO_DADOS, req.licencaUsuario, req.params.modeloId); return {}; }));
+  app.get(P, exigirSessaoArquiteto, rotaEnvio((req) => {
+    const lista = modelosContaLib.listar(CAMINHO_DADOS, req.licencaUsuario);
+    return { briefing: briefingLib.ler(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario), modelos: lista.modelos, padrao: lista.padrao, limites: briefingLib.LIMITES, salvarComoModelo: true };
+  }));
   app.post(P, exigirSessaoArquiteto, rotaEnvio((req) => ({ briefing: briefingLib.criar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.body || {}) })));
   app.put(P, exigirSessaoArquiteto, rotaEnvio((req) => briefingLib.salvar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.body || {})));
   app.delete(P, exigirSessaoArquiteto, rotaEnvio((req) => { briefingLib.remover(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario); return {}; }));
+}
+
+// NOTAS do projeto (post-its do escritório, dez/2026). Só o escritório vê: nada vai pra página do cliente. Ver lib/notas.js.
+{
+  const P = '/api/app/galeria/:projetoId/notas';
+  app.get(P, exigirSessaoArquiteto, rotaEnvio((req) => ({ notas: notasLib.ler(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario), limites: notasLib.LIMITES })));
+  app.put(P, exigirSessaoArquiteto, rotaEnvio((req) => notasLib.salvar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, (req.body || {}).notas)));
 }
 
 // A tela do celular.
