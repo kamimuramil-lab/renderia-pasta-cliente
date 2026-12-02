@@ -928,15 +928,21 @@ body.visual-novo .btn-tema{ display:flex; }
 @media (max-width:620px){ .dash-wrap{ padding:14px 14px 50px; } .dash-filtro select{ min-width:0; } .dash-filtros .dash-filtro{ flex:1 1 140px; } .dash-modal-linha{ flex-direction:column; } }
 
 /* ===== Pasta do Cliente aberta pelo dashboard (modo escritório): só leitura ===== */
+/* Tarja fina no TOPO da página, com a largura toda: o conteúdo começa logo abaixo dela (antes era uma pílula flutuando por cima do
+   título e dos botões). --faixa-h empurra o corpo e as barras fixas pra baixo da tarja. */
+body.modo-escritorio{ --faixa-h:34px; padding-top:var(--faixa-h); }
 .faixa-escritorio{
-  position:fixed; top:8px; left:50%; transform:translateX(-50%); z-index:120; display:flex; align-items:center; gap:12px;
-  padding:7px 8px 7px 16px; border-radius:999px; background:#8a6d2a; color:#fff; font-size:13px; font-weight:700;
-  box-shadow:0 6px 20px rgba(0,0,0,.4); white-space:nowrap; max-width:calc(100vw - 24px);
+  position:fixed; top:0; left:0; right:0; height:var(--faixa-h, 34px); z-index:120; display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:0 14px; background:#8a6d2a; color:#fff; font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden;
 }
-.faixa-escritorio a{ color:#fff; background:rgba(0,0,0,.28); border-radius:999px; padding:5px 13px; text-decoration:none; font-size:12.5px; }
+.faixa-escritorio a{ color:#fff; background:rgba(0,0,0,.28); border-radius:999px; padding:3px 12px; text-decoration:none; font-size:12.5px; flex-shrink:0; }
+.faixa-escritorio .rot-curto{ display:none; }
 .faixa-escritorio[hidden]{ display:none; }
+body.modo-escritorio .topo-galeria{ top:var(--faixa-h); }
+body.modo-escritorio .visualizador{ top:var(--faixa-h); }
+body.modo-escritorio #telaPlanta{ height:calc(100vh - var(--faixa-h)); height:calc(100dvh - var(--faixa-h)); }
 body.modo-escritorio #btnAprovarFoto, body.modo-escritorio #btnAlternarDesenho, body.modo-escritorio .area-comentario, body.modo-escritorio #linhaCoresDesenho{ display:none !important; }
-@media (max-width:620px){ .faixa-escritorio .rot-longo{ display:none; } }
+@media (max-width:620px){ .faixa-escritorio .rot-longo{ display:none; } .faixa-escritorio .rot-curto{ display:inline; } }
 
 .dash-capa-logo{ width:38%; max-width:130px; height:auto; opacity:.55; border-radius:12px; }
 
