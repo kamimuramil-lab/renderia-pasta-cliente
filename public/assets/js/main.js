@@ -181,9 +181,11 @@ function aplicarModoEscritorio(galeria) {
   if (conta) $('linkVoltarDashboard').href = '/dashboard?c=' + encodeURIComponent(conta);
   // atalhos (dez/2026): o link sem senha do acompanhamento (o dashboard abre a janela dele) e as notas do projeto
   const pid = conta && galeria.projetoId ? encodeURIComponent(galeria.projetoId) : null;
-  $('linkAcompEscritorio').hidden = !pid; $('linkNotasEscritorio').hidden = !pid;
+  $('linkAcompEscritorio').hidden = !pid; $('linkNotasEscritorio').hidden = !pid; $('linkFotosObraEscritorio').hidden = !pid;
   if (pid) {
     $('linkAcompEscritorio').href = '/dashboard?c=' + encodeURIComponent(conta) + '&acomp=' + pid;
+    // fotos da obra: a tela de envio pela entrada do dashboard (vira um novo registro na aba Fotos do app)
+    $('linkFotosObraEscritorio').href = '/enviar-fotos?c=' + encodeURIComponent(conta) + '&p=' + pid;
     $('linkNotasEscritorio').href = '/notas?c=' + encodeURIComponent(conta) + '&p=' + pid;
   }
 }

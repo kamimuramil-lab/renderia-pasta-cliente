@@ -940,7 +940,9 @@ body.modo-escritorio{ --faixa-h:34px; padding-top:var(--faixa-h); }
 .faixa-escritorio[hidden]{ display:none; }
 .faixa-atalhos{ display:flex; gap:6px; flex-shrink:0; }
 /* celular: com os atalhos (Obra, Notas) não cabe o texto "Só visualização"; fica só o 👁 */
-@media (max-width:480px){ .faixa-escritorio > span:first-child .rot-curto{ display:none !important; } .faixa-escritorio a{ padding:3px 9px; } }
+@media (max-width:480px){ .faixa-escritorio > span:first-child .rot-curto{ display:none !important; } .faixa-escritorio{ padding:0 8px; gap:6px; } .faixa-atalhos{ gap:4px; } .faixa-escritorio a{ padding:3px 8px; font-size:12px; } }
+/* telas médias: os 4 atalhos com o nome inteiro não cabem; abaixo de 900 px usa os nomes curtos */
+@media (max-width:900px){ .faixa-atalhos .rot-longo{ display:none; } .faixa-atalhos .rot-curto{ display:inline; } }
 .faixa-escritorio a[hidden]{ display:none; }
 body.modo-escritorio .topo-galeria{ top:var(--faixa-h); }
 body.modo-escritorio .visualizador{ top:var(--faixa-h); }
