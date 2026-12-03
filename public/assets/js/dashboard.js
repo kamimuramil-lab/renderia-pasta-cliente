@@ -277,7 +277,7 @@
     $('fotosObraRotulo').textContent = T.rotulo;
     $('fotosObraLegenda').textContent = T.legenda;
     $('fotosObraCriar').textContent = T.criar;
-    $('fotosObraEnviar').href = modoJanela === 'acomp' ? '#' : `/enviar-fotos?c=${encodeURIComponent(LINK)}&p=${encodeURIComponent(id)}`;
+    $('fotosObraEnviar').href = modoJanela === 'acomp' ? '#' : `/enviar-fotos?c=${encodeURIComponent(LINK)}&p=${encodeURIComponent(id)}${voltaProjeto ? '&volta=' + encodeURIComponent(voltaProjeto) : ''}`;
     desenharLinkDeEnvio(true);
     $('modalFotosObra').classList.remove('hidden');
     try {
@@ -289,14 +289,20 @@
     }
   }
   // ?acomp=<id> ou ?fotos=<id> (atalhos da tarja da Pasta do Cliente): abre a janela daquele projeto, já logado ou logo depois de entrar
+  // &volta=<link da pasta>: fechar a janela (ou voltar da tela de envio) leva de volta àquele projeto, não à lista
+  let voltaProjeto = null;
   function abrirJanelaPedidaNoEndereco() {
     const qs = new URLSearchParams(window.location.search);
     const acompDe = qs.get('acomp'), fotosDeQs = qs.get('fotos');
     if (!acompDe && !fotosDeQs) return;
+    voltaProjeto = /^[A-Za-z0-9_-]{6,200}$/.test(qs.get('volta') || '') ? qs.get('volta') : null;
     history.replaceState(null, '', '/dashboard?c=' + encodeURIComponent(LINK));
     abrirFotosDaObra(acompDe || fotosDeQs, acompDe ? 'acomp' : 'fotos');
   }
-  function fecharFotosDaObra() { $('modalFotosObra').classList.add('hidden'); fotosDe = null; }
+  function fecharFotosDaObra() {
+    $('modalFotosObra').classList.add('hidden'); fotosDe = null;
+    if (voltaProjeto) { const g = voltaProjeto; voltaProjeto = null; window.location.href = `/?g=${encodeURIComponent(g)}`; }
+  }
   async function mudarLinkDeEnvio(metodo, corpo, aviso) {
     const p = fotosDe;
     if (!p) return;

@@ -294,7 +294,11 @@
   async function iniciar() {
     if (!BASE) return falhaGeral('Link incompleto. Confira se você copiou o endereço inteiro.');
     if (LINK_DASH && !LINK_ENVIO) {
-      $('linkVoltar').href = `/dashboard?c=${encodeURIComponent(LINK_DASH)}`; mostrar('linkVoltar', true);
+      // vindo da Pasta do Cliente (pela janela das fotos): o voltar leva de volta àquele projeto
+      const volta = /^[A-Za-z0-9_-]{6,200}$/.test(params.get('volta') || '') ? params.get('volta') : null;
+      $('linkVoltar').href = volta ? `/?g=${encodeURIComponent(volta)}` : `/dashboard?c=${encodeURIComponent(LINK_DASH)}`;
+      if (volta) $('linkVoltar').textContent = '‹ Projeto';
+      mostrar('linkVoltar', true);
       if (!tokenDoDashboard()) { $('nomeProjeto').textContent = 'Enviar fotos'; return falhaGeral('Entre no dashboard com a senha mestra para enviar fotos.', { entrar: true }); }
     }
     try {

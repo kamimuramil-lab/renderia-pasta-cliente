@@ -183,10 +183,12 @@ function aplicarModoEscritorio(galeria) {
   const pid = conta && galeria.projetoId ? encodeURIComponent(galeria.projetoId) : null;
   $('linkAcompEscritorio').hidden = !pid; $('linkNotasEscritorio').hidden = !pid; $('linkFotosObraEscritorio').hidden = !pid;
   if (pid) {
-    $('linkAcompEscritorio').href = '/dashboard?c=' + encodeURIComponent(conta) + '&acomp=' + pid;
+    // &volta=<link desta pasta>: o "voltar" das notas/fotos traz de volta a ESTE projeto, não à lista do dashboard
+    const volta = LINK_TOKEN ? '&volta=' + encodeURIComponent(LINK_TOKEN) : '';
+    $('linkAcompEscritorio').href = '/dashboard?c=' + encodeURIComponent(conta) + '&acomp=' + pid + volta;
     // fotos da obra: o dashboard abre a janela das fotos (enviar agora, que vira um novo registro na aba Fotos, e o link para compartilhar)
-    $('linkFotosObraEscritorio').href = '/dashboard?c=' + encodeURIComponent(conta) + '&fotos=' + pid;
-    $('linkNotasEscritorio').href = '/notas?c=' + encodeURIComponent(conta) + '&p=' + pid;
+    $('linkFotosObraEscritorio').href = '/dashboard?c=' + encodeURIComponent(conta) + '&fotos=' + pid + volta;
+    $('linkNotasEscritorio').href = '/notas?c=' + encodeURIComponent(conta) + '&p=' + pid + volta;
   }
 }
 

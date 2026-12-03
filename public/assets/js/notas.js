@@ -284,7 +284,10 @@
   $('chkConcluidas').addEventListener('change', (ev) => { ui.esconder = ev.target.checked; desenhar(); });
   $('btnNovaNota').addEventListener('click', novaNota);
   $('btnRecarregar').addEventListener('click', carregar);
-  if (LINK_DASH) { $('linkVoltar').href = `/dashboard?c=${encodeURIComponent(LINK_DASH)}`; $('linkVoltar').classList.remove('escondido'); }
+  // vindo da Pasta do Cliente (atalho da tarja): o voltar leva de volta àquele projeto
+  const VOLTA = /^[A-Za-z0-9_-]{6,200}$/.test(params.get('volta') || '') ? params.get('volta') : null;
+  if (VOLTA) { $('linkVoltar').href = `/?g=${encodeURIComponent(VOLTA)}`; $('linkVoltar').textContent = '‹ Projeto'; $('linkVoltar').classList.remove('escondido'); }
+  else if (LINK_DASH) { $('linkVoltar').href = `/dashboard?c=${encodeURIComponent(LINK_DASH)}`; $('linkVoltar').classList.remove('escondido'); }
   // ao voltar pra tela (outro aparelho pode ter mexido) relê; ao sair, tenta subir já
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { salvarAgora(); return; }
