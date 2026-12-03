@@ -76,6 +76,7 @@
       try { localStorage.setItem(CHAVE_TOKEN, token); } catch (e) { /* vale só agora */ }
       $('inputSenha').value = '';
       await carregar();
+      abrirJanelaPedidaNoEndereco();
     } catch (e) {
       $('msgErroLogin').textContent = e.message; $('msgErroLogin').style.display = 'block';
     } finally {
@@ -287,6 +288,14 @@
       if (fotosDe === p) { desenharLinkDeEnvio(false); avisar(e.message, true); }
     }
   }
+  // ?acomp=<id> ou ?fotos=<id> (atalhos da tarja da Pasta do Cliente): abre a janela daquele projeto, já logado ou logo depois de entrar
+  function abrirJanelaPedidaNoEndereco() {
+    const qs = new URLSearchParams(window.location.search);
+    const acompDe = qs.get('acomp'), fotosDeQs = qs.get('fotos');
+    if (!acompDe && !fotosDeQs) return;
+    history.replaceState(null, '', '/dashboard?c=' + encodeURIComponent(LINK));
+    abrirFotosDaObra(acompDe || fotosDeQs, acompDe ? 'acomp' : 'fotos');
+  }
   function fecharFotosDaObra() { $('modalFotosObra').classList.add('hidden'); fotosDe = null; }
   async function mudarLinkDeEnvio(metodo, corpo, aviso) {
     const p = fotosDe;
@@ -484,7 +493,7 @@
     try { token = localStorage.getItem(CHAVE_TOKEN); } catch (e) { token = null; }
     if (token) { try { await carregar(); } catch (e) { sairParaLogin(); return; } }
     // vindo da Pasta do Cliente (botão Acompanhamento da tarja do modo escritório): já abre a janela do link daquele projeto
-    const acompDe = new URLSearchParams(window.location.search).get('acomp');
-    if (acompDe && token) { history.replaceState(null, '', '/dashboard?c=' + encodeURIComponent(LINK)); abrirFotosDaObra(acompDe, 'acomp'); }
+    // e o botão Fotos da obra abre a janela das fotos (enviar agora + link para compartilhar)
+    if (token) abrirJanelaPedidaNoEndereco();
   })();
 })();

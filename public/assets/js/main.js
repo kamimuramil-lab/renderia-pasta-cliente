@@ -184,8 +184,8 @@ function aplicarModoEscritorio(galeria) {
   $('linkAcompEscritorio').hidden = !pid; $('linkNotasEscritorio').hidden = !pid; $('linkFotosObraEscritorio').hidden = !pid;
   if (pid) {
     $('linkAcompEscritorio').href = '/dashboard?c=' + encodeURIComponent(conta) + '&acomp=' + pid;
-    // fotos da obra: a tela de envio pela entrada do dashboard (vira um novo registro na aba Fotos do app)
-    $('linkFotosObraEscritorio').href = '/enviar-fotos?c=' + encodeURIComponent(conta) + '&p=' + pid;
+    // fotos da obra: o dashboard abre a janela das fotos (enviar agora, que vira um novo registro na aba Fotos, e o link para compartilhar)
+    $('linkFotosObraEscritorio').href = '/dashboard?c=' + encodeURIComponent(conta) + '&fotos=' + pid;
     $('linkNotasEscritorio').href = '/notas?c=' + encodeURIComponent(conta) + '&p=' + pid;
   }
 }
