@@ -1713,22 +1713,22 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
   }));
 }
 
-// BRIEFING do projeto (modelos, preenchimento e anotações). Só o escritório vê: nada vai pra página do cliente. Ver lib/briefing.js.
+// BRIEFING do projeto (modelos, preenchimento e anotações). Só o escritório vê: nada vai pra página do cliente. Ver lib/briefing.js. Plano: Pro e Black (recurso paginaProjeto), decisão de dez/2026.
 {
   const P = '/api/app/galeria/:projetoId/briefing';
   // modelos: os de fábrica + os da conta (etapa 2), com a estrutura de cada um
-  app.get('/api/app/briefing-modelos', exigirSessaoArquiteto, rotaEnvio((req) => Object.assign(modelosContaLib.listarComEstrutura(CAMINHO_DADOS, req.licencaUsuario), { limites: modelosContaLib.LIMITES, editorModelos: true })));
-  app.post('/api/app/briefing-modelos', exigirSessaoArquiteto, rotaEnvio((req) => ({ modelo: modelosContaLib.criar(CAMINHO_DADOS, req.licencaUsuario, req.body || {}) })));
-  app.put('/api/app/briefing-modelos-padrao', exigirSessaoArquiteto, rotaEnvio((req) => modelosContaLib.definirPadrao(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).id || null)));
-  app.put('/api/app/briefing-modelos/:modeloId', exigirSessaoArquiteto, rotaEnvio((req) => ({ modelo: modelosContaLib.salvar(CAMINHO_DADOS, req.licencaUsuario, req.params.modeloId, req.body || {}) })));
-  app.delete('/api/app/briefing-modelos/:modeloId', exigirSessaoArquiteto, rotaEnvio((req) => { modelosContaLib.remover(CAMINHO_DADOS, req.licencaUsuario, req.params.modeloId); return {}; }));
-  app.get(P, exigirSessaoArquiteto, rotaEnvio((req) => {
+  app.get('/api/app/briefing-modelos', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaEnvio((req) => Object.assign(modelosContaLib.listarComEstrutura(CAMINHO_DADOS, req.licencaUsuario), { limites: modelosContaLib.LIMITES, editorModelos: true })));
+  app.post('/api/app/briefing-modelos', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaEnvio((req) => ({ modelo: modelosContaLib.criar(CAMINHO_DADOS, req.licencaUsuario, req.body || {}) })));
+  app.put('/api/app/briefing-modelos-padrao', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaEnvio((req) => modelosContaLib.definirPadrao(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).id || null)));
+  app.put('/api/app/briefing-modelos/:modeloId', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaEnvio((req) => ({ modelo: modelosContaLib.salvar(CAMINHO_DADOS, req.licencaUsuario, req.params.modeloId, req.body || {}) })));
+  app.delete('/api/app/briefing-modelos/:modeloId', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaEnvio((req) => { modelosContaLib.remover(CAMINHO_DADOS, req.licencaUsuario, req.params.modeloId); return {}; }));
+  app.get(P, exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaEnvio((req) => {
     const lista = modelosContaLib.listar(CAMINHO_DADOS, req.licencaUsuario);
     return { briefing: briefingLib.ler(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario), modelos: lista.modelos, padrao: lista.padrao, limites: briefingLib.LIMITES, salvarComoModelo: true };
   }));
-  app.post(P, exigirSessaoArquiteto, rotaEnvio((req) => ({ briefing: briefingLib.criar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.body || {}) })));
-  app.put(P, exigirSessaoArquiteto, rotaEnvio((req) => briefingLib.salvar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.body || {})));
-  app.delete(P, exigirSessaoArquiteto, rotaEnvio((req) => { briefingLib.remover(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario); return {}; }));
+  app.post(P, exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaEnvio((req) => ({ briefing: briefingLib.criar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.body || {}) })));
+  app.put(P, exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaEnvio((req) => briefingLib.salvar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.body || {})));
+  app.delete(P, exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaEnvio((req) => { briefingLib.remover(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario); return {}; }));
 }
 
 // NOTAS do projeto (post-its do escritório, dez/2026). Só o escritório vê: nada vai pra página do cliente. Ver lib/notas.js.
