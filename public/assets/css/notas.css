@@ -1,0 +1,39 @@
+/* Notas do projeto pelo celular (dashboard). Usa as cores e botões de enviar-fotos.css. */
+.nt-status{ font-size:13px; margin-left:6px; }
+.nt-status.ok{ color:var(--ok); }
+.nt-status.erro{ color:var(--erro); }
+.nt-barra{ display:grid; grid-template-columns:1fr auto; gap:10px; align-items:end; }
+.nt-barra .botao{ width:auto; padding:10px 16px; }
+.nt-setor select, .nt-nota-setor{ display:block; width:100%; margin-top:4px; min-height:48px; padding:10px 12px; font:inherit; font-size:16px; color:var(--texto); background:var(--caixa); border:1px solid var(--linha); border-radius:12px; }
+.nt-check{ display:flex; align-items:center; gap:8px; margin-top:12px; font-size:14px; color:var(--apagado); }
+.nt-check input{ width:20px; height:20px; }
+.nt-legenda{ margin:6px 0 14px; }
+.nt-vazio{ text-align:center; color:var(--apagado); padding:34px 10px; line-height:1.6; }
+
+.nt-nota{ background:var(--caixa); border:1px solid var(--linha); border-left:5px solid var(--linha); border-radius:14px; padding:10px 12px 12px; margin-bottom:14px; }
+.nt-nota.cor-amarelo{ border-left-color:#e2b227; } .nt-nota.cor-azul{ border-left-color:#4a8fe7; } .nt-nota.cor-verde{ border-left-color:#3aa76d; }
+.nt-nota.cor-rosa{ border-left-color:#de6c9e; } .nt-nota.cor-cinza{ border-left-color:#8a929c; }
+.nt-nota.concluida{ opacity:.65; }
+.nt-cab{ display:flex; align-items:center; gap:6px; }
+.nt-rec{ flex:none; width:34px; height:40px; border:0; background:none; color:var(--apagado); font-size:15px; }
+.nt-titulo{ flex:1; min-width:0; }
+.nt-nota input.nt-titulo{ margin:0; font-weight:700; padding:9px 10px; }
+.nt-info{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:8px 0 4px 40px; font-size:13px; color:var(--apagado); }
+.nt-info input[type=date]{ width:auto; min-height:38px; margin:0; padding:6px 8px; font-size:14px; }
+.nt-info .nt-nota-setor{ width:auto; min-height:38px; margin:0; padding:6px 8px; font-size:14px; }
+.nt-itens{ list-style:none; margin:8px 0 0; }
+.nt-item{ display:flex; align-items:flex-start; gap:6px; padding:3px 0; }
+.nt-st{ flex:none; width:40px; height:40px; border:1px solid var(--linha); border-radius:50%; background:var(--fundo); color:var(--texto); font-size:18px; line-height:1; }
+.nt-item.st-andamento .nt-st{ color:#e2a227; border-color:#e2a227; }
+.nt-item.st-concluido .nt-st{ color:var(--ok); border-color:var(--ok); }
+.nt-item.st-concluido textarea{ text-decoration:line-through; color:var(--apagado); }
+.nt-item textarea{ flex:1; min-width:0; margin:0; min-height:42px; padding:9px 10px; resize:none; overflow:hidden; }
+.nt-x{ flex:none; width:36px; height:40px; border:0; background:none; color:var(--apagado); font-size:16px; }
+.nt-acoes{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px; }
+.nt-acoes .botao{ width:auto; min-height:42px; padding:8px 14px; font-size:14px; }
+.nt-cores{ display:flex; gap:8px; margin-left:auto; }
+.nt-cor{ width:28px; height:28px; border-radius:50%; border:1px solid var(--linha); padding:0; background:transparent; }
+.nt-cor.on{ outline:2px solid var(--texto); outline-offset:2px; }
+.nt-cor[data-cor=amarelo]{ background:#e2b227; } .nt-cor[data-cor=azul]{ background:#4a8fe7; } .nt-cor[data-cor=verde]{ background:#3aa76d; }
+.nt-cor[data-cor=rosa]{ background:#de6c9e; } .nt-cor[data-cor=cinza]{ background:#8a929c; }
+.nt-apagar{ color:var(--erro) !important; }

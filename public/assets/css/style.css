@@ -938,6 +938,10 @@ body.modo-escritorio{ --faixa-h:34px; padding-top:var(--faixa-h); }
 .faixa-escritorio a{ color:#fff; background:rgba(0,0,0,.28); border-radius:999px; padding:3px 12px; text-decoration:none; font-size:12.5px; flex-shrink:0; }
 .faixa-escritorio .rot-curto{ display:none; }
 .faixa-escritorio[hidden]{ display:none; }
+.faixa-atalhos{ display:flex; gap:6px; flex-shrink:0; }
+/* celular: com os atalhos (Obra, Notas) não cabe o texto "Só visualização"; fica só o 👁 */
+@media (max-width:480px){ .faixa-escritorio > span:first-child .rot-curto{ display:none !important; } .faixa-escritorio a{ padding:3px 9px; } }
+.faixa-escritorio a[hidden]{ display:none; }
 body.modo-escritorio .topo-galeria{ top:var(--faixa-h); }
 body.modo-escritorio .visualizador{ top:var(--faixa-h); }
 body.modo-escritorio #telaPlanta{ height:calc(100vh - var(--faixa-h)); height:calc(100dvh - var(--faixa-h)); }
@@ -1241,6 +1245,9 @@ tr.mem-destaque td, .mem-card.mem-destaque{ animation:memDestaque 2.1s ease; }
 /* Dashboard: fotos da obra (enviar pelo celular) */
 .dash-fotos{ display:block; width:100%; margin-top:12px; padding:10px 12px; font:inherit; font-size:13.5px; font-weight:600; color:var(--text); background:transparent; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
 .dash-fotos:hover, .dash-fotos:focus-visible{ border-color:var(--steel-500); }
+/* atalhos do cartão (dez/2026): Fotos | Acompanhamento | Notas */
+.dash-atalhos{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+.dash-atalhos .dash-fotos{ flex:1 1 auto; width:auto; margin-top:0; padding:9px 10px; font-size:13px; text-align:center; text-decoration:none; white-space:nowrap; }
 .dash-btn-cheio{ display:block; width:100%; text-align:center; text-decoration:none; }
 .hidden.dash-sem, #fotosObraSemLink.hidden, .dash-link-envio.hidden, #fotosObraCompartilhar.hidden{ display:none; }
 .dash-link-envio input{ width:100%; padding:10px; font:inherit; font-size:13px; color:var(--text); background:transparent; border:1px solid var(--line); border-radius:8px; }

@@ -1595,7 +1595,7 @@ function rotasDoLinkDeEnvio(prefixo, portas, licencaDe) {
 // O dashboard também só cria link de envio de fotos se a conta tem a OBRA (Black); sem como confirmar, vale como antes.
 const exigirObraDaConta = async (req, res, next) => {
   try { const r = await recursosDono.obter(req.licencaConta, null); if (!r || r.obra !== false) return next(); } catch (e) { return next(); }
-  res.status(403).json({ erro: 'Os links de envio de fotos fazem parte do plano Black.', recurso: 'obra' });
+  res.status(403).json({ erro: 'Fotos da obra e acompanhamento fazem parte do plano Black.', recurso: 'obra' });
 };
 rotasDoLinkDeEnvio('/api/dashboard/:linkDash/projetos/:projetoId/link-envio', [exigirSessaoDashboard, exigirObraDaConta], (req) => req.licencaConta);
 // Obra (Black): relatórios de visita, fotos pelo celular e links de envio. Antes saíam com a Página do projeto.
@@ -1696,6 +1696,13 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
   app.get(`${P}/link-acompanhamento`, ...portasDoApp, rotaEnvio((req) => ({ link: urlDoLink(acompLib.lerLink(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario)) })));
   app.post(`${P}/link-acompanhamento`, ...portasDoApp, rotaEnvio((req) => ({ link: urlDoLink(acompLib.criarLink(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, { trocar: (req.body || {}).trocar === true })) })));
   app.delete(`${P}/link-acompanhamento`, ...portasDoApp, rotaEnvio((req) => { acompLib.desativarLink(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario); return { link: null }; }));
+  // o MESMO link pelo dashboard (dez/2026): quem está longe do computador abre, copia ou manda o link pra quem vai fazer o levantamento.
+  // O link continua sem senha e só abre os registros daquele projeto. Só com a obra (Black), como no app.
+  const D = '/api/dashboard/:linkDash/projetos/:projetoId/link-acompanhamento';
+  const portasDash = [exigirSessaoDashboard, exigirObraDaConta];
+  app.get(D, ...portasDash, rotaEnvio((req) => ({ link: urlDoLink(acompLib.lerLink(CAMINHO_DADOS, req.params.projetoId, req.licencaConta)) })));
+  app.post(D, ...portasDash, rotaEnvio((req) => ({ link: urlDoLink(acompLib.criarLink(CAMINHO_DADOS, req.params.projetoId, req.licencaConta, { trocar: (req.body || {}).trocar === true })) })));
+  app.delete(D, ...portasDash, rotaEnvio((req) => { acompLib.desativarLink(CAMINHO_DADOS, req.params.projetoId, req.licencaConta); return { link: null }; }));
   app.get(`${P}/acompanhamento`, ...portasDoApp, rotaEnvio(async (req) => ({
     registros: await acompLib.registrosCompletos(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, urlDaFotoDeAcomp)
   })));
@@ -1726,9 +1733,23 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
 
 // NOTAS do projeto (post-its do escritório, dez/2026). Só o escritório vê: nada vai pra página do cliente. Ver lib/notas.js.
 {
+  // `mesclar:true` no GET avisa o app que este servidor junta nota por nota (ver lib/notas.js)
+  const ler = (req, licenca) => ({ notas: notasLib.ler(CAMINHO_DADOS, req.params.projetoId, licenca), limites: notasLib.LIMITES, mesclar: true });
+  const salvar = (req, licenca) => {
+    const corpo = req.body || {};
+    return notasLib.salvar(CAMINHO_DADOS, req.params.projetoId, licenca, corpo.notas, new Date(), { mesclar: corpo.mesclar === true, removidas: corpo.removidas });
+  };
   const P = '/api/app/galeria/:projetoId/notas';
-  app.get(P, exigirSessaoArquiteto, rotaEnvio((req) => ({ notas: notasLib.ler(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario), limites: notasLib.LIMITES })));
-  app.put(P, exigirSessaoArquiteto, rotaEnvio((req) => notasLib.salvar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, (req.body || {}).notas)));
+  app.get(P, exigirSessaoArquiteto, rotaEnvio((req) => ler(req, req.licencaUsuario)));
+  app.put(P, exigirSessaoArquiteto, rotaEnvio((req) => salvar(req, req.licencaUsuario)));
+  // pelo DASHBOARD (celular, com a senha mestra): as mesmas notas, de qualquer projeto da conta
+  const D = '/api/dashboard/:linkDash/projetos/:projetoId/notas';
+  app.get(D, exigirSessaoDashboard, rotaEnvio((req) => {
+    const r = ler(req, req.licencaConta);
+    const g = galeria.lerEstado(CAMINHO_DADOS).galerias.find((x) => x.projetoId === req.params.projetoId && x.licencaUsuario === req.licencaConta);
+    return Object.assign(r, { nomeProjeto: g ? g.nomeProjeto : '' });
+  }));
+  app.put(D, exigirSessaoDashboard, rotaEnvio((req) => salvar(req, req.licencaConta)));
 }
 
 // A tela do celular.
@@ -1740,6 +1761,13 @@ app.get('/acompanhamento', (req, res) => {
     .split('__OG_TITULO__').join(achado ? `${String(achado.nomeProjeto).replace(/[<>&"]/g, ' ')} — Acompanhamento` : 'Acompanhamento de obra')
     .split('__OG_IMAGEM__').join(`${req.protocol}://${req.get('host')}/assets/img/logo.jpg`);
   res.set('Referrer-Policy', 'no-referrer').send(html); // o endereço carrega o link
+});
+
+// Notas do projeto pelo celular (dez/2026): a página só tem o desenho; os dados vêm pela sessão do dashboard.
+const CAMINHO_NOTAS_HTML = path.join(__dirname, 'public', 'notas.html');
+const NOTAS_HTML_BRUTO = fs.existsSync(CAMINHO_NOTAS_HTML) ? fs.readFileSync(CAMINHO_NOTAS_HTML, 'utf8') : '';
+app.get('/notas', (req, res) => {
+  res.set('Referrer-Policy', 'no-referrer').send(comVersaoNosAssets(storage.MODO_LOCAL ? fs.readFileSync(CAMINHO_NOTAS_HTML, 'utf8') : NOTAS_HTML_BRUTO));
 });
 
 app.listen(PORTA, () => console.log(`Servidor da Pasta do Cliente rodando na porta ${PORTA}`));

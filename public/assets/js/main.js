@@ -179,6 +179,13 @@ function aplicarModoEscritorio(galeria) {
   let conta = null; try { conta = localStorage.getItem('renderia_dash_conta'); } catch (e) { conta = null; }
   $('linkVoltarDashboard').style.display = conta ? '' : 'none';
   if (conta) $('linkVoltarDashboard').href = '/dashboard?c=' + encodeURIComponent(conta);
+  // atalhos (dez/2026): o link sem senha do acompanhamento (o dashboard abre a janela dele) e as notas do projeto
+  const pid = conta && galeria.projetoId ? encodeURIComponent(galeria.projetoId) : null;
+  $('linkAcompEscritorio').hidden = !pid; $('linkNotasEscritorio').hidden = !pid;
+  if (pid) {
+    $('linkAcompEscritorio').href = '/dashboard?c=' + encodeURIComponent(conta) + '&acomp=' + pid;
+    $('linkNotasEscritorio').href = '/notas?c=' + encodeURIComponent(conta) + '&p=' + pid;
+  }
 }
 
 // ---------- Home: grade de categorias ----------

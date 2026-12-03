@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Notas do projeto — RENDERIA</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="assets/img/logo.jpg">
+<link rel="stylesheet" href="assets/css/enviar-fotos.css">
+<link rel="stylesheet" href="assets/css/notas.css">
+</head>
+<body>
+<!-- Notas do projeto pelo celular (dez/2026). Só pelo DASHBOARD (senha mestra): ?c=<link do dashboard>&p=<projetoId>.
+     São as mesmas notas do botão flutuante da Pasta do Cliente no app; cada nota é de um setor (a aba do app). -->
+<main class="envio notas">
+  <header class="topo">
+    <a class="voltar escondido" id="linkVoltar" href="#">‹ Dashboard</a>
+    <h1 id="nomeProjeto">Carregando…</h1>
+    <p class="sub">Notas do projeto <span class="nt-status" id="ntStatus" role="status"></span></p>
+  </header>
+
+  <section class="caixa erro-geral escondido" id="erroGeral">
+    <p id="textoErroGeral"></p>
+    <a class="botao botao-principal escondido" id="linkEntrar" href="#">Entrar no dashboard</a>
+    <button type="button" class="botao escondido" id="btnRecarregar">Tentar de novo</button>
+  </section>
+
+  <section id="telaNotas" class="escondido">
+    <div class="nt-barra">
+      <label class="nt-setor">Setor
+        <select id="selSetor" aria-label="Setor das notas"></select>
+      </label>
+      <button type="button" class="botao botao-principal" id="btnNovaNota">＋ Nova nota</button>
+    </div>
+    <label class="nt-check"><input type="checkbox" id="chkConcluidas"> Esconder as concluídas</label>
+    <p class="dica nt-legenda">Toque na bolinha para mudar: ○ em aberto · ◐ em andamento · ✓ concluída. Salva sozinho e aparece no RENDERIA do computador.</p>
+    <div id="listaNotas"></div>
+  </section>
+</main>
+<script src="assets/js/notas.js"></script>
+</body>
+</html>
