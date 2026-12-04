@@ -11,6 +11,7 @@
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="__OG_IMAGEM__">
 <link rel="apple-touch-icon" href="__OG_IMAGEM__">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/enviar-fotos.css">
 </head>
 <body>
@@ -38,8 +39,8 @@
 
     <div class="caixa" id="caixaFotos">
       <div class="botoes-fotos">
-        <label class="botao">🖼 Escolher da galeria<input type="file" id="entradaGaleria" accept="image/*" multiple></label>
-        <label class="botao">📷 Tirar foto<input type="file" id="entradaCamera" accept="image/*" capture="environment"></label>
+        <label class="botao"><i data-ico="image"></i> Escolher da galeria<input type="file" id="entradaGaleria" accept="image/*" multiple></label>
+        <label class="botao"><i data-ico="camera"></i> Tirar foto<input type="file" id="entradaCamera" accept="image/*" capture="environment"></label>
       </div>
       <p class="dica">As fotos são reduzidas no próprio aparelho antes de enviar. A foto tirada por aqui pode não ficar salva na galeria do celular: para guardar uma cópia, use a câmera normal e depois "Escolher da galeria".</p>
       <p class="aviso escondido" id="avisoFotos"></p>
@@ -66,6 +67,8 @@
     <ul class="historico" id="listaHistorico"></ul>
   </section>
 </main>
+<script src="assets/js/icones.js"></script>
+<script src="assets/js/dialogo-app.js"></script>
 <script src="assets/js/enviar-fotos.js"></script>
 </body>
 </html>

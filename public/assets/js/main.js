@@ -607,7 +607,7 @@ $('btnAprovarFoto').addEventListener('click', async () => {
     renderizarAprovacaoEComentarios(foto);
     atualizarProgressoGlobal();
   } catch (e) {
-    alert('Não consegui salvar: ' + e.message);
+    avisar('Não consegui salvar\n\n' + e.message);
   }
 });
 
@@ -630,7 +630,7 @@ async function enviarComentario() {
     renderizarAprovacaoEComentarios(foto);
     desativarModoDesenho();
   } catch (e) {
-    alert('Não consegui enviar o comentário: ' + e.message);
+    avisar('Não consegui enviar o comentário\n\n' + e.message);
   }
 }
 

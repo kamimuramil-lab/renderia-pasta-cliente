@@ -180,7 +180,7 @@
       <div class="dash-capa ${p.capaUrl ? 'com-foto' : ''}" ${p.capaUrl ? `style="background-image:url('${esc(p.capaUrl)}')"` : ''}>${p.capaUrl ? '' : (iconeConta ? `<img class="dash-capa-logo" src="${esc(iconeConta)}" alt="">` : '<span>Sem capa</span>')}</div>
       <button type="button" class="dash-editar" data-editar title="Editar etiquetas (tags, tipo, situação)" aria-label="Editar etiquetas de ${esc(p.nome)}">✎</button>
       <div class="dash-corpo"><h3>${esc(p.nome)}</h3><div class="dash-chips">${chips}</div>
-        <div class="dash-atalhos"><button type="button" class="dash-fotos" data-fotos aria-label="Fotos da obra de ${esc(p.nome)}">📷 Fotos</button><button type="button" class="dash-fotos" data-acomp aria-label="Acompanhamento de ${esc(p.nome)}">📋 Acompanhamento</button><a class="dash-fotos" data-notas href="/notas?c=${encodeURIComponent(LINK)}&p=${encodeURIComponent(p.projetoId)}" aria-label="Notas de ${esc(p.nome)}">📝 Notas</a></div></div>
+        <div class="dash-atalhos"><button type="button" class="dash-fotos" data-fotos aria-label="Fotos da obra de ${esc(p.nome)}">${icone('camera')} Fotos</button><button type="button" class="dash-fotos" data-acomp aria-label="Acompanhamento de ${esc(p.nome)}">📋 Acompanhamento</button><a class="dash-fotos" data-notas href="/notas?c=${encodeURIComponent(LINK)}&p=${encodeURIComponent(p.projetoId)}" aria-label="Notas de ${esc(p.nome)}">📝 Notas</a></div></div>
     </article>`;
   }
 
@@ -252,14 +252,14 @@
   let modoJanela = 'fotos'; // 'fotos' | 'acomp'
   const TEXTOS_JANELA = {
     fotos: {
-      titulo: 'Fotos da obra', principal: '📷 Enviar fotos agora', rotulo: 'Link para outra pessoa enviar', criar: 'Criar link de envio',
+      titulo: 'Fotos da obra', principal: 'Enviar fotos agora', icoPrincipal: 'camera', rotulo: 'Link para outra pessoa enviar', criar: 'Criar link de envio',
       legenda: 'Só envia fotos deste projeto, sem a senha mestra. Não expira. Quem receber pode repassar: troque ou desative quando quiser.',
       trocar: 'Trocar o link?\n\nO link atual para de funcionar na hora. Quem for enviar fotos vai precisar do novo.',
       desativar: 'Desativar o link?\n\nNinguém mais consegue enviar fotos por ele. As fotos já enviadas continuam.',
       compartilhar: (nome) => ({ title: `Enviar fotos — ${nome}`, text: `Use este link para enviar as fotos da obra (${nome}):` })
     },
     acomp: {
-      titulo: 'Acompanhamento', principal: '📋 Abrir os registros', rotulo: 'Link do levantamento (sem senha)', criar: 'Criar link do acompanhamento',
+      titulo: 'Acompanhamento', principal: 'Abrir os registros', icoPrincipal: 'clipboard-list', rotulo: 'Link do levantamento (sem senha)', criar: 'Criar link do acompanhamento',
       legenda: 'Quem tiver este link vê e preenche SÓ os registros de acompanhamento deste projeto: nada mais da conta. Não expira. Troque ou desative quando quiser.',
       trocar: 'Trocar o link?\n\nO link atual para de funcionar na hora. Quem faz o levantamento vai precisar do novo.',
       desativar: 'Desativar o link?\n\nNinguém mais abre os registros por ele (nem você, até criar outro). Os registros já feitos continuam.',
@@ -284,7 +284,7 @@
     const T = TEXTOS_JANELA[modoJanela];
     fotosDe = p; linkDeEnvio = null;
     $('fotosObraTitulo').textContent = `${T.titulo} — ${p.nome}`;
-    $('fotosObraEnviar').textContent = T.principal;
+    $('fotosObraEnviar').innerHTML = icone(T.icoPrincipal) + ' ' + esc(T.principal);
     $('fotosObraRotulo').textContent = T.rotulo;
     $('fotosObraLegenda').textContent = T.legenda;
     $('fotosObraCriar').textContent = T.criar;
@@ -331,11 +331,11 @@
     await mudarLinkDeEnvio('POST', {}, 'Link criado.');
     if (linkDeEnvio) window.location.href = enderecoCompleto(linkDeEnvio);
   });
-  $('fotosObraTrocar').addEventListener('click', () => {
-    if (window.confirm(TEXTOS_JANELA[modoJanela].trocar)) mudarLinkDeEnvio('POST', { trocar: true }, 'Link novo criado.');
+  $('fotosObraTrocar').addEventListener('click', async () => {
+    if (await confirmar(TEXTOS_JANELA[modoJanela].trocar)) mudarLinkDeEnvio('POST', { trocar: true }, 'Link novo criado.');
   });
-  $('fotosObraDesativar').addEventListener('click', () => {
-    if (window.confirm(TEXTOS_JANELA[modoJanela].desativar)) mudarLinkDeEnvio('DELETE', {}, 'Link desativado.');
+  $('fotosObraDesativar').addEventListener('click', async () => {
+    if (await confirmar(TEXTOS_JANELA[modoJanela].desativar)) mudarLinkDeEnvio('DELETE', {}, 'Link desativado.');
   });
   $('fotosObraCopiar').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText($('fotosObraUrl').value); avisar('Link copiado.'); }
@@ -448,12 +448,12 @@
     const tipo = tipoAtual(), situacao = situacaoAtual();
     let novo = null;
     if (apagar) {
-      if (!window.confirm(`Apagar "${nome}"?\n\nSai de todos os projetos que usam este nome (no dashboard: ${usos} ${usos === 1 ? 'projeto' : 'projetos'}), inclusive nos computadores com o RENDERIA. Os projetos em si não são afetados.`)) return;
+      if (!await confirmar(`Apagar "${nome}"?\n\nSai de todos os projetos que usam este nome (no dashboard: ${usos} ${usos === 1 ? 'projeto' : 'projetos'}), inclusive nos computadores com o RENDERIA. Os projetos em si não são afetados.`)) return;
     } else {
-      novo = String(window.prompt(`Novo nome para "${nome}" (vale em todos os projetos):`, nome) || '').trim();
+      novo = String((await perguntar(`Novo nome para "${nome}"\n\nVale em todos os projetos.`, nome, { sim: 'Renomear', maxLength: 60 })) || '').trim();
       if (!novo || novo === nome) return;
       const outro = catalogo[lista].find((x) => x.nome.toLowerCase() === novo.toLowerCase() && x.nome.toLowerCase() !== nome.toLowerCase());
-      if (outro && !window.confirm(`Já existe "${outro.nome}".\n\nJuntar "${nome}" com "${outro.nome}"? Os projetos passam a usar "${outro.nome}". Não dá para separar depois.`)) return;
+      if (outro && !await confirmar(`Já existe "${outro.nome}".\n\nJuntar "${nome}" com "${outro.nome}"? Os projetos passam a usar "${outro.nome}". Não dá para separar depois.`)) return;
     }
     try {
       const r = apagar

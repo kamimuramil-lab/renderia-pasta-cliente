@@ -96,7 +96,7 @@
     const el = $('ntStatus');
     if (texto === undefined) {
       if (!ui.notas) texto = '';
-      else if (ui.salvando || ui.editadas.size || ui.removidas.size) { texto = ui.retry ? '⚠ Sem conexão: guardado no celular' : 'Salvando…'; tipo = ui.retry ? 'erro' : ''; }
+      else if (ui.salvando || ui.editadas.size || ui.removidas.size) { texto = ui.retry ? 'Sem conexão: guardado no celular' : 'Salvando…'; tipo = ui.retry ? 'erro' : ''; }
       else { texto = '✓ Salvo'; tipo = 'ok'; }
     }
     el.textContent = texto ? '· ' + texto : ''; el.className = 'nt-status ' + (tipo || '');
@@ -128,8 +128,8 @@
       editadas.forEach((id) => ui.editadas.add(id));
       removidas.forEach((rev, id) => { if (!ui.removidas.has(id)) ui.removidas.set(id, rev); });
       guardarPendente();
-      if (e.status === 401) { mostrarStatus('⚠ Entre de novo no dashboard (o que fez está guardado no celular)', 'erro'); return; }
-      if (e.status === 400) { mostrarStatus('⚠ ' + e.message, 'erro'); return; }
+      if (e.status === 401) { mostrarStatus('Entre de novo no dashboard (o que fez está guardado no celular)', 'erro'); return; }
+      if (e.status === 400) { mostrarStatus(e.message, 'erro'); return; }
       ui.retry = setTimeout(salvarAgora, 6000);
       mostrarStatus();
     }
@@ -207,7 +207,7 @@
   // ---------------------------------------------------------------- ações
   function novaNota() {
     if (!ui.notas) return;
-    if (ui.notas.length >= LIM.notas) { alert(`Este projeto já tem o máximo de ${LIM.notas} notas.`); return; }
+    if (ui.notas.length >= LIM.notas) { avisar(`Este projeto já tem o máximo de ${LIM.notas} notas.`); return; }
     const agora = new Date().toISOString();
     const n = { id: novoId('nt_'), titulo: '', data: hoje(), cor: 'amarelo', aba: setorEscolhido() || 'geral', itens: [], criadaEm: agora, atualizadaEm: agora };
     n.itens.push({ id: novoId('ni_'), texto: '', status: 'aberto' });
@@ -217,7 +217,7 @@
     const t = $('listaNotas').querySelector(`[data-nota="${CSS.escape(n.id)}"] [data-titulo]`); if (t) t.focus();
   }
   function adicionarItem(nota, depoisDe) {
-    if (nota.itens.length >= LIM.itens) { alert(`Esta nota já tem o máximo de ${LIM.itens} anotações.`); return; }
+    if (nota.itens.length >= LIM.itens) { avisar(`Esta nota já tem o máximo de ${LIM.itens} anotações.`); return; }
     const item = { id: novoId('ni_'), texto: '', status: 'aberto' };
     const i = depoisDe ? nota.itens.findIndex((x) => x.id === depoisDe) : -1;
     if (i >= 0) nota.itens.splice(i + 1, 0, item); else nota.itens.push(item);
@@ -250,7 +250,7 @@
       if (el) { el.focus(); el.selectionStart = el.selectionEnd = el.value.length; }
     }
   });
-  $('listaNotas').addEventListener('click', (ev) => {
+  $('listaNotas').addEventListener('click', async (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     const nota = notaDe(b); if (!nota) return;
     const ds = b.dataset;
@@ -261,7 +261,7 @@
     }
     if (ds.tirar) {
       const it = nota.itens.find((x) => x.id === ds.tirar);
-      if (it && it.texto.trim() && !confirm('Tirar esta anotação?')) return;
+      if (it && it.texto.trim() && !(await confirmar('Tirar esta anotação?'))) return;
       nota.itens = nota.itens.filter((x) => x.id !== ds.tirar); marcar(nota); desenhar(); return;
     }
     if (ds.add !== undefined) { adicionarItem(nota); return; }
@@ -269,7 +269,7 @@
     if (ds.cor) { nota.cor = ds.cor; marcar(nota); desenhar(); return; }
     if (ds.apagar !== undefined) {
       const nome = nota.titulo.trim() || 'sem título';
-      if ((nota.titulo.trim() || nota.itens.some((i) => i.texto.trim())) && !confirm(`Excluir a nota "${nome}"?\n\nAs anotações dela serão apagadas e não dá para desfazer.`)) return;
+      if ((nota.titulo.trim() || nota.itens.some((i) => i.texto.trim())) && !await confirmar(`Excluir a nota "${nome}"?\n\nAs anotações dela serão apagadas e não dá para desfazer.`)) return;
       ui.notas = ui.notas.filter((n) => n.id !== nota.id);
       ui.editadas.delete(nota.id);
       if (Number.isInteger(nota.rev)) ui.removidas.set(nota.id, nota.rev);

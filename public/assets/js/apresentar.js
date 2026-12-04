@@ -536,7 +536,7 @@
   function abrir(opcoes) {
     montar();
     const itens = (opcoes.itens || []).map((i) => Object.assign({}, i));
-    if (!itens.length) { alert('Não há nada para apresentar aqui ainda.'); return; }
+    if (!itens.length) { avisar('Não há nada para apresentar aqui ainda.'); return; }
     S = { opcoes, itens, idx: 0, token: 0, vezDoDesenho: 0,tinta: {}, temp: [], laser: null, prints: [], ferr: 'ponteiro', cor: 'vermelho', zoom: 1, tx: 0, ty: 0, pagina: null, inicio: new Date(), sujo: true, apertado: false };
     const rasc = lerRascunho();
     $('lousaTexto').value = rasc ? rasc.notas : '';

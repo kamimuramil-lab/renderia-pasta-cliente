@@ -10,7 +10,7 @@ body.lousa-aberta{ overflow:hidden; }
 .lousa-btn{ display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:28px; height:28px; padding:0 6px; border-radius:7px; border:1px solid transparent; background:transparent; color:#d6d8dc; cursor:pointer; font:inherit; }
 .lousa-btn:hover:not(:disabled){ background:#26282c; }
 .lousa-btn:disabled{ opacity:.35; cursor:default; }
-.lousa-btn-texto{ padding:0 10px; font-weight:600; font-size:12.5px; }
+.lousa-btn-texto{ padding:0 10px; font-weight:600; font-size:13px; }
 .lousa-encerrar{ background:#e9eaec; color:#101113; }
 .lousa-encerrar:hover:not(:disabled){ background:#fff; }
 .lousa-sep{ width:1px; height:18px; background:var(--lousa-borda); margin:0 4px; }
@@ -20,7 +20,7 @@ body.lousa-aberta{ overflow:hidden; }
 /* miniaturas das páginas, como num leitor de PDF; os títulos são os ambientes */
 .lousa-minis{ width:150px; flex-shrink:0; overflow-y:auto; overscroll-behavior:contain; padding:0 10px 12px; background:#131416; border-right:1px solid var(--lousa-borda); color-scheme:dark; scrollbar-width:thin; scrollbar-color:#43464d transparent; }
 .lousa.sem-miniaturas .lousa-minis, .lousa.uma-pagina .lousa-minis, .lousa.uma-pagina #lousaMinisBtn{ display:none; }
-.lousa-grupo{ display:block; width:100%; position:sticky; top:0; z-index:1; margin:0; padding:9px 2px 6px; border:0; background:#131416; color:#8f939b; font:inherit; font-size:10.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+.lousa-grupo{ display:block; width:100%; position:sticky; top:0; z-index:1; margin:0; padding:9px 2px 6px; border:0; background:#131416; color:#8f939b; font:inherit; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
 .lousa-grupo:hover, .lousa-grupo.ativa{ color:#fff; }
 .lousa-pagina{ display:block; width:100%; margin:0 0 9px; padding:0; border:0; background:transparent; color:#8f939b; font:inherit; cursor:pointer; scroll-margin:34px 0 8px; }
 .lousa-pagina-quadro{ position:relative; display:flex; align-items:center; justify-content:center; width:100%; aspect-ratio:3 / 2; overflow:hidden; border-radius:5px; background:#222428; box-shadow:0 0 0 1px var(--lousa-borda); }
@@ -28,7 +28,7 @@ body.lousa-aberta{ overflow:hidden; }
 .lousa-pagina.ativa .lousa-pagina-quadro{ box-shadow:0 0 0 2px var(--destaque); }
 .lousa-pagina.ativa{ color:#fff; }
 .lousa-pagina-quadro > img, .lousa-pagina-quadro > canvas{ max-width:100%; max-height:100%; width:100%; height:100%; object-fit:contain; display:block; }
-.lousa-pagina-n{ display:block; margin-top:3px; font-size:10.5px; font-variant-numeric:tabular-nums; text-align:center; }
+.lousa-pagina-n{ display:block; margin-top:3px; font-size:11px; font-variant-numeric:tabular-nums; text-align:center; }
 .mini-vazio{ font-size:11px; color:#8f939b; }
 .mini-capa{ position:absolute; inset:0; display:flex; background:#1b1c1e; }
 .mini-capa img{ position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; }
@@ -59,11 +59,11 @@ body.lousa-aberta{ overflow:hidden; }
 .lousa-aviso[hidden], .lousa-flash[hidden]{ display:none; }
 .lousa-aviso.erro{ background:#7a1f1f; }
 .lousa-tentar{ display:flex; margin:10px auto 0; border:1px solid rgba(255,255,255,.5); color:#fff; }
-.lousa-flash{ position:absolute; left:50%; bottom:18px; transform:translateX(-50%); padding:8px 14px; border-radius:999px; background:rgba(0,0,0,.78); color:#fff; font-size:12.5px; white-space:nowrap; }
+.lousa-flash{ position:absolute; left:50%; bottom:18px; transform:translateX(-50%); padding:8px 14px; border-radius:999px; background:rgba(0,0,0,.78); color:#fff; font-size:13px; white-space:nowrap; }
 .lousa-notas{ width:208px; flex-shrink:0; display:flex; flex-direction:column; gap:6px; padding:8px; background:#16171a; border-left:1px solid var(--lousa-borda); }
 .lousa.sem-notas .lousa-notas{ display:none; }
 .lousa-notas-topo{ display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
-.lousa-notas-topo b{ margin-right:auto; font-size:12.5px; }
+.lousa-notas-topo b{ margin-right:auto; font-size:13px; }
 .lousa-mini{ padding:2px 7px; font-size:11px; border:1px solid var(--lousa-borda); background:transparent; color:#cfd1d6; border-radius:6px; cursor:pointer; font-family:inherit; }
 .lousa-mini:hover{ background:#26282c; }
 .lousa-notas textarea{ flex:1; min-height:120px; resize:none; width:100%; background:#0e0f11; color:#e9eaec; border:1px solid var(--lousa-borda); border-radius:8px; padding:7px 8px; font:inherit; font-size:13px; line-height:1.45; }

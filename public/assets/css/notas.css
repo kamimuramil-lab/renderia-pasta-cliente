@@ -15,7 +15,7 @@
 .nt-nota.cor-rosa{ border-left-color:#de6c9e; } .nt-nota.cor-cinza{ border-left-color:#8a929c; }
 .nt-nota.concluida{ opacity:.65; }
 .nt-cab{ display:flex; align-items:center; gap:6px; }
-.nt-rec{ flex:none; width:34px; height:40px; border:0; background:none; color:var(--apagado); font-size:15px; }
+.nt-rec{ flex:none; width:34px; height:40px; border:0; background:none; color:var(--apagado); font-size:16px; }
 .nt-titulo{ flex:1; min-width:0; }
 .nt-nota input.nt-titulo{ margin:0; font-weight:700; padding:9px 10px; }
 .nt-info{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:8px 0 4px 40px; font-size:13px; color:var(--apagado); }

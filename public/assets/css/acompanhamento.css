@@ -20,7 +20,7 @@
 .bloco-foto .selo{ position:absolute; left:0; right:0; bottom:0; padding:3px 6px; font-size:11px; text-align:center; background:rgba(0,0,0,.72); color:#fff; }
 .bloco-foto.falhou{ border-color:var(--erro); border-width:2px; }
 .bloco-foto.falhou .selo{ background:rgba(150,35,25,.92); }
-.bloco-foto button{ position:absolute; top:4px; right:4px; width:34px; height:34px; border:0; border-radius:50%; background:rgba(0,0,0,.72); color:#fff; font-size:15px; display:flex; align-items:center; justify-content:center; }
+.bloco-foto button{ position:absolute; top:4px; right:4px; width:34px; height:34px; border:0; border-radius:50%; background:rgba(0,0,0,.72); color:#fff; font-size:16px; display:flex; align-items:center; justify-content:center; }
 .entrada-oculta{ position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
 .nota{ background:var(--caixa); border:1px solid var(--linha); border-radius:14px; padding:12px; margin-bottom:14px; }
 .nota-topo{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }

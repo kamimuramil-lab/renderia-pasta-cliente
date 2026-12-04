@@ -214,7 +214,7 @@
     const comValor = naTela.filter(temValor).length;
     const marcadosFora = marcados.filter((i) => !passaNoFiltro(i)).length;
     const linhaDaTela = filtro === 'todos' ? '' : `<div class="orc-total-linha"><span>Total do que está aparecendo <small>(${naTela.length} ${naTela.length === 1 ? 'orçamento' : 'orçamentos'}, sem os recusados)</small></span><strong>${moeda(soma(naTela.filter((i) => i.status !== 'recusado')))}</strong></div>`;
-    return `<div class="orc-total-acoes"><button type="button" class="orc-botao" data-acao-somar="todos" ${comValor ? '' : 'disabled'}>☑ Somar todos</button><button type="button" class="orc-botao" data-acao-somar="nenhum" ${marcados.length ? '' : 'disabled'}>Limpar seleção</button></div>
+    return `<div class="orc-total-acoes"><button type="button" class="orc-botao" data-acao-somar="todos" ${comValor ? '' : 'disabled'}>${icone('square-check-big')} Somar todos</button><button type="button" class="orc-botao" data-acao-somar="nenhum" ${marcados.length ? '' : 'disabled'}>Limpar seleção</button></div>
       <div class="orc-total-linha"><span>Total de todos os orçamentos <small>(sem os recusados)</small></span><strong>${moeda(soma(itens.filter((i) => i.status !== 'recusado')))}</strong></div>
       ${linhaDaTela}
       <div class="orc-total-linha destaque"><span>Total dos selecionados <small>(${marcados.length} ${marcados.length === 1 ? 'orçamento' : 'orçamentos'}${marcadosFora ? `, ${marcadosFora} fora do filtro` : ''})</small></span><strong>${moeda(soma(marcados))}</strong></div>`;
@@ -302,7 +302,7 @@
       const linhaMenu = menu.closest('[data-id]');
       const decisaoMenu = { analise_cliente: DECISOES.reabrir, fechado: DECISOES.aprovar, recusado: DECISOES.recusar }[menu.value];
       if (!decisaoMenu) return;
-      if (decisaoMenu.confirmar && !window.confirm(decisaoMenu.confirmar)) { await carregar().catch(() => {}); return; } // cancelou: volta o menu ao que era
+      if (decisaoMenu.confirmar && !(await confirmar(decisaoMenu.confirmar, { sim: decisaoMenu === DECISOES.recusar ? 'Recusar' : 'Aprovar' }))) { await carregar().catch(() => {}); return; } // cancelou: volta o menu ao que era
       menu.disabled = true;
       try {
         await chamar(`/api/orcamentos/${LINK}/itens/${encodeURIComponent(linhaMenu.dataset.id)}/status`, enviarJson('PUT', { status: decisaoMenu.status }));
@@ -350,7 +350,7 @@
     const id = cartaoEl.dataset.id;
     const decisaoDoClique = DECISOES[botao.dataset.acao];
     if (decisaoDoClique) {
-      if (decisaoDoClique.confirmar && !window.confirm(decisaoDoClique.confirmar)) return;
+      if (decisaoDoClique.confirmar && !(await confirmar(decisaoDoClique.confirmar, { sim: decisaoDoClique === DECISOES.recusar ? 'Recusar' : 'Aprovar' }))) return;
       botao.disabled = true;
       try {
         await chamar(`/api/orcamentos/${LINK}/itens/${encodeURIComponent(id)}/status`, enviarJson('PUT', { status: decisaoDoClique.status }));

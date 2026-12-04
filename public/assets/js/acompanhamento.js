@@ -98,7 +98,7 @@
     const todos = lerRascunhos();
     if (reg.id) delete todos['novo_' + reg.chave];
     todos[chaveLocal(reg)] = paraRascunho(reg);
-    if (!gravarRascunhos(todos)) situacao('⚠ O celular não deixou guardar uma cópia; mantenha esta página aberta.', 'aviso-salvo');
+    if (!gravarRascunhos(todos)) situacao('O celular não deixou guardar uma cópia; mantenha esta página aberta.', 'aviso-salvo');
   }
   function esquecerLocal(r) {
     const todos = lerRascunhos();
@@ -114,8 +114,8 @@
     if (enviandoFotos) return situacao(`Enviando fotos (${fotosFaltando} restante${fotosFaltando === 1 ? '' : 's'})…`);
     if (sincronizando) return situacao('Salvando…');
     if (reg.sujo || fotosFaltando) {
-      if (reg.ultimoErroDefinitivo) return situacao(`⚠ ${reg.ultimoErroDefinitivo}`, 'aviso-salvo');
-      return situacao(reg.semRede ? '⚠ Sem conexão: guardado no celular. Envia sozinho quando o sinal voltar.' : 'Alterações ainda não enviadas…', reg.semRede ? 'aviso-salvo' : '');
+      if (reg.ultimoErroDefinitivo) return situacao(`${reg.ultimoErroDefinitivo}`, 'aviso-salvo');
+      return situacao(reg.semRede ? 'Sem conexão: guardado no celular. Envia sozinho quando o sinal voltar.' : 'Alterações ainda não enviadas…', reg.semRede ? 'aviso-salvo' : '');
     }
     situacao('✓ Salvo', 'ok');
   }
@@ -152,7 +152,7 @@
   }
   function botaoDaNota(texto, aoClicar) {
     const bt = document.createElement('button');
-    bt.type = 'button'; bt.className = 'botao'; bt.textContent = texto;
+    bt.type = 'button'; bt.className = 'botao'; bt.innerHTML = texto;
     bt.addEventListener('click', aoClicar);
     return bt;
   }
@@ -187,8 +187,8 @@
         cartao.appendChild(grade);
       }
       const acoes = document.createElement('div'); acoes.className = 'nota-acoes';
-      acoes.appendChild(botaoDaNota('🖼 Fotos da galeria', () => { notaAlvo = b.id; $('entradaGaleria').click(); }));
-      acoes.appendChild(botaoDaNota('📷 Tirar foto', () => { notaAlvo = b.id; $('entradaCamera').click(); }));
+      acoes.appendChild(botaoDaNota(icone('image') + ' Fotos da galeria', () => { notaAlvo = b.id; $('entradaGaleria').click(); }));
+      acoes.appendChild(botaoDaNota(icone('camera') + ' Tirar foto', () => { notaAlvo = b.id; $('entradaCamera').click(); }));
       cartao.appendChild(acoes);
       area.appendChild(cartao);
     });
@@ -215,11 +215,11 @@
     const nota = notasDe(reg).find((n) => n.texto === b);
     if (!nota) return;
     const algo = b.texto.trim() || nota.fotos.length;
-    if (algo && !window.confirm('Excluir esta nota' + (nota.fotos.length ? ' e as ' + nFotos(nota.fotos.length) + ' dela' : '') + '?\n\nNão dá para desfazer.')) return;
+    if (algo && !(await confirmar('Excluir esta nota' + (nota.fotos.length ? ' e as ' + nFotos(nota.fotos.length) + ' dela' : '') + '?\n\nNão dá para desfazer.'))) return;
     const r = reg;
     try {
       for (const f of nota.fotos) if (f.estado === 'ok' && r.id) await chamar('/registros/' + encodeURIComponent(r.id) + '/fotos/' + encodeURIComponent(f.id), { method: 'DELETE' }).catch((e) => { if (e.status !== 404) throw e; });
-    } catch (e) { situacao('⚠ Não consegui excluir as fotos agora: ' + e.message, 'aviso-salvo'); return; }
+    } catch (e) { situacao('Não consegui excluir as fotos agora: ' + e.message, 'aviso-salvo'); return; }
     for (const f of nota.fotos) { await apagarFoto(r.chave + ':' + f.id); if (f.miniatura) URL.revokeObjectURL(f.miniatura); }
     const ids = new Set([b.id, ...nota.fotos.map((f) => f.id)]);
     r.blocos = r.blocos.filter((x) => !ids.has(x.id));
@@ -399,11 +399,11 @@
   async function esperarFim() { for (let i = 0; i < 400 && sincronizando; i++) await esperar(50); }
 
   async function tirarFoto(b) {
-    if (!window.confirm('Tirar esta foto do registro?\n\nEla some do registro (a cópia que está na galeria do seu celular não muda).')) return;
+    if (!(await confirmar('Tirar esta foto do registro?\n\nEla some do registro (a cópia que está na galeria do seu celular não muda).', { sim: 'Tirar' }))) return;
     const r = reg;
     try {
       if (b.estado === 'ok' && r.id) await chamar(`/registros/${encodeURIComponent(r.id)}/fotos/${encodeURIComponent(b.id)}`, { method: 'DELETE' });
-    } catch (e) { if (e.status !== 404) { situacao(`⚠ Não consegui tirar a foto agora: ${e.message}`, 'aviso-salvo'); return; } }
+    } catch (e) { if (e.status !== 404) { situacao(`Não consegui tirar a foto agora: ${e.message}`, 'aviso-salvo'); return; } }
     await apagarFoto(`${r.chave}:${b.id}`);
     if (b.miniatura) URL.revokeObjectURL(b.miniatura);
     r.blocos = r.blocos.filter((x) => x !== b);

@@ -283,7 +283,7 @@
 
   async function desistir() {
     if (!envio || enviando) return;
-    if (!window.confirm('Descartar este envio?\n\nAs fotos dele que já chegaram à nuvem serão apagadas. As fotos do seu aparelho não mudam.')) return;
+    if (!await confirmar('Descartar este envio?\n\nAs fotos dele que já chegaram à nuvem serão apagadas. As fotos do seu aparelho não mudam.')) return;
     try {
       await chamar(`/registros/${envio.id}`, { method: 'DELETE' });
       limparFormulario();

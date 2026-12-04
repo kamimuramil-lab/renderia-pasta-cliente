@@ -14,6 +14,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800;900&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/style.css">
 <link rel="stylesheet" href="assets/css/lousa.css">
+<script src="assets/js/icones.js"></script>
+<script src="assets/js/dialogo-app.js"></script>
 <script src="assets/js/tema-cores.js"></script>
 <script src="assets/js/tema-projeto.js"></script>
 <script src="assets/js/texto-com-links.js"></script>
@@ -131,7 +133,7 @@
 </div>
 
 <!-- Modo escritório: pasta aberta pelo dashboard (só leitura) -->
-<div class="faixa-escritorio" id="faixaEscritorio" hidden><span>👁 <span class="rot-longo">Modo escritório · só visualização</span><span class="rot-curto">Só visualização</span></span><span class="faixa-atalhos"><a href="#" id="linkAcompEscritorio" hidden title="Acompanhamento (link do levantamento)">📋 <span class="rot-longo">Acompanhamento</span><span class="rot-curto">Acomp.</span></a><a href="#" id="linkFotosObraEscritorio" hidden title="Fotos da obra: enviar agora ou pegar o link para outra pessoa enviar">📷 <span class="rot-longo">Fotos da obra</span><span class="rot-curto">Fotos</span></a><a href="#" id="linkNotasEscritorio" hidden title="Notas do projeto">📝 Notas</a><a href="#" id="linkVoltarDashboard" title="Voltar ao dashboard">← <span class="rot-longo">Dashboard</span></a></span></div>
+<div class="faixa-escritorio" id="faixaEscritorio" hidden><span><i data-ico="eye"></i> <span class="rot-longo">Modo escritório · só visualização</span><span class="rot-curto">Só visualização</span></span><span class="faixa-atalhos"><a href="#" id="linkAcompEscritorio" hidden title="Acompanhamento (link do levantamento)"><i data-ico="clipboard-list"></i> <span class="rot-longo">Acompanhamento</span><span class="rot-curto">Acomp.</span></a><a href="#" id="linkFotosObraEscritorio" hidden title="Fotos da obra: enviar agora ou pegar o link para outra pessoa enviar"><i data-ico="camera"></i> <span class="rot-longo">Fotos da obra</span><span class="rot-curto">Fotos</span></a><a href="#" id="linkNotasEscritorio" hidden title="Notas do projeto"><i data-ico="notebook-pen"></i> Notas</a><a href="#" id="linkVoltarDashboard" title="Voltar ao dashboard">← <span class="rot-longo">Dashboard</span></a></span></div>
 
 <!-- ===================== AVISO: DOCUMENTO EM REVISÃO / VERSÃO ANTIGA ===================== -->
 <div class="dash-modal hidden" id="modalAvisoDoc" role="alertdialog" aria-modal="true" aria-labelledby="tituloAvisoDoc" aria-describedby="textoAvisoDoc">
@@ -163,8 +165,8 @@
       <div class="tag" id="categoriaAtualVisualizador"></div>
       <div class="nome" id="nomeFotoVisualizador"></div>
     </div>
-    <button class="btn-fechar-visualizador" id="btnFecharVisualizador">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    <button class="btn-fechar-visualizador" id="btnFecharVisualizador" aria-label="Fechar a imagem" title="Fechar (Esc)">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Fechar</span>
     </button>
   </div>
   <div class="area-imagem-visualizador" id="areaImagemVisualizador">
@@ -237,7 +239,7 @@
         <textarea id="inputComentario" placeholder="Escreva o que você quer que mude nessa imagem..." rows="1"></textarea>
         <button id="btnEnviarComentario">Enviar</button>
       </div>
-      <button class="btn-ver-historico" id="btnVerHistorico" style="display:none;">📋 Anotações (<span id="qtdHistoricoComentarios">0</span>)</button>
+      <button class="btn-ver-historico" id="btnVerHistorico" style="display:none;"><i data-ico="message-circle"></i> Anotações (<span id="qtdHistoricoComentarios">0</span>)</button>
     </div>
     <div class="linha-cores-desenho" id="linhaCoresDesenho" style="display:none;">
       <button class="cor-caneta ativa" data-cor="#1a1a1a" style="background:#1a1a1a;"></button>
