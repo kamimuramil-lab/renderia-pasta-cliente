@@ -1498,6 +1498,7 @@ app.post('/api/app/dashboard/catalogo', exigirSessaoArquiteto, exigirRecurso('pa
 app.post('/api/app/dashboard/catalogo/excluir', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaDash((req) => dashLib.excluirEmTudo(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).lista, (req.body || {}).nome)));
 app.post('/api/app/dashboard/catalogo/renomear', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaDash((req) => dashLib.renomearEmTudo(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).lista, (req.body || {}).de, (req.body || {}).para)));
 app.post('/api/app/dashboard/catalogo/remover', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaDash((req) => dashLib.removerDoCatalogo(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).lista, (req.body || {}).chave)));
+app.put('/api/app/dashboard/tipo-tag', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaDash((req) => dashLib.definirTipoTag(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).tipoTag)));
 app.put('/api/app/galeria/:projetoId/meta', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), rotaDash((req) => ({ meta: dashLib.definirMeta(CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, req.body || {}) })));
 
 // ====================================================================

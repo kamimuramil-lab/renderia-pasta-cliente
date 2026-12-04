@@ -6,7 +6,7 @@ const js = fs.readFileSync(path.join(__dirname, '..', 'public', 'assets', 'js', 
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'dashboard.html'), 'utf8');
 const ini = js.indexOf('  function gruposDoDashboard'); const fim = js.indexOf('\n  }\n', ini) + 5;
 assert.ok(ini > 0 && fim > ini, 'função não achada');
-const agrupar = new Function(js.slice(ini, fim) + 'return gruposDoDashboard;')();
+const agrupar = new Function("const semTag = () => 'Sem arquiteto';" + js.slice(ini, fim) + 'return gruposDoDashboard;')();
 const p = (id, arquitetos, tipo, situacao) => ({ id, meta: { arquitetos, tipo, situacao } });
 const lista = [p('a', ['Zeca', 'Ana'], 'Interiores', 'concluido'), p('b', ['ana'], '', 'andamento'), p('c', [], '', 'sit_1')];
 const listas = { arquitetos: [{ nome: 'Zeca' }, { nome: 'Ana' }, { nome: 'Sem Uso' }], tipos: [{ nome: 'Interiores' }, { nome: 'Arquitetura' }], situacoes: [{ id: 'andamento', nome: 'Em andamento' }, { id: 'concluido', nome: 'Concluído' }, { id: 'sit_1', nome: 'Em obra' }] };

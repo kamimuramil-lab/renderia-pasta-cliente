@@ -95,6 +95,7 @@
     projetos = r.projetos;
     if (r.catalogo) catalogo = r.catalogo;
     iconeConta = r.iconeUrl || null;
+    aplicarRotuloTag();
     if (r.iconeUrl) { $('imgLogoLogin').src = r.iconeUrl; $('imgLogoDash').src = r.iconeUrl; }
     $('telaLogin').style.display = 'none'; $('telaDash').style.display = 'block';
     montarFiltros();
@@ -102,11 +103,21 @@
     desenhar();
   }
 
+  // "Tipo de tag" da conta (dez/2026): o nome que o escritório dá à lista de pessoas (Arquiteto, Responsável...). Vazio = Arquiteto.
+  const rotuloTag = () => (typeof catalogo.tipoTag === 'string' && catalogo.tipoTag.trim()) || 'Arquiteto';
+  const semTag = () => 'Sem ' + rotuloTag().toLowerCase();
+  const tituloTags = () => 'Tags (' + rotuloTag() + ')';
+  function aplicarRotuloTag() {
+    if ($('rotFiltroTag')) $('rotFiltroTag').textContent = rotuloTag();
+    if ($('optAgruparTag')) $('optAgruparTag').textContent = rotuloTag();
+    if ($('rotTagsProjeto')) $('rotTagsProjeto').textContent = 'Tags deste projeto (' + rotuloTag() + ')';
+    if ($('dashArqNovo')) $('dashArqNovo').placeholder = 'Cadastrar tag nova (nome)';
+  }
   const todosArquitetos = () => catalogo.arquitetos.map((a) => a.nome); // os cadastrados na conta (inclui quem ainda não está em nenhum projeto)
   // Os três filtros saem das listas da conta; o que estava escolhido continua escolhido se ainda existir.
   function montarFiltros() {
     const manter = (id, html, vazio) => { const sel = $(id); const atual = sel.value; sel.innerHTML = html; sel.value = [...sel.options].some((o) => o.value === atual) ? atual : vazio; };
-    manter('fArquiteto', '<option value="">Todos</option>' + todosArquitetos().map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('') + '<option value="__sem__">Sem arquiteto</option>', '');
+    manter('fArquiteto', '<option value="">Todos</option>' + todosArquitetos().map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join('') + '<option value="__sem__">' + esc(semTag()) + '</option>', '');
     manter('fTipo', '<option value="">Todos</option>' + catalogo.tipos.map((t) => `<option value="${esc(t.nome)}">${esc(t.nome)}</option>`).join(''), '');
     manter('fSituacao', '<option value="">Todos</option>' + catalogo.situacoes.map((s) => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join(''), '');
   }
@@ -151,7 +162,7 @@
     lista.forEach((p) => valores(p).forEach((v) => { if (!nomes.some((n) => mesmo(n, v))) nomes.push(v); }));
     const grupos = nomes.map((n) => ({ chave: `${criterio}:${String(n).toLowerCase()}`, titulo: n, projetos: lista.filter((p) => valores(p).some((v) => mesmo(v, n))) }));
     const sem = lista.filter((p) => !valores(p).length);
-    if (sem.length) grupos.push({ chave: `${criterio}:`, titulo: criterio === 'arquiteto' ? 'Sem arquiteto' : 'Sem tipo', projetos: sem });
+    if (sem.length) grupos.push({ chave: `${criterio}:`, titulo: criterio === 'arquiteto' ? semTag() : 'Sem tipo', projetos: sem });
     return grupos.filter((g) => g.projetos.length);
   }
 
@@ -167,7 +178,7 @@
     ].join('');
     return `<article class="dash-card" data-id="${esc(p.projetoId)}" tabindex="0" role="button" aria-label="Abrir a pasta do cliente de ${esc(p.nome)}">
       <div class="dash-capa ${p.capaUrl ? 'com-foto' : ''}" ${p.capaUrl ? `style="background-image:url('${esc(p.capaUrl)}')"` : ''}>${p.capaUrl ? '' : (iconeConta ? `<img class="dash-capa-logo" src="${esc(iconeConta)}" alt="">` : '<span>Sem capa</span>')}</div>
-      <button type="button" class="dash-editar" data-editar title="Editar etiquetas (arquiteto, tipo, situação)" aria-label="Editar etiquetas de ${esc(p.nome)}">✎</button>
+      <button type="button" class="dash-editar" data-editar title="Editar etiquetas (tags, tipo, situação)" aria-label="Editar etiquetas de ${esc(p.nome)}">✎</button>
       <div class="dash-corpo"><h3>${esc(p.nome)}</h3><div class="dash-chips">${chips}</div>
         <div class="dash-atalhos"><button type="button" class="dash-fotos" data-fotos aria-label="Fotos da obra de ${esc(p.nome)}">📷 Fotos</button><button type="button" class="dash-fotos" data-acomp aria-label="Acompanhamento de ${esc(p.nome)}">📋 Acompanhamento</button><a class="dash-fotos" data-notas href="/notas?c=${encodeURIComponent(LINK)}&p=${encodeURIComponent(p.projetoId)}" aria-label="Notas de ${esc(p.nome)}">📝 Notas</a></div></div>
     </article>`;
@@ -191,7 +202,7 @@
 
   // Depois de salvar: a contagem de uso de cada item mudou, então relê as listas e as etiquetas.
   async function carregarCatalogo() {
-    try { const r = await chamar(`/api/dashboard/${LINK}/projetos`); if (r.catalogo) catalogo = r.catalogo; projetos.forEach((p) => { const n = r.projetos.find((x) => x.projetoId === p.projetoId); if (n) p.meta = n.meta; }); } catch (e) { /* mantém o que já tem */ }
+    try { const r = await chamar(`/api/dashboard/${LINK}/projetos`); if (r.catalogo) { catalogo = r.catalogo; aplicarRotuloTag(); } projetos.forEach((p) => { const n = r.projetos.find((x) => x.projetoId === p.projetoId); if (n) p.meta = n.meta; }); } catch (e) { /* mantém o que já tem */ }
   }
 
   // ---------- abrir a pasta do cliente (modo escritório) ----------
@@ -342,10 +353,10 @@
   function desenharChipsEdicao() {
     $('dashArqChips').innerHTML = arqEdicao.length
       ? arqEdicao.map((a, i) => `<span class="dash-chip" style="background:${corDoNome(a)}">${esc(a)}<button type="button" data-tirar="${i}" aria-label="Tirar ${esc(a)}">✕</button></span>`).join('')
-      : '<span class="dash-sem">Nenhum arquiteto marcado</span>';
+      : '<span class="dash-sem">Nenhuma tag marcada</span>';
     // os cadastrados na conta que ainda não estão neste projeto: um toque escolhe
     const livres = todosArquitetos().filter((n) => !arqEdicao.some((a) => a.toLowerCase() === n.toLowerCase()));
-    $('dashArqLista').innerHTML = livres.length ? livres.map((n) => `<button type="button" class="dash-chip-opcao" data-escolher="${esc(n)}">${esc(n)}</button>`).join('') : '<span class="dash-sem">Nenhum outro arquiteto cadastrado</span>';
+    $('dashArqLista').innerHTML = livres.length ? livres.map((n) => `<button type="button" class="dash-chip-opcao" data-escolher="${esc(n)}">${esc(n)}</button>`).join('') : '<span class="dash-sem">Nenhuma outra tag cadastrada</span>';
   }
   const opcoesTipo = () => '<option value="">—</option>' + catalogo.tipos.map((t) => `<option value="${esc(t.nome)}">${esc(t.nome)}</option>`).join('');
   const opcoesSituacao = () => catalogo.situacoes.map((s) => `<option value="${esc(s.id)}">${esc(s.nome)}</option>`).join('');
@@ -359,7 +370,7 @@
       const dica = x.padrao ? 'Item padrão' : (x.usos ? 'Em uso em ' + x.usos + (x.usos === 1 ? ' projeto' : ' projetos') : 'Sem uso');
       return `<span class="dash-chip-opcao fixo" title="${dica}">${esc(x.nome)}${x.usos ? ` <small>${x.usos}</small>` : ''}${x.padrao ? '' : `<button type="button" class="renomear" data-renomear-lista="${esc(titulo)}" data-nome="${esc(x.nome)}" title="Renomear" aria-label="Renomear ${esc(x.nome)}">✎</button><button type="button" data-remover-lista="${esc(titulo)}" data-nome="${esc(x.nome)}" title="Apagar" aria-label="Apagar ${esc(x.nome)}">✕</button>`}</span>`;
     }).join('') : '<span class="dash-sem">Nenhum</span>'}</div></div>`;
-    $('dashListasGerenciar').innerHTML = grupo('Arquitetos', catalogo.arquitetos) + grupo('Tipos', catalogo.tipos) + grupo('Situações', catalogo.situacoes);
+    $('dashListasGerenciar').innerHTML = grupo(tituloTags(), catalogo.arquitetos) + grupo('Tipos', catalogo.tipos) + grupo('Situações', catalogo.situacoes);
   }
   const LISTA_DO_TITULO = { Arquitetos: 'arquitetos', Tipos: 'tipos', 'Situações': 'situacoes' };
   function abrirEdicao(id) {
@@ -410,7 +421,7 @@
   $('dashArqLista').addEventListener('click', (e) => {
     const b = e.target.closest('[data-escolher]');
     if (!b) return;
-    if (arqEdicao.length >= 6) { avisar('No máximo 6 arquitetos por projeto.', true); return; }
+    if (arqEdicao.length >= 6) { avisar('No máximo 6 tags de ' + rotuloTag().toLowerCase() + ' por projeto.', true); return; }
     arqEdicao.push(b.dataset.escolher); desenharChipsEdicao();
   });
   // Aplica a troca (novo = null: apagou) no que está escolhido na janela e recarrega as listas e os cartões.
@@ -430,7 +441,8 @@
     const apagar = e.target.closest('[data-remover-lista]');
     const b = apagar || e.target.closest('[data-renomear-lista]');
     if (!b) return;
-    const lista = LISTA_DO_TITULO[apagar ? b.dataset.removerLista : b.dataset.renomearLista], nome = b.dataset.nome;
+    const tituloDaLista = apagar ? b.dataset.removerLista : b.dataset.renomearLista;
+    const lista = LISTA_DO_TITULO[tituloDaLista] || (tituloDaLista === tituloTags() ? 'arquitetos' : undefined), nome = b.dataset.nome;
     const item = catalogo[lista].find((x) => x.nome === nome);
     const usos = (item && item.usos) || 0;
     const tipo = tipoAtual(), situacao = situacaoAtual();

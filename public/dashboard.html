@@ -44,10 +44,10 @@
   <div class="dash-wrap">
     <div class="dash-filtros" id="dashFiltros">
       <input type="search" id="fBusca" placeholder="Buscar pelo nome do projeto..." aria-label="Buscar pelo nome do projeto" autocomplete="off">
-      <label class="dash-filtro"><span>Arquiteto</span><select id="fArquiteto"></select></label>
+      <label class="dash-filtro"><span id="rotFiltroTag">Arquiteto</span><select id="fArquiteto"></select></label>
       <label class="dash-filtro"><span>Tipo</span><select id="fTipo"><option value="">Todos</option></select></label>
       <label class="dash-filtro"><span>Status</span><select id="fSituacao"><option value="">Todos</option></select></label>
-      <label class="dash-filtro"><span>Agrupar por</span><select id="fAgrupar"><option value="nenhum">Nenhum</option><option value="arquiteto">Arquiteto</option><option value="tipo">Tipo</option><option value="status" selected>Status</option></select></label>
+      <label class="dash-filtro"><span>Agrupar por</span><select id="fAgrupar"><option value="nenhum">Nenhum</option><option value="arquiteto" id="optAgruparTag">Arquiteto</option><option value="tipo">Tipo</option><option value="status" selected>Status</option></select></label>
       <button class="dash-limpar" id="btnLimparFiltros" type="button" style="display:none;">Limpar filtros</button>
     </div>
     <div class="dash-resumo" id="dashResumo"></div>
@@ -61,7 +61,7 @@
     <div class="dash-modal-topo"><strong id="dashModalTitulo">Etiquetas do projeto</strong><button type="button" id="dashModalFechar" aria-label="Fechar">✕</button></div>
     <div class="dash-modal-grade">
     <div class="dash-campo">
-      <span class="dash-rotulo">Arquiteto(s) deste projeto</span>
+      <span class="dash-rotulo" id="rotTagsProjeto">Arquiteto(s) deste projeto</span>
       <div class="dash-chips-edicao" id="dashArqChips"></div>
       <span class="dash-sublegenda">Toque num nome para escolher</span>
       <div class="dash-chips-lista" id="dashArqLista"></div>
