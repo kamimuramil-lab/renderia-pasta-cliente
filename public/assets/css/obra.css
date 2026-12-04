@@ -1,0 +1,50 @@
+/* Obra (celular do engenheiro). Usa as variáveis e a base de enviar-fotos.css e acompanhamento.css. */
+.obra-abas{ display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:0 0 14px; background:var(--caixa); border:1px solid var(--linha); border-radius:14px; padding:4px; }
+.obra-aba{ border:0; background:none; font:inherit; font-size:14px; font-weight:600; color:var(--apagado); padding:10px 6px; border-radius:10px; min-height:44px; }
+.obra-aba.ativa{ background:var(--fundo); color:var(--texto); box-shadow:0 1px 2px rgba(0,0,0,.12); }
+.obra-selo{ display:inline-block; min-width:20px; padding:1px 6px; margin-left:4px; border-radius:20px; background:#b3261e; color:#fff; font-size:11px; font-weight:700; }
+.obra-numero{ font-size:13px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--apagado); margin:0 0 8px; }
+.obra-linha2{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.obra select{ display:block; width:100%; min-height:46px; margin-top:4px; padding:8px 10px; font:inherit; font-size:16px; color:var(--texto); background:var(--fundo); border:1px solid var(--linha); border-radius:10px; }
+.obra-barra-rel{ display:grid; grid-template-columns:1fr 2fr; gap:8px; }
+.obra-excluir{ display:block; margin:18px auto 30px; background:none; border:0; color:var(--erro); font:inherit; font-size:14px; padding:10px; }
+.obra .etiqueta.enviado{ color:var(--ok); border-color:var(--ok); }
+.obra .etiqueta.atrasado{ color:#fff; background:#b3261e; border-color:#b3261e; }
+.obra-filtros{ display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 4px; }
+.obra-filtro{ border:1px solid var(--linha); background:var(--caixa); color:var(--apagado); font:inherit; font-size:13px; font-weight:600; padding:7px 12px; border-radius:20px; min-height:36px; }
+.obra-filtro.ativo{ background:var(--texto); color:var(--fundo); border-color:var(--texto); }
+.obra-itens{ list-style:none; margin-top:10px; }
+.obra-itens li{ display:flex; gap:12px; background:var(--caixa); border:1px solid var(--linha); border-radius:14px; padding:10px; margin-bottom:10px; cursor:pointer; }
+.obra-itens li.atrasado{ border-color:#b3261e; border-width:2px; }
+.obra-itens li.concluida{ opacity:.65; }
+.obra-capa{ flex:0 0 72px; height:72px; border-radius:10px; background:var(--fundo); overflow:hidden; display:flex; align-items:center; justify-content:center; color:var(--apagado); }
+.obra-capa img{ width:100%; height:100%; object-fit:cover; display:block; }
+.obra-item-info{ min-width:0; flex:1; }
+.obra-item-info strong{ display:block; overflow-wrap:anywhere; }
+.obra-item-info .meta{ color:var(--apagado); font-size:13px; margin-top:3px; }
+.obra-item-info .meta.vermelho{ color:#b3261e; font-weight:600; }
+.obra-status{ display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:10px 0; }
+.obra-status button{ border:1px solid var(--linha); background:var(--fundo); color:var(--texto); font:inherit; font-size:14px; padding:9px 6px; border-radius:10px; min-height:44px; }
+.obra-status button.ativo{ background:var(--texto); color:var(--fundo); border-color:var(--texto); font-weight:600; }
+.obra-atraso{ color:#b3261e; font-weight:600; font-size:14px; margin:6px 0 0; }
+.obra textarea{ display:block; width:100%; margin-top:4px; padding:10px 12px; font:inherit; font-size:16px; line-height:1.45; color:var(--texto); background:var(--fundo); border:1px solid var(--linha); border-radius:10px; resize:vertical; }
+.obra-sub{ font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--apagado); margin:0 0 8px; }
+.dica-inline{ font-weight:400; text-transform:none; letter-spacing:0; }
+.obra-check{ list-style:none; margin:0 0 8px; }
+.obra-check li{ display:flex; align-items:center; gap:8px; padding:4px 0; }
+.obra-check input[type=checkbox]{ width:24px; height:24px; flex:0 0 24px; accent-color:var(--ok); }
+.obra-check input[type=text]{ flex:1; min-width:0; min-height:42px; padding:6px 10px; font:inherit; font-size:16px; color:var(--texto); background:var(--fundo); border:1px solid var(--linha); border-radius:8px; }
+.obra-check li.feito input[type=text]{ text-decoration:line-through; color:var(--apagado); }
+.obra-check button{ background:none; border:0; color:var(--apagado); font-size:18px; width:36px; height:36px; }
+.obra-coments{ list-style:none; margin:0 0 8px; }
+.obra-coments li{ border-left:3px solid var(--linha); padding:4px 0 4px 10px; margin-bottom:10px; }
+.obra-coments .quando{ font-size:12px; color:var(--apagado); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.obra-coments .quando button{ background:none; border:0; color:var(--apagado); font:inherit; font-size:12px; padding:4px; }
+.obra-coments .texto{ white-space:pre-wrap; overflow-wrap:anywhere; margin-top:2px; }
+#btnComentar{ margin-top:8px; }
+.bloco-foto .capa-selo{ position:absolute; left:4px; top:4px; font-size:11px; font-weight:700; padding:2px 7px; border-radius:20px; background:rgba(0,0,0,.72); color:#fff; }
+.bloco-foto .virar-capa{ position:absolute; left:4px; bottom:4px; top:auto; right:auto; width:auto; height:30px; padding:0 9px; border-radius:20px; font-size:12px; }
+.obra input[type=time]{ display:block; width:100%; margin-top:4px; padding:11px 12px; min-height:46px; font:inherit; font-size:16px; color:var(--texto); background:var(--fundo); border:1px solid var(--linha); border-radius:10px; -webkit-appearance:none; appearance:none; color-scheme:dark light; }
+.obra-linha2 label + label{ margin-top:0; }
+.obra-linha2{ margin-bottom:10px; }
+.obra-linha2 input{ min-width:0; }

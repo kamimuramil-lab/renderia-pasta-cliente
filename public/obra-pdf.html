@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Relatório de visita de obra</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<style id="estiloRelatorio"></style>
+<style>
+  .barra-pdf{ position:sticky; top:0; z-index:5; display:flex; gap:8px; align-items:center; justify-content:space-between; padding:10px 12px; background:#1b1f24; color:#fff; font-family:Arial,Helvetica,sans-serif; font-size:14px; }
+  .barra-pdf a, .barra-pdf button{ font:inherit; color:#fff; background:#3a424c; border:0; border-radius:8px; padding:10px 14px; text-decoration:none; }
+  .barra-pdf button{ background:#fff; color:#1b1f24; font-weight:700; }
+  .barra-pdf .estado{ flex:1; text-align:center; color:#c9ced5; font-size:12px; }
+  #folha{ max-width:210mm; margin:0 auto; padding:10mm 8mm; }
+  @media print{ .barra-pdf{ display:none; } #folha{ padding:0; max-width:none; } }
+</style>
+</head>
+<body>
+<div class="barra-pdf">
+  <a id="voltar" href="#">‹ Voltar</a>
+  <span class="estado" id="estado">Carregando…</span>
+  <button type="button" id="imprimir" disabled>Imprimir / Salvar PDF</button>
+</div>
+<div id="folha"></div>
+<script src="assets/js/obra-relatorio-pdf.js"></script>
+<script src="assets/js/obra-pdf.js"></script>
+</body>
+</html>

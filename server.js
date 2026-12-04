@@ -13,6 +13,8 @@ const memLib = require('./lib/memorial');
 const dashLib = require('./lib/dashboard');
 const enviosLib = require('./lib/envios-obra');
 const acompLib = require('./lib/acompanhamento');
+const obraLib = require('./lib/obra');
+const DadosProjeto = require('./public/assets/js/dados-projeto.js');
 const briefingLib = require('./lib/briefing');
 const modelosContaLib = require('./lib/briefing-modelos-conta');
 const notasLib = require('./lib/notas');
@@ -351,7 +353,7 @@ async function galeriaComUrls(galeriaObj) {
       fotosExtras: await Promise.all((fotosExtras || []).map(async (f) => ({ id: f.id, url: await storage.urlTemporaria(f.r2Key) })))
     }))), plantas: await plantasMemorialComUrl(m.plantas) };
   }
-  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, acompanhamento, acompanhamentoLink, avisos, briefing, notas, ...resto } = galeriaObj;
+  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, acompanhamento, acompanhamentoLink, obraLink, obraRelatorios, obraControle, obraLixeira, obraLixeiraOrfas, obraUltimoNumero, avisos, briefing, notas, ...resto } = galeriaObj;
   const estadoPerfil = galeria.lerEstado(CAMINHO_DADOS);
   const nomeEscritorio = galeria.nomeEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
   const contatosEscritorio = galeria.contatosEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
@@ -1511,7 +1513,7 @@ const pedidosDeEnvio = new Map();
 function limitarEnvios(req, res, next) {
   const agora = Date.now();
   // por porta E aparelho: atrás do Render o req.ip é o do intermediário, e um limite só por ele seria dividido entre todos os escritórios
-  const quem = `${req.params.linkEnvio || req.params.linkDash || req.params.linkAcomp || ''}|${ipDaRequisicao(req)}`;
+  const quem = `${req.params.linkEnvio || req.params.linkDash || req.params.linkAcomp || req.params.linkObra || ''}|${ipDaRequisicao(req)}`;
   const r = pedidosDeEnvio.get(quem) || { n: 0, desde: agora };
   if (agora - r.desde > 60000) { r.n = 0; r.desde = agora; }
   r.n++;
@@ -1714,6 +1716,120 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
   }));
 }
 
+// ====================================================================
+// OBRA (dez/2026, plano Black): painel do ENGENHEIRO por um link do projeto (sem senha): relatórios de visita numerados, lista de
+// controle e PDF técnico. Só o escritório vê (nada vai pra página do cliente). Excluir manda para a lixeira (30 dias). Ver lib/obra.js.
+// ====================================================================
+async function portaDoLinkObra(req, res, next) {
+  const achado = obraLib.resolverLink(CAMINHO_DADOS, req.params.linkObra);
+  if (!achado) return res.status(404).json({ erro: 'Este link da obra não vale mais. Peça um novo ao escritório.' });
+  try { if ((await situacaoDoDashboard(achado.licencaUsuario)) !== 'ok') return res.status(403).json({ erro: MSG_PASTA_INDISPONIVEL }); }
+  catch (e) { return res.status(500).json({ erro: 'Erro conferindo a licença do escritório.' }); }
+  req.obraAlvo = achado;
+  next();
+}
+const uploadDeObraEng = multer({ storage: multer.memoryStorage(), limits: { fileSize: obraLib.LIMITE_BYTES_FOTO } });
+function receberArquivoDeObraEng(req, res, next) {
+  uploadDeObraEng.single('arquivo')(req, res, (e) => (e ? res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ erro: e.code === 'LIMIT_FILE_SIZE' ? 'Essa foto ficou grande demais.' : 'Não consegui receber a foto.' }) : next()));
+}
+const urlDaFotoDeObra = (r2Key) => storage.urlTemporaria(r2Key);
+// o arquivo vai ao armazenamento ANTES de entrar no cadastro; se o cadastro recusar, o arquivo sobrando é apagado
+async function receberFotoDeObra(req, { projetoId, licencaUsuario }, conferir, registrar, paiId) {
+  if (!req.file || !ehJpeg(req.file.buffer)) throw new obraLib.ErroObra('A foto não chegou como imagem JPEG.');
+  const corpo = req.body || {};
+  const pode = conferir(CAMINHO_DADOS, projetoId, paiId, { fotoId: corpo.chave, bytes: req.file.size }, licencaUsuario);
+  if (pode.jaExiste) return { repetida: true };
+  await storage.salvarArquivo(pode.r2Key, req.file.buffer, 'image/jpeg');
+  let r;
+  try {
+    r = registrar(CAMINHO_DADOS, projetoId, paiId, {
+      fotoId: corpo.chave, r2Key: pode.r2Key, nome: corpo.nome, bytes: req.file.size, sha1: crypto.createHash('sha1').update(req.file.buffer).digest('hex'), apos: corpo.apos
+    }, licencaUsuario);
+  } catch (e) { await apagarDoArmazenamento(pode.r2Key); throw e; }
+  if (r.descartar) await apagarDoArmazenamento(pode.r2Key);
+  return { repetida: r.descartar };
+}
+// Cabeçalho dos relatórios: escritório, logo e os dados do cliente ("Dados do projeto")
+async function cabecalhoDaObra(projetoId, licencaUsuario) {
+  const estado = galeria.lerEstado(CAMINHO_DADOS);
+  const g = galeria.exigirGaleriaDaLicenca(estado, projetoId, licencaUsuario);
+  const pers = galeria.resolverPersonalizacao(estado, g);
+  const usarLogo = !(g.marcaDagua && g.marcaDagua.ativa === false);
+  const dp = DadosProjeto.interpretar((g.hub && g.hub.dadosProjeto) || '');
+  return {
+    nomeProjeto: g.nomeProjeto, nomeEscritorio: galeria.nomeEscritorioDaLicenca(estado, licencaUsuario),
+    logoUrl: usarLogo && pers.marcaR2Key ? await storage.urlTemporaria(pers.marcaR2Key) : null,
+    cliente: { nome: dp.nome || '', endereco: dp.endereco || '' }
+  };
+}
+
+// Lado do ENGENHEIRO (link do projeto). O escritório usa a MESMA tela para editar.
+{
+  const P = '/api/obra/:linkObra';
+  const portas = [limitarEnvios, portaDoLinkObra];
+  const alvo = (req) => req.obraAlvo;
+  const pid = (req) => alvo(req).projetoId;
+  const lic = (req) => alvo(req).licencaUsuario;
+  app.get(P, ...portas, rotaEnvio(async (req) => Object.assign(await cabecalhoDaObra(pid(req), lic(req)), {
+    relatorios: obraLib.listarRelatorios(CAMINHO_DADOS, pid(req), lic(req)),
+    limites: obraLib.LIMITES, hoje: obraLib.hojeSP()
+  })));
+  // relatórios
+  app.post(`${P}/relatorios`, ...portas, rotaEnvio((req) => ({ relatorio: obraLib.criarRelatorio(CAMINHO_DADOS, pid(req), req.body, lic(req)) })));
+  app.get(`${P}/relatorios/:relatorioId`, ...portas, rotaEnvio(async (req) => ({ relatorio: await obraLib.obterRelatorio(CAMINHO_DADOS, pid(req), req.params.relatorioId, lic(req), urlDaFotoDeObra) })));
+  app.put(`${P}/relatorios/:relatorioId`, ...portas, rotaEnvio((req) => ({ relatorio: obraLib.salvarRelatorio(CAMINHO_DADOS, pid(req), req.params.relatorioId, req.body, lic(req)) })));
+  app.delete(`${P}/relatorios/:relatorioId`, ...portas, rotaEnvio((req) => { obraLib.excluirRelatorio(CAMINHO_DADOS, pid(req), req.params.relatorioId, lic(req)); return {}; }));
+  app.post(`${P}/relatorios/:relatorioId/fotos`, ...portas, receberArquivoDeObraEng, rotaEnvio((req) => receberFotoDeObra(req, alvo(req), obraLib.conferirPodeReceberFotoRelatorio, obraLib.registrarFotoRelatorio, req.params.relatorioId)));
+  app.delete(`${P}/relatorios/:relatorioId/fotos/:fotoId`, ...portas, rotaEnvio((req) => { obraLib.removerFotoRelatorio(CAMINHO_DADOS, pid(req), req.params.relatorioId, req.params.fotoId, lic(req)); return {}; }));
+  // lista de controle
+  app.get(`${P}/controle`, ...portas, rotaEnvio(async (req) => ({ itens: await obraLib.listarControle(CAMINHO_DADOS, pid(req), lic(req), urlDaFotoDeObra), hoje: obraLib.hojeSP() })));
+  app.post(`${P}/controle`, ...portas, rotaEnvio(async (req) => ({ item: await obraLib.criarItem(CAMINHO_DADOS, pid(req), req.body, lic(req)) })));
+  app.get(`${P}/controle/:itemId`, ...portas, rotaEnvio(async (req) => ({ item: await obraLib.obterItem(CAMINHO_DADOS, pid(req), req.params.itemId, lic(req), urlDaFotoDeObra) })));
+  app.put(`${P}/controle/:itemId`, ...portas, rotaEnvio(async (req) => ({ item: await obraLib.salvarItem(CAMINHO_DADOS, pid(req), req.params.itemId, req.body, lic(req)) })));
+  app.delete(`${P}/controle/:itemId`, ...portas, rotaEnvio((req) => { obraLib.excluirItem(CAMINHO_DADOS, pid(req), req.params.itemId, lic(req)); return {}; }));
+  app.post(`${P}/controle/:itemId/comentarios`, ...portas, rotaEnvio(async (req) => ({ item: await obraLib.comentar(CAMINHO_DADOS, pid(req), req.params.itemId, req.body, lic(req)) })));
+  app.delete(`${P}/controle/:itemId/comentarios/:comentarioId`, ...portas, rotaEnvio(async (req) => ({ item: await obraLib.removerComentario(CAMINHO_DADOS, pid(req), req.params.itemId, req.params.comentarioId, lic(req)) })));
+  app.post(`${P}/controle/:itemId/fotos`, ...portas, receberArquivoDeObraEng, rotaEnvio((req) => receberFotoDeObra(req, alvo(req), obraLib.conferirPodeReceberFotoItem, obraLib.registrarFotoItem, req.params.itemId)));
+  app.delete(`${P}/controle/:itemId/fotos/:fotoId`, ...portas, rotaEnvio((req) => { obraLib.removerFotoItem(CAMINHO_DADOS, pid(req), req.params.itemId, req.params.fotoId, lic(req)); return {}; }));
+}
+
+// Lado do APP (sessão do arquiteto): o link, tudo (relatórios completos, lista, lixeira), excluir relatório e a lixeira.
+{
+  const urlDoLink = (token) => (token ? `/obra?l=${token}` : null);
+  const P = '/api/app/galeria/:projetoId';
+  app.get(`${P}/link-obra`, ...portasDoApp, rotaEnvio((req) => ({ link: urlDoLink(obraLib.lerLink(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario)) })));
+  app.post(`${P}/link-obra`, ...portasDoApp, rotaEnvio((req) => ({ link: urlDoLink(obraLib.criarLink(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, { trocar: (req.body || {}).trocar === true })) })));
+  app.delete(`${P}/link-obra`, ...portasDoApp, rotaEnvio((req) => { obraLib.desativarLink(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario); return { link: null }; }));
+  // o MESMO link pelo dashboard (para mandar ao engenheiro estando longe do computador)
+  const D = '/api/dashboard/:linkDash/projetos/:projetoId/link-obra';
+  const portasDash = [exigirSessaoDashboard, exigirObraDaConta];
+  app.get(D, ...portasDash, rotaEnvio((req) => ({ link: urlDoLink(obraLib.lerLink(CAMINHO_DADOS, req.params.projetoId, req.licencaConta)) })));
+  app.post(D, ...portasDash, rotaEnvio((req) => ({ link: urlDoLink(obraLib.criarLink(CAMINHO_DADOS, req.params.projetoId, req.licencaConta, { trocar: (req.body || {}).trocar === true })) })));
+  app.delete(D, ...portasDash, rotaEnvio((req) => { obraLib.desativarLink(CAMINHO_DADOS, req.params.projetoId, req.licencaConta); return { link: null }; }));
+  app.get(`${P}/obra`, ...portasDoApp, rotaEnvio(async (req) => Object.assign(await cabecalhoDaObra(req.params.projetoId, req.licencaUsuario), {
+    relatorios: await obraLib.relatoriosCompletos(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, urlDaFotoDeObra),
+    controle: await obraLib.listarControle(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, urlDaFotoDeObra),
+    lixeira: await obraLib.listarLixeira(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, urlDaFotoDeObra),
+    limites: obraLib.LIMITES, hoje: obraLib.hojeSP()
+  })));
+  app.delete(`${P}/obra/relatorios/:relatorioId`, ...portasDoApp, rotaEnvio((req) => { obraLib.excluirRelatorio(CAMINHO_DADOS, req.params.projetoId, req.params.relatorioId, req.licencaUsuario); return {}; }));
+  app.delete(`${P}/obra/controle/:itemId`, ...portasDoApp, rotaEnvio((req) => { obraLib.excluirItem(CAMINHO_DADOS, req.params.projetoId, req.params.itemId, req.licencaUsuario); return {}; }));
+  app.post(`${P}/obra/lixeira/:lixeiraId/restaurar`, ...portasDoApp, rotaEnvio((req) => obraLib.restaurar(CAMINHO_DADOS, req.params.projetoId, req.params.lixeiraId, req.licencaUsuario)));
+  // esvaziar: { ids } = só esses; sem ids = a lixeira inteira
+  app.post(`${P}/obra/lixeira/esvaziar`, ...portasDoApp, rotaEnvio(async (req) => {
+    const ids = Array.isArray((req.body || {}).ids) ? req.body.ids.map(String) : null;
+    const alvo = obraLib.chavesDaLixeira(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, ids);
+    for (const chave of alvo.chaves) await apagarDoArmazenamento(chave);
+    obraLib.removerDaLixeira(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, alvo.ids, { orfas: !ids });
+    return { removidos: alvo.ids.length };
+  }));
+}
+// O que passou de 30 dias na lixeira da obra sai de vez. Roda ao ligar e a cada 6 h.
+const limparLixeiraDaObra = () => obraLib.limparVencidas(CAMINHO_DADOS, apagarDoArmazenamento).catch((e) => console.error('Limpeza da lixeira da obra falhou:', e.message));
+limparLixeiraDaObra();
+setInterval(limparLixeiraDaObra, 6 * 60 * 60 * 1000).unref();
+
+
 // BRIEFING do projeto (modelos, preenchimento e anotações). Só o escritório vê: nada vai pra página do cliente. Ver lib/briefing.js. Plano: Pro e Black (recurso paginaProjeto), decisão de dez/2026.
 {
   const P = '/api/app/galeria/:projetoId/briefing';
@@ -1763,6 +1879,23 @@ app.get('/acompanhamento', (req, res) => {
     .split('__OG_IMAGEM__').join(`${req.protocol}://${req.get('host')}/assets/img/logo.jpg`);
   res.set('Referrer-Policy', 'no-referrer').send(html); // o endereço carrega o link
 });
+
+// A tela do engenheiro (celular) e a folha do relatório para imprimir/salvar em PDF.
+const CAMINHO_OBRA_HTML = path.join(__dirname, 'public', 'obra.html');
+const OBRA_HTML_BRUTO = fs.existsSync(CAMINHO_OBRA_HTML) ? fs.readFileSync(CAMINHO_OBRA_HTML, 'utf8') : '';
+app.get('/obra', (req, res) => {
+  const achado = obraLib.resolverLink(CAMINHO_DADOS, req.query.l);
+  const html = comVersaoNosAssets(storage.MODO_LOCAL ? fs.readFileSync(CAMINHO_OBRA_HTML, 'utf8') : OBRA_HTML_BRUTO)
+    .split('__OG_TITULO__').join(achado ? `${String(achado.nomeProjeto).replace(/[<>&"]/g, ' ')} — Obra` : 'Obra')
+    .split('__OG_IMAGEM__').join(`${req.protocol}://${req.get('host')}/assets/img/logo.jpg`);
+  res.set('Referrer-Policy', 'no-referrer').send(html); // o endereço carrega o link
+});
+const CAMINHO_OBRA_PDF_HTML = path.join(__dirname, 'public', 'obra-pdf.html');
+const OBRA_PDF_HTML_BRUTO = fs.existsSync(CAMINHO_OBRA_PDF_HTML) ? fs.readFileSync(CAMINHO_OBRA_PDF_HTML, 'utf8') : '';
+app.get('/obra-pdf', (req, res) => {
+  res.set('Referrer-Policy', 'no-referrer').send(comVersaoNosAssets(storage.MODO_LOCAL ? fs.readFileSync(CAMINHO_OBRA_PDF_HTML, 'utf8') : OBRA_PDF_HTML_BRUTO));
+});
+
 
 // Notas do projeto pelo celular (dez/2026): a página só tem o desenho; os dados vêm pela sessão do dashboard.
 const CAMINHO_NOTAS_HTML = path.join(__dirname, 'public', 'notas.html');

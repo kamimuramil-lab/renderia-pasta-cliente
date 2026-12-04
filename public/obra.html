@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>__OG_TITULO__</title>
+<meta property="og:title" content="__OG_TITULO__">
+<meta property="og:description" content="Relatórios de visita e lista de controle da obra.">
+<meta property="og:image" content="__OG_IMAGEM__">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="__OG_IMAGEM__">
+<link rel="apple-touch-icon" href="__OG_IMAGEM__">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/enviar-fotos.css">
+<link rel="stylesheet" href="assets/css/acompanhamento.css">
+<link rel="stylesheet" href="assets/css/obra.css">
+</head>
+<body>
+<main class="envio acomp obra">
+  <header class="topo">
+    <p class="escritorio" id="nomeEscritorio"></p>
+    <h1 id="nomeProjeto">Carregando…</h1>
+    <p class="sub">Obra</p>
+  </header>
+
+  <section class="caixa erro-geral escondido" id="erroGeral">
+    <p id="textoErroGeral"></p>
+    <button type="button" class="botao escondido" id="btnRecarregar">Tentar de novo</button>
+  </section>
+
+  <nav class="obra-abas escondido" id="abas" role="tablist">
+    <button type="button" role="tab" class="obra-aba ativa" data-aba="relatorios" aria-selected="true">Relatórios</button>
+    <button type="button" role="tab" class="obra-aba" data-aba="controle" aria-selected="false">Lista de controle <span class="obra-selo escondido" id="seloAtrasadas"></span></button>
+  </nav>
+
+  <!-- RELATÓRIOS: lista -->
+  <section id="telaLista" class="escondido">
+    <button type="button" class="botao botao-principal" id="btnNovoRelatorio">＋ Novo relatório de visita</button>
+    <p class="estado" id="avisoLista" role="status"></p>
+    <ul class="registros" id="listaRelatorios"></ul>
+    <p class="dica escondido" id="listaVazia">Nenhum relatório ainda. Toque em "Novo relatório de visita" quando chegar na obra.</p>
+  </section>
+
+  <!-- RELATÓRIOS: editor -->
+  <section id="telaEditor" class="escondido">
+    <div class="barra-topo-editor">
+      <button type="button" class="botao botao-pequeno" id="btnVoltar">‹ Fechar</button>
+      <span class="situacao-salvo" id="situacaoSalvo" role="status" aria-live="polite"></span>
+    </div>
+    <div class="caixa">
+      <p class="obra-numero" id="numeroRelatorio"></p>
+      <div class="obra-linha2">
+        <label>Data<input type="date" id="campoData"></label>
+        <label>Hora<input type="time" id="campoHora"></label>
+      </div>
+      <label>Tempo
+        <select id="campoClima">
+          <option value="">Não informar</option>
+          <option value="sol">Ensolarado</option>
+          <option value="nublado">Nublado</option>
+          <option value="chuva">Chuvoso</option>
+        </select>
+      </label>
+    </div>
+    <div id="blocos"></div>
+    <button type="button" class="botao" id="btnNovaNota">＋ Nova anotação</button>
+    <p class="aviso escondido" id="avisoFotos"></p>
+    <input type="file" id="entradaGaleria" class="entrada-oculta" accept="image/*" multiple>
+    <input type="file" id="entradaCamera" class="entrada-oculta" accept="image/*" capture="environment">
+    <div class="barra-enviar obra-barra-rel">
+      <button type="button" class="botao" id="btnPdf"><i data-ico="file-text"></i> PDF</button>
+      <button type="button" class="botao botao-principal" id="btnEnviar">Enviar relatório</button>
+    </div>
+    <button type="button" class="obra-excluir" id="btnExcluirRelatorio">Excluir este relatório</button>
+  </section>
+
+  <!-- LISTA DE CONTROLE: lista -->
+  <section id="telaControle" class="escondido">
+    <button type="button" class="botao botao-principal" id="btnNovoItem">＋ Novo item</button>
+    <div class="obra-filtros" id="filtrosControle" role="group" aria-label="Filtrar">
+      <button type="button" class="obra-filtro ativo" data-filtro="abertos">Em aberto</button>
+      <button type="button" class="obra-filtro" data-filtro="atrasadas">Atrasadas</button>
+      <button type="button" class="obra-filtro" data-filtro="concluidas">Concluídas</button>
+      <button type="button" class="obra-filtro" data-filtro="todos">Todos</button>
+    </div>
+    <p class="estado" id="avisoControle" role="status"></p>
+    <ul class="obra-itens" id="listaControle"></ul>
+    <p class="dica escondido" id="controleVazio"></p>
+  </section>
+
+  <!-- LISTA DE CONTROLE: editor de um item -->
+  <section id="telaItem" class="escondido">
+    <div class="barra-topo-editor">
+      <button type="button" class="botao botao-pequeno" id="btnVoltarItem">‹ Lista</button>
+      <span class="situacao-salvo" id="situacaoItem" role="status" aria-live="polite"></span>
+    </div>
+    <div class="caixa">
+      <label>Título<input type="text" id="itemTitulo" maxlength="160" autocomplete="off" placeholder="Ex.: Painel da marmoraria"></label>
+      <div class="obra-status" id="itemStatus" role="group" aria-label="Status">
+        <button type="button" data-status="aberto">Em aberto</button>
+        <button type="button" data-status="andamento">Em andamento</button>
+        <button type="button" data-status="aguardando">Aguardando</button>
+        <button type="button" data-status="concluida">Concluída</button>
+      </div>
+      <label>Prazo<input type="date" id="itemPrazo"></label>
+      <p class="obra-atraso escondido" id="itemAtraso">Atrasado: o prazo já passou.</p>
+      <label>Descrição<textarea id="itemTexto" rows="3" maxlength="8000" placeholder="O que precisa ser feito, combinado, conferido…"></textarea></label>
+    </div>
+    <div class="caixa">
+      <p class="obra-sub">Checklist</p>
+      <ul class="obra-check" id="itemChecklist"></ul>
+      <button type="button" class="botao botao-pequeno" id="btnNovoCheck">＋ Item da checklist</button>
+    </div>
+    <div class="caixa">
+      <p class="obra-sub">Fotos <span class="dica-inline">(a primeira é a capa)</span></p>
+      <div class="bloco-fotos" id="itemFotos"></div>
+      <div class="nota-acoes">
+        <button type="button" class="botao" id="btnItemGaleria"><i data-ico="image"></i> Fotos da galeria</button>
+        <button type="button" class="botao" id="btnItemCamera"><i data-ico="camera"></i> Tirar foto</button>
+      </div>
+      <input type="file" id="itemEntradaGaleria" class="entrada-oculta" accept="image/*" multiple>
+      <input type="file" id="itemEntradaCamera" class="entrada-oculta" accept="image/*" capture="environment">
+      <p class="aviso escondido" id="itemAvisoFotos"></p>
+    </div>
+    <div class="caixa">
+      <p class="obra-sub">Comentários</p>
+      <ul class="obra-coments" id="itemComentarios"></ul>
+      <textarea id="itemNovoComentario" rows="2" maxlength="4000" placeholder="Escreva um comentário…"></textarea>
+      <button type="button" class="botao" id="btnComentar">Comentar</button>
+    </div>
+    <button type="button" class="obra-excluir" id="btnExcluirItem">Excluir este item</button>
+  </section>
+</main>
+<script src="assets/js/icones.js"></script>
+<script src="assets/js/dialogo-app.js"></script>
+<script src="assets/js/obra.js"></script>
+</body>
+</html>

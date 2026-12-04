@@ -14,7 +14,7 @@
   const CHAVE_SETOR = `renderia_notas_setor_${LINK_DASH}`;
 
   const SETORES = [['geral', 'Geral'], ['briefing', 'Briefing'], ['projetos', 'Projetos'], ['apresentacao', 'Apresentação'], ['executivo', 'Executivo'],
-    ['orcamentos', 'Orçamentos'], ['fotos', 'Fotos'], ['reunioes', 'Reuniões'], ['acompanhamento', 'Acompanhamento']];
+    ['orcamentos', 'Orçamentos'], ['fotos', 'Fotos'], ['reunioes', 'Reuniões'], ['acompanhamento', 'Acompanhamento'], ['obra', 'Obra']];
   const nomeSetor = (id) => (SETORES.find((s) => s[0] === id) || [id, id || 'Sem setor'])[1];
   const STATUS = ['aberto', 'andamento', 'concluido'];
   const ICONE = { aberto: '○', andamento: '◐', concluido: '✓' };
