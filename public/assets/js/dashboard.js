@@ -87,6 +87,20 @@
   $('inputSenha').addEventListener('keydown', (e) => { if (e.key === 'Enter') entrar(); });
   $('btnSair').addEventListener('click', async () => { try { await chamar(`/api/dashboard/${LINK}/sair`, enviar('POST')); } catch (e) { /* sai mesmo assim */ } sairParaLogin(); });
 
+  // ESPAÇO NA NUVEM da conta (dez/2026): uma linha com barra acima da lista. Servidor sem o dado = some.
+  function mostrarEspaco(d) {
+    const el = $('dashEspaco'); if (!el) return;
+    if (!d || typeof d.usadoBytes !== 'number') { el.style.display = 'none'; return; }
+    const GB = 1024 * 1024 * 1024; const num = (v, c) => v.toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c });
+    const tam = (b) => (b >= GB ? num(b / GB, b >= 10 * GB ? 1 : 2) + ' GB' : (b >= 1048576 ? num(b / 1048576, 0) + ' MB' : num(Math.max(0, b) / 1024, 0) + ' KB'));
+    const temLimite = typeof d.limiteGB === 'number'; const pct = temLimite ? Math.min(100, d.pct || 0) : 0;
+    const nivel = ['aviso', 'alerta', 'cheio'].includes(d.nivel) ? d.nivel : 'ok';
+    const texto = temLimite ? `Espaço na nuvem: <strong>${tam(d.usadoBytes)}</strong> de ${num(d.limiteGB, Number.isInteger(d.limiteGB) ? 0 : 2)} GB (${num(d.pct || 0, (d.pct || 0) < 10 ? 1 : 0)}%)` : `Espaço na nuvem: <strong>${tam(d.usadoBytes)}</strong> em uso`;
+    const aviso = nivel === 'cheio' ? ' Espaço cheio: exclua o que não usa mais ou fale com a RENDERIA para aumentar.' : (nivel !== 'ok' ? ' Quase no fim.' : '');
+    el.className = 'dash-espaco ' + nivel;
+    el.innerHTML = `<span class="dash-espaco-texto">${texto}${d.medido === false ? ' · medindo…' : ''}<span class="dash-espaco-aviso">${aviso}</span></span>` + (temLimite ? `<span class="dash-espaco-barra"><span style="width:${pct}%"></span></span>` : '');
+    el.style.display = '';
+  }
   // ---------- dados e filtros ----------
   let carregadoEm = 0;
   async function carregar() {
@@ -95,6 +109,7 @@
     projetos = r.projetos;
     if (r.catalogo) catalogo = r.catalogo;
     iconeConta = r.iconeUrl || null;
+    mostrarEspaco(r.espaco);
     aplicarRotuloTag();
     if (r.iconeUrl) { $('imgLogoLogin').src = r.iconeUrl; $('imgLogoDash').src = r.iconeUrl; }
     $('telaLogin').style.display = 'none'; $('telaDash').style.display = 'block';
@@ -202,7 +217,7 @@
 
   // Depois de salvar: a contagem de uso de cada item mudou, então relê as listas e as etiquetas.
   async function carregarCatalogo() {
-    try { const r = await chamar(`/api/dashboard/${LINK}/projetos`); if (r.catalogo) { catalogo = r.catalogo; aplicarRotuloTag(); } projetos.forEach((p) => { const n = r.projetos.find((x) => x.projetoId === p.projetoId); if (n) p.meta = n.meta; }); } catch (e) { /* mantém o que já tem */ }
+    try { const r = await chamar(`/api/dashboard/${LINK}/projetos`); if (r.catalogo) { catalogo = r.catalogo; aplicarRotuloTag(); } mostrarEspaco(r.espaco); projetos.forEach((p) => { const n = r.projetos.find((x) => x.projetoId === p.projetoId); if (n) p.meta = n.meta; }); } catch (e) { /* mantém o que já tem */ }
   }
 
   // ---------- abrir a pasta do cliente (modo escritório) ----------

@@ -19,6 +19,7 @@ const briefingLib = require('./lib/briefing');
 const modelosContaLib = require('./lib/briefing-modelos-conta');
 const notasLib = require('./lib/notas');
 const storage = require('./lib/storage');
+const espacoLib = require('./lib/espaco');
 const backup = require('./lib/backup');
 const atividades = require('./lib/atividades');
 
@@ -200,7 +201,48 @@ if (storage.MODO_LOCAL) {
   });
 }
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } }); // 15MB de folga (a otimização no app já deixa isso bem menor)
+const uploadBruto = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } }); // 15MB de folga (a otimização no app já deixa isso bem menor)
+// Todo envio do APP passa pela conferência do espaço na nuvem logo depois de receber o arquivo (ver lib/espaco.js; só bloqueia com TRAVA_ESPACO=1).
+const upload = { single: (campo) => [uploadBruto.single(campo), exigirEspacoDoArquiteto] };
+
+// --------------------------------------------------------------------
+// ESPAÇO NA NUVEM (dez/2026). Limite (GB) por conta vem do servidor de licença; o uso é medido aqui (lib/espaco.js + índice do storage).
+// --------------------------------------------------------------------
+const limitesConhecidos = new Map(); // conta -> último limiteEspacoGB visto numa sessão do app (reserva pros links sem sessão)
+async function limiteEspacoDaConta(conta) {
+  try {
+    const e = await recursosDono.obterEstado(conta, null, true);
+    if (e && typeof e.limiteEspacoGB === 'number') return e.limiteEspacoGB;
+  } catch (e) { /* usa a reserva */ }
+  return limitesConhecidos.has(conta) ? limitesConhecidos.get(conta) : null;
+}
+function conferirEspaco(conta, limiteGB, bytesNovos, opcoes) {
+  espacoLib.conferirEnvio(galeria.lerEstado(CAMINHO_DADOS), conta, limiteGB, bytesNovos, storage.tamanhoDe, storage.situacaoDaMedicao(), opcoes);
+}
+function responderEspacoCheio(res, e) { return res.status(e.status || 403).json({ erro: e.message, espacoCheio: true }); }
+function exigirEspacoDoArquiteto(req, res, next) {
+  try { conferirEspaco(req.licencaUsuario, req.limiteEspacoGB, req.file ? req.file.size : 0); next(); }
+  catch (e) { if (e instanceof espacoLib.ErroEspaco) return responderEspacoCheio(res, e); next(e); }
+}
+// Envios pelos links (engenheiro, celular, acompanhamento): a conta é a dona do projeto do link.
+async function exigirEspacoDoDono(req, res, next) {
+  try {
+    const alvo = req.envioAlvo || req.acompAlvo || req.obraAlvo || {};
+    if (!travaDoEspacoLigada() || !alvo.licencaUsuario) return next();
+    conferirEspaco(alvo.licencaUsuario, await limiteEspacoDaConta(alvo.licencaUsuario), req.file ? req.file.size : 0, { doEngenheiro: true });
+    next();
+  } catch (e) { if (e instanceof espacoLib.ErroEspaco) return responderEspacoCheio(res, e); next(e); }
+}
+function travaDoEspacoLigada() { return espacoLib.travaLigada(); }
+async function resumoDoEspaco(conta, limiteGB) {
+  const limite = limiteGB === undefined ? await limiteEspacoDaConta(conta) : limiteGB;
+  return espacoLib.resumo(galeria.lerEstado(CAMINHO_DADOS), conta, limite, storage.tamanhoDe, storage.situacaoDaMedicao());
+}
+async function medirEspaco() {
+  try { await storage.medirTudo(); } catch (e) { console.log('Não consegui medir o espaço na nuvem: ' + e.message); }
+}
+medirEspaco();
+setInterval(medirEspaco, 6 * 60 * 60 * 1000).unref();
 
 const PORTA = process.env.PORT || 3000;
 const CAMINHO_DADOS = galeria.caminhoPadrao(__dirname);
@@ -277,6 +319,8 @@ async function exigirSessaoArquiteto(req, res, next) {
     // Mudança do escritório num projeto antigo que o cliente ainda não abriu: a "foto base" das bolinhas nasce ANTES da mudança.
     if (projetoDaChamada && req.method !== 'GET') { try { galeria.garantirBaseAntesDeMudar(CAMINHO_DADOS, projetoDaChamada, req.licencaUsuario); } catch (e) { /* só as bolinhas */ } }
     req.limiteFotos = dados.limiteFotos;
+    req.limiteEspacoGB = (typeof dados.limiteEspacoGB === 'number' && dados.limiteEspacoGB >= 0) ? dados.limiteEspacoGB : null; // servidor de licença antigo = desconhecido
+    if (req.limiteEspacoGB !== null) limitesConhecidos.set(req.licencaUsuario, req.limiteEspacoGB);
     next();
   } catch (e) {
     res.status(500).json({ erro: 'Erro conferindo sessão: ' + e.message });
@@ -373,6 +417,12 @@ app.get('/saude', (req, res) => res.json({ ok: true, servico: 'renderia-pasta-cl
 const LICENCA_SERVIDOR_ORIGEM = (() => {
   try { return LICENCA_SERVIDOR_URL ? new URL(LICENCA_SERVIDOR_URL).origin : null; } catch (e) { return null; }
 })();
+// Uso do espaço na nuvem (só números), pro painel do servidor de licenças: mesmas regras da contagem de fotos abaixo.
+app.get('/api/espaco-uso/:licencaUsuario', (req, res) => {
+  if (LICENCA_SERVIDOR_ORIGEM) res.header('Access-Control-Allow-Origin', LICENCA_SERVIDOR_ORIGEM);
+  const u = espacoLib.usoDaConta(galeria.lerEstado(CAMINHO_DADOS), req.params.licencaUsuario, storage.tamanhoDe);
+  res.json({ usadoBytes: u.bytes, medido: storage.situacaoDaMedicao().medido, trava: espacoLib.travaLigada() });
+});
 app.get('/api/contagem-fotos/:licencaUsuario', (req, res) => {
   if (LICENCA_SERVIDOR_ORIGEM) res.header('Access-Control-Allow-Origin', LICENCA_SERVIDOR_ORIGEM);
   const usado = galeria.contarFotosDoUsuario(CAMINHO_DADOS, req.params.licencaUsuario);
@@ -382,6 +432,12 @@ app.get('/api/contagem-fotos/:licencaUsuario', (req, res) => {
 // ====================================================================
 // ROTAS DO APP (o arquiteto -- precisa de sessão válida do RENDERIA)
 // ====================================================================
+
+// Espaço na nuvem da conta (barra no app): uso por tipo, limite, % e se a trava está ligada.
+app.get('/api/app/espaco', exigirSessaoArquiteto, async (req, res) => {
+  try { res.json(await resumoDoEspaco(req.licencaUsuario, req.limiteEspacoGB)); }
+  catch (e) { res.status(500).json({ erro: e.message }); }
+});
 
 app.post('/api/app/galeria', limitarPorIP, exigirSessaoArquiteto, (req, res) => {
   try {
@@ -1310,6 +1366,10 @@ app.post('/api/cliente/:linkToken/reunioes', exigirSessaoCliente, exigirEscritor
       if (!(ehPng || ehJpg)) throw new Error('O arquivo do print não é uma imagem válida.');
       return { buf, tipo: ehPng ? 'image/png' : 'image/jpeg', ext: ehPng ? 'png' : 'jpg' };
     });
+    if (travaDoEspacoLigada() && imagens.length) {
+      try { conferirEspaco(g.licencaUsuario, await limiteEspacoDaConta(g.licencaUsuario), imagens.reduce((s, i) => s + i.buf.length, 0)); }
+      catch (e) { if (e instanceof espacoLib.ErroEspaco) return responderEspacoCheio(res, e); throw e; }
+    }
     const pasta = crypto.randomBytes(8).toString('hex');
     const prints = [];
     for (let i = 0; i < imagens.length; i++) {
@@ -1431,7 +1491,9 @@ app.get('/api/dashboard/:linkDash/projetos', exigirSessaoDashboard, rotaDash(asy
   const projetos = await Promise.all(dashLib.listarProjetos(CAMINHO_DADOS, req.licencaConta).map(async ({ capaR2Key, ...p }) => ({ ...p, capaUrl: capaR2Key ? await storage.urlTemporaria(capaR2Key) : null })));
   const perfil = galeria.resolverPersonalizacao(galeria.lerEstado(CAMINHO_DADOS), { licencaUsuario: req.licencaConta });
   const iconeUrl = (perfil.iconeR2Key) ? await storage.urlTemporaria(perfil.iconeR2Key) : null;
-  return { projetos, iconeUrl, catalogo: dashLib.catalogoDaConta(CAMINHO_DADOS, req.licencaConta) };
+  let espaco = null;
+  try { espaco = await resumoDoEspaco(req.licencaConta); } catch (e) { /* a lista vale mais que a barra */ }
+  return { projetos, iconeUrl, catalogo: dashLib.catalogoDaConta(CAMINHO_DADOS, req.licencaConta), espaco };
 }));
 // Listas da conta (arquitetos, tipos, situações): cadastrar um nome novo / remover um que ninguém usa. Valem pra todos os projetos.
 app.post('/api/dashboard/:linkDash/catalogo', exigirSessaoDashboard, rotaDash((req) => dashLib.adicionarAoCatalogo(CAMINHO_DADOS, req.licencaConta, (req.body || {}).lista, (req.body || {}).nome, { reviver: true }))); // aqui é sempre a pessoa digitando
@@ -1541,7 +1603,7 @@ function portaDoDashboard(req, res, next) {
 }
 const uploadDeObra = multer({ storage: multer.memoryStorage(), limits: { fileSize: enviosLib.LIMITE_BYTES_FOTO } });
 function receberArquivoDeObra(req, res, next) {
-  uploadDeObra.single('arquivo')(req, res, (e) => (e ? res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ erro: e.code === 'LIMIT_FILE_SIZE' ? 'Essa foto ficou grande demais.' : 'Não consegui receber a foto.' }) : next()));
+  uploadDeObra.single('arquivo')(req, res, (e) => (e ? res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ erro: e.code === 'LIMIT_FILE_SIZE' ? 'Essa foto ficou grande demais.' : 'Não consegui receber a foto.' }) : exigirEspacoDoDono(req, res, next)));
 }
 const ehJpeg = (b) => !!b && b.length > 4 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 
@@ -1647,7 +1709,7 @@ async function portaDoLinkAcomp(req, res, next) {
 }
 const uploadDeAcomp = multer({ storage: multer.memoryStorage(), limits: { fileSize: acompLib.LIMITE_BYTES_FOTO } });
 function receberArquivoDeAcomp(req, res, next) {
-  uploadDeAcomp.single('arquivo')(req, res, (e) => (e ? res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ erro: e.code === 'LIMIT_FILE_SIZE' ? 'Essa foto ficou grande demais.' : 'Não consegui receber a foto.' }) : next()));
+  uploadDeAcomp.single('arquivo')(req, res, (e) => (e ? res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ erro: e.code === 'LIMIT_FILE_SIZE' ? 'Essa foto ficou grande demais.' : 'Não consegui receber a foto.' }) : exigirEspacoDoDono(req, res, next)));
 }
 const urlDaFotoDeAcomp = (r2Key) => storage.urlTemporaria(r2Key);
 // o arquivo é enviado ao armazenamento ANTES de entrar no cadastro; se o cadastro recusar, o arquivo sobrando é apagado
@@ -1730,7 +1792,7 @@ async function portaDoLinkObra(req, res, next) {
 }
 const uploadDeObraEng = multer({ storage: multer.memoryStorage(), limits: { fileSize: obraLib.LIMITE_BYTES_FOTO } });
 function receberArquivoDeObraEng(req, res, next) {
-  uploadDeObraEng.single('arquivo')(req, res, (e) => (e ? res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ erro: e.code === 'LIMIT_FILE_SIZE' ? 'Essa foto ficou grande demais.' : 'Não consegui receber a foto.' }) : next()));
+  uploadDeObraEng.single('arquivo')(req, res, (e) => (e ? res.status(e.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ erro: e.code === 'LIMIT_FILE_SIZE' ? 'Essa foto ficou grande demais.' : 'Não consegui receber a foto.' }) : exigirEspacoDoDono(req, res, next)));
 }
 const urlDaFotoDeObra = (r2Key) => storage.urlTemporaria(r2Key);
 // o arquivo vai ao armazenamento ANTES de entrar no cadastro; se o cadastro recusar, o arquivo sobrando é apagado

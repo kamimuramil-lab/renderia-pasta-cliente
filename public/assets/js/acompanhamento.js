@@ -308,6 +308,14 @@
     return tela;
   }
   const paraJpeg = (tela, q) => new Promise((resolve, reject) => tela.toBlob((b) => { tela.width = tela.height = 1; if (b) resolve(b); else reject(new Error('o aparelho ficou sem memória para preparar a foto')); }, 'image/jpeg', q));
+  // Foto que ainda passa do teto do servidor (3 MB) depois de reduzida: tenta qualidade menor e depois lado menor (cena muito detalhada).
+  const TETO_FOTO = Math.round(2.8 * 1024 * 1024);
+  async function jpegQueCabe(img) {
+    const tentativas = [[LADO_MAXIMO, QUALIDADE], [LADO_MAXIMO, 0.7], [LADO_MAXIMO, 0.6], [2048, 0.7], [1600, 0.7]];
+    let b = null;
+    for (const [lado, q] of tentativas) { b = await paraJpeg(desenhar(img, lado), q); if (b.size <= TETO_FOTO) return b; }
+    return b;
+  }
   const blobParaUrl = (blob) => URL.createObjectURL(blob);
 
   function acrescentarFotos(lista, idNota) {
@@ -326,7 +334,7 @@
           else {
             const { img, soltar } = await abrirImagem(arquivo);
             let blob; let mini;
-            try { blob = await paraJpeg(desenhar(img, LADO_MAXIMO), QUALIDADE); mini = await paraJpeg(desenhar(img, 480), 0.7); } finally { soltar(); }
+            try { blob = await jpegQueCabe(img); mini = await paraJpeg(desenhar(img, 480), 0.7); } finally { soltar(); }
             const id = novoIdFoto();
             const nome = String(arquivo.name || 'foto').replace(/\.[^.]*$/, '') + '.jpg';
             await guardarFoto(`${meu.chave}:${id}`, { blob, mini, nome });
