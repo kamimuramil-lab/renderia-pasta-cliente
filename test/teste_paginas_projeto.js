@@ -27,7 +27,7 @@ const ler = (f) => fs.readFileSync(path.join(PUB, f), 'utf8');
   assert.ok(location.href.startsWith('/dashboard?c=OUTRA&abrir=acomp&p=p1'));
   await P.abrir({ tipo: 'fotos', conta: 'C1', projetoId: 'p1', volta: 'x"><' });
   assert.strictEqual(location.href, '/enviar-fotos?c=C1&p=p1', 'volta estranho é ignorado');
-  assert.deepStrictEqual([...P.ATALHOS].map((a) => a.tipo), ['fotos', 'acomp', 'obra', 'notas']);
+  assert.deepStrictEqual([...P.ATALHOS].map((a) => a.tipo), ['fotos', 'acomp', 'obra', 'notas', 'orcamentos']);
   console.log('OK  abrir direto as páginas do projeto');
 
   assert.ok(!ler('dashboard.html').includes('modalFotosObra'), 'sem janela no meio');

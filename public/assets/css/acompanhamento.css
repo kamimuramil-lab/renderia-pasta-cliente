@@ -58,3 +58,5 @@
 .atas summary{ cursor:pointer; font-weight:600; }
 .atas .ata-texto{ white-space:pre-wrap; overflow-wrap:anywhere; }
 .atas img{ display:block; width:100%; border-radius:8px; margin-top:8px; }
+.acomp .etiqueta.reuniao{ color:#b4532a; border-color:#b4532a; }
+#btnNovaReuniao{ margin-top:8px; }

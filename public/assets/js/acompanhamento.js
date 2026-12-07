@@ -597,8 +597,12 @@
       } else li.addEventListener('click', () => abrirRegistro(r.id).catch((e) => { $('avisoLista').textContent = e.message; }));
       ul.appendChild(li);
     });
-    mostrar('listaVazia', !rascunhosNovos.length && !registros.length);
-    mostrar('btnPdfVisitas', !!registros.length && !escolhendo);
+    // reuniões no lugar certo pela data (a lista é da mais nova para a mais antiga)
+    const itens = Array.from(ul.children).slice(rascunhosNovos.length).map((li, i) => ({ li, data: registros[i].data }));
+    reunioes.forEach((a) => { const reg = window.VisitasPdf.deReuniao(a); itens.push({ li: itemDeReuniao(a, reg), data: reg.data }); });
+    itens.sort((x, y) => String(y.data).localeCompare(String(x.data))).forEach((x) => ul.appendChild(x.li));
+    mostrar('listaVazia', !rascunhosNovos.length && !registros.length && !reunioes.length);
+    mostrar('btnPdfVisitas', !!(registros.length || reunioes.length) && !escolhendo);
     mostrar('painelPdf', escolhendo);
     $('btnPdfGerar').disabled = !marcados.size;
     $('btnPdfGerar').textContent = marcados.size ? `Gerar PDF (${marcados.size})` : 'Marque os registros';
@@ -618,7 +622,7 @@
   function marcarPeriodo() {
     const de = $('pdfDe').value, ate = $('pdfAte').value;
     marcados.clear();
-    if (de || ate) registrosDaLista.filter((r) => (!de || r.data >= de) && (!ate || r.data <= ate)).forEach((r) => marcados.add(r.id));
+    if (de || ate) registrosDaLista.concat(reunioes.map(window.VisitasPdf.deReuniao)).filter((r) => (!de || r.data >= de) && (!ate || r.data <= ate)).forEach((r) => marcados.add(r.id));
     desenharLista(registrosDaLista);
   }
   async function gerarPdf(ids, botao) {
@@ -628,9 +632,15 @@
     $('pdfPronto').scrollIntoView({ block: 'nearest' });
     try {
       const completos = [];
-      for (const id of ids) completos.push((await chamar(`/registros/${encodeURIComponent(id)}`)).registro); // endereços novos das fotos
+      if (ids.some((id) => reunioes.some((a) => a.id === id))) await carregarAtas(); // endereços novos das páginas
+      for (const id of ids) {
+        const ata = reunioes.find((a) => a.id === id);
+        completos.push(ata ? window.VisitasPdf.deReuniao(ata) : (await chamar(`/registros/${encodeURIComponent(id)}`)).registro); // endereços novos das fotos
+      }
+      const cabecalho = await chamar('/cabecalho-pdf').catch(() => ({}));
       const pdf = await window.VisitasPdf.gerar({
         nomeProjeto: $('nomeProjeto').textContent, nomeEscritorio: $('nomeEscritorio').textContent, registros: completos,
+        cliente: cabecalho.cliente, logo: cabecalho.logo,
         aoProgredir: (n, total) => { $('pdfNome').textContent = `Gerando o PDF… ${n} de ${total}`; }
       });
       pdfPronto = pdf;
@@ -679,36 +689,82 @@
     await mostrarLista();
   }
 
-  // Atas das reuniões: só para quem veio do dashboard (a sessão está neste aparelho).
-  async function mostrarAtas() {
-    let origem = null, token = null;
+  // Reuniões (atas da lousa e as presenciais): só para quem veio do dashboard (a sessão está neste aparelho). Elas entram na MESMA
+  // lista das visitas, por data.
+  let reunioes = [];
+  let reuniaoEmEdicao = null;
+  function sessaoDoDashboard() {
     try {
-      origem = JSON.parse(sessionStorage.getItem('renderia_origem_' + LINK) || 'null');
-      token = origem && localStorage.getItem('renderia_dash_token_' + origem.c);
-    } catch (e) { return; }
-    if (!token) return;
+      const origem = JSON.parse(sessionStorage.getItem('renderia_origem_' + LINK) || 'null');
+      const token = origem && localStorage.getItem('renderia_dash_token_' + origem.c);
+      return token ? { url: `/api/dashboard/${encodeURIComponent(origem.c)}/projetos/${encodeURIComponent(origem.p)}/reunioes`, token } : null;
+    } catch (e) { return null; }
+  }
+  async function carregarAtas() {
+    const s = sessaoDoDashboard();
+    mostrar('btnNovaReuniao', !!s); mostrar('avisoAtas', !!s);
+    if (!s) return;
     try {
-      const resp = await fetch(`/api/dashboard/${encodeURIComponent(origem.c)}/projetos/${encodeURIComponent(origem.p)}/reunioes`, { headers: { 'x-dashboard-token': token } });
+      const resp = await fetch(s.url, { headers: { 'x-dashboard-token': s.token } });
       if (!resp.ok) return;
-      const { reunioes } = await resp.json();
-      const ul = $('listaAtas'); ul.textContent = '';
-      reunioes.forEach((a) => {
-        const li = document.createElement('li');
-        const d = document.createElement('details');
-        const s = document.createElement('summary');
-        const quando = new Date(a.quando);
-        s.textContent = `${Number.isNaN(quando.getTime()) ? '' : quando.toLocaleDateString('pt-BR') + ' · '}${a.titulo}`;
-        d.appendChild(s);
-        [a.apresentado && 'Apresentado: ' + a.apresentado, a.notas].filter(Boolean).forEach((t) => { const p = document.createElement('p'); p.className = 'ata-texto'; p.textContent = t; d.appendChild(p); });
-        a.prints.forEach((pr) => { const img = document.createElement('img'); img.src = pr.url; img.alt = pr.rotulo || 'página da reunião'; img.loading = 'lazy'; d.appendChild(img); });
-        li.appendChild(d); ul.appendChild(li);
-      });
-      mostrar('areaAtas', reunioes.length > 0);
+      reunioes = (await resp.json()).reunioes || [];
+      desenharLista(registrosDaLista);
     } catch (e) { /* sem rede: a lista de visitas continua */ }
+  }
+  function itemDeReuniao(a, reg) {
+    const li = document.createElement('li');
+    li.dataset.reuniao = a.id;
+    const titulo = document.createElement('strong'); titulo.textContent = `${dataBR(reg.data)} · ${a.titulo}`;
+    titulo.appendChild(etiquetaDe('reunião', 'reuniao'));
+    li.appendChild(titulo);
+    if (escolhendo) {
+      li.className = 'escolhivel' + (marcados.has(a.id) ? ' marcado' : '');
+      const caixa = document.createElement('input'); caixa.type = 'checkbox'; caixa.checked = marcados.has(a.id); caixa.tabIndex = -1;
+      titulo.insertBefore(caixa, titulo.firstChild);
+      li.addEventListener('click', () => { if (marcados.has(a.id)) marcados.delete(a.id); else marcados.add(a.id); desenharLista(registrosDaLista); });
+      return li;
+    }
+    const d = document.createElement('details');
+    const resumo = document.createElement('summary'); resumo.textContent = a.presencial ? 'Ver anotações' : 'Ver anotações e páginas';
+    d.appendChild(resumo);
+    [a.apresentado && 'Apresentado: ' + a.apresentado, a.notas || 'Sem anotações.'].filter(Boolean).forEach((t) => { const p = document.createElement('p'); p.className = 'ata-texto'; p.textContent = t; d.appendChild(p); });
+    (a.prints || []).forEach((pr) => { const img = document.createElement('img'); img.src = pr.url; img.alt = pr.rotulo || 'página da reunião'; img.loading = 'lazy'; img.style.maxWidth = '100%'; d.appendChild(img); });
+    const acoes = document.createElement('div'); acoes.className = 'nota-acoes';
+    const botao = (texto, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'botao botao-pequeno'; b.textContent = texto; b.addEventListener('click', () => fn(b)); acoes.appendChild(b); };
+    botao('Editar', () => abrirFormReuniao(a, reg));
+    botao('PDF', (b) => gerarPdf([a.id], b));
+    d.appendChild(acoes);
+    li.appendChild(d);
+    return li;
+  }
+  function abrirFormReuniao(a, reg) {
+    reuniaoEmEdicao = a ? a.id : null;
+    $('reuData').value = a ? reg.data : new Intl.DateTimeFormat('en-CA').format(new Date());
+    $('reuTitulo').value = a ? a.titulo : '';
+    $('reuNotas').value = a ? (a.notas || '') : '';
+    $('reuErro').textContent = '';
+    mostrar('formReuniao', true);
+    $('formReuniao').scrollIntoView({ block: 'nearest' });
+  }
+  async function salvarReuniao() {
+    const s = sessaoDoDashboard();
+    if (!s) { $('reuErro').textContent = 'Entre de novo pelo dashboard.'; return; }
+    $('btnReuSalvar').disabled = true;
+    try {
+      const resp = await fetch(s.url + (reuniaoEmEdicao ? '/' + encodeURIComponent(reuniaoEmEdicao) : ''), {
+        method: reuniaoEmEdicao ? 'PUT' : 'POST', headers: { 'x-dashboard-token': s.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: $('reuData').value, titulo: $('reuTitulo').value, notas: $('reuNotas').value })
+      });
+      const j = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(j.erro || 'Não consegui salvar agora.');
+      mostrar('formReuniao', false);
+      await carregarAtas();
+    } catch (e) { $('reuErro').textContent = e.message; }
+    $('btnReuSalvar').disabled = false;
   }
 
   async function mostrarLista() {
-    mostrarAtas();
+    carregarAtas();
     pdfPronto = null; mostrar('pdfPronto', false);
     mostrar('telaEditor', false); mostrar('telaLista', true); mostrar('erroGeral', false);
     $('avisoLista').textContent = '';
@@ -738,7 +794,7 @@
       if (REGISTRO_PEDIDO && r.registros.some((x) => x.id === REGISTRO_PEDIDO)) return await abrirRegistro(REGISTRO_PEDIDO);
       mostrar('erroGeral', false); mostrar('telaLista', true);
       desenharLista(r.registros);
-      mostrarAtas();
+      carregarAtas();
       if (PEDIU_NOVO) { history.replaceState(null, '', `${location.pathname}?l=${encodeURIComponent(LINK)}`); novoRegistro(); }
     } catch (e) {
       $('nomeProjeto').textContent = 'Reuniões e Visitas';
@@ -758,9 +814,12 @@
   $('entradaCamera').addEventListener('change', (e) => { acrescentarFotos(e.target.files, notaAlvo); e.target.value = ''; });
   $('btnExcluirRegistro').addEventListener('click', excluirRegistro);
   $('btnNovaNota').addEventListener('click', novaNota);
+  $('btnNovaReuniao').addEventListener('click', () => abrirFormReuniao(null));
+  $('btnReuCancelar').addEventListener('click', () => mostrar('formReuniao', false));
+  $('btnReuSalvar').addEventListener('click', salvarReuniao);
   $('btnPdfVisitas').addEventListener('click', () => escolherParaPdf(true));
   $('btnPdfCancelar').addEventListener('click', () => escolherParaPdf(false));
-  $('btnPdfTodos').addEventListener('click', () => { registrosDaLista.forEach((r) => marcados.add(r.id)); desenharLista(registrosDaLista); });
+  $('btnPdfTodos').addEventListener('click', () => { registrosDaLista.concat(reunioes).forEach((r) => marcados.add(r.id)); desenharLista(registrosDaLista); });
   $('pdfDe').addEventListener('change', marcarPeriodo);
   $('pdfAte').addEventListener('change', marcarPeriodo);
   $('btnPdfGerar').addEventListener('click', async () => { await gerarPdf([...marcados], $('btnPdfGerar')); });

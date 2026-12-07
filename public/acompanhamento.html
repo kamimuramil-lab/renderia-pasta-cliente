@@ -31,7 +31,18 @@
 
   <!-- LISTA DOS REGISTROS -->
   <section id="telaLista" class="escondido">
-    <button type="button" class="botao botao-principal" id="btnNovoRegistro">＋ Novo registro</button>
+    <button type="button" class="botao botao-principal" id="btnNovoRegistro">＋ Nova visita</button>
+    <button type="button" class="botao escondido" id="btnNovaReuniao">＋ Nova reunião</button>
+    <div class="caixa escondido" id="formReuniao">
+      <label>Data<input type="date" id="reuData"></label>
+      <label>Título<input type="text" id="reuTitulo" maxlength="160" autocomplete="off" placeholder="Ex.: Reunião de apresentação"></label>
+      <label>Anotações<textarea id="reuNotas" rows="6" maxlength="20000"></textarea></label>
+      <p class="dica" id="reuErro" role="status"></p>
+      <div class="nota-acoes">
+        <button type="button" class="botao" id="btnReuCancelar">Cancelar</button>
+        <button type="button" class="botao botao-principal" id="btnReuSalvar">Salvar reunião</button>
+      </div>
+    </div>
     <button type="button" class="botao escondido" id="btnPdfVisitas">Gerar PDF</button>
     <div class="caixa escondido" id="painelPdf">
       <p class="dica">Toque nos registros que vão no PDF, ou escolha um período.</p>
@@ -45,11 +56,7 @@
     <p class="estado" id="avisoLista" role="status"></p>
     <ul class="registros" id="listaRegistros"></ul>
     <p class="dica escondido" id="listaVazia">Nenhum registro ainda. Toque em "Novo registro" para começar.</p>
-    <div id="areaAtas" class="escondido">
-      <h2 class="atas-titulo">Reuniões de apresentação</h2>
-      <p class="dica">Só você vê (entrou pelo dashboard). Quem usa o link não recebe as atas.</p>
-      <ul class="atas" id="listaAtas"></ul>
-    </div>
+    <p class="dica escondido" id="avisoAtas">As reuniões aparecem só para você (entrou pelo dashboard). Quem usa o link vê apenas as visitas.</p>
   </section>
 
   <!-- EDITOR DE UM REGISTRO -->

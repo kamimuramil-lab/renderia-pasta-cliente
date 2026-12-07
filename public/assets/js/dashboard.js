@@ -273,7 +273,7 @@
     const qs = new URLSearchParams(window.location.search);
     const tipo = qs.get('acomp') ? 'acomp' : (qs.get('fotos') ? 'fotos' : qs.get('abrir'));
     const id = qs.get('acomp') || qs.get('fotos') || qs.get('p');
-    if (!['fotos', 'acomp', 'obra', 'notas'].includes(tipo) || !id) return;
+    if (!['fotos', 'acomp', 'obra', 'notas', 'orcamentos'].includes(tipo) || !id) return;
     history.replaceState(null, '', '/dashboard?c=' + encodeURIComponent(LINK));
     abrirPagina(tipo, id, qs.get('volta'), false);
   }

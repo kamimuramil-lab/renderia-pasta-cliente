@@ -548,12 +548,18 @@ app.get('/api/app/galeria/:projetoId/reunioes', exigirSessaoArquiteto, exigirRec
     const lista = reunioesLib.listar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario);
     const g = galeria.buscarGaleriaPorProjeto(CAMINHO_DADOS, req.params.projetoId);
     const reunioes = await Promise.all(lista.map(async (r) => ({
-      id: r.id, titulo: r.titulo, apresentado: r.apresentado, notas: r.notas, iniciouEm: r.iniciouEm, encerrouEm: r.encerrouEm, criadaEm: r.criadaEm,
+      id: r.id, titulo: r.titulo, apresentado: r.apresentado, notas: r.notas, iniciouEm: r.iniciouEm, encerrouEm: r.encerrouEm, criadaEm: r.criadaEm, presencial: !!r.presencial,
       texto: reunioesLib.textoParaCopiar(r, g && g.nomeProjeto),
       prints: await Promise.all((r.prints || []).map(async (p) => ({ rotulo: p.rotulo, url: await storage.urlTemporaria(p.r2Key) })))
     })));
-    res.json({ ok: true, reunioes });
+    res.json({ ok: true, reunioes, aceitaReuniaoManual: true });
   } catch (e) { res.status(400).json({ erro: e.message }); }
+});
+app.post('/api/app/galeria/:projetoId/reunioes', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), (req, res) => {
+  try { res.json({ ok: true, id: reunioesLib.salvarManual(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, null, req.body).id }); } catch (e) { res.status(400).json({ erro: e.message }); }
+});
+app.put('/api/app/galeria/:projetoId/reunioes/:reuniaoId', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), (req, res) => {
+  try { res.json({ ok: true, id: reunioesLib.salvarManual(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, req.params.reuniaoId, req.body).id }); } catch (e) { res.status(400).json({ erro: e.message }); }
 });
 app.delete('/api/app/galeria/:projetoId/reunioes/:reuniaoId', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), async (req, res) => {
   try {
@@ -1809,6 +1815,11 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
     registros: acompLib.listarDoProjeto(CAMINHO_DADOS, alvo(req).projetoId, alvo(req).licencaUsuario),
     limites: { fotosPorRegistro: acompLib.LIMITE_FOTOS_POR_REGISTRO, textoDoBloco: acompLib.LIMITE_TEXTO_DO_BLOCO }
   })));
+  // o cabeçalho do PDF das visitas: nome do cliente e logo (o link não tem senha: nada além disso)
+  app.get(`${P}/cabecalho-pdf`, ...portas, rotaEnvio(async (req) => ({
+    cliente: (await cabecalhoDaObra(alvo(req).projetoId, alvo(req).licencaUsuario)).cliente.nome,
+    logo: await logoEmbutido(alvo(req).projetoId, alvo(req).licencaUsuario)
+  })));
   app.delete(`${P}/registros/:registroId`, ...portas, rotaEnvio((req) => { acompLib.paraLixeira(CAMINHO_DADOS, alvo(req).projetoId, req.params.registroId, alvo(req).licencaUsuario, 'celular'); return {}; }));
   app.post(`${P}/registros`, ...portas, rotaEnvio((req) => ({ registro: acompLib.criarRegistro(CAMINHO_DADOS, alvo(req).projetoId, req.body, alvo(req).licencaUsuario) })));
   app.get(`${P}/registros/:registroId`, ...portas, rotaEnvio(async (req) => ({
@@ -1829,10 +1840,35 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
 app.get('/api/dashboard/:linkDash/projetos/:projetoId/reunioes', exigirSessaoDashboard, rotaDash(async (req) => {
   const lista = reunioesLib.listar(CAMINHO_DADOS, req.params.projetoId, req.licencaConta);
   return { reunioes: await Promise.all(lista.map(async (r) => ({
-    id: r.id, titulo: r.titulo, apresentado: r.apresentado, notas: r.notas, quando: r.encerrouEm || r.criadaEm,
+    id: r.id, titulo: r.titulo, apresentado: r.apresentado, notas: r.notas, quando: r.encerrouEm || r.criadaEm, presencial: !!r.presencial,
     prints: await Promise.all((r.prints || []).map(async (p) => ({ rotulo: p.rotulo, url: await storage.urlTemporaria(p.r2Key) })))
   }))) };
 }));
+app.post('/api/dashboard/:linkDash/projetos/:projetoId/reunioes', exigirSessaoDashboard, rotaDash((req) => ({ id: reunioesLib.salvarManual(CAMINHO_DADOS, req.params.projetoId, req.licencaConta, null, req.body).id })));
+app.put('/api/dashboard/:linkDash/projetos/:projetoId/reunioes/:reuniaoId', exigirSessaoDashboard, rotaDash((req) => ({ id: reunioesLib.salvarManual(CAMINHO_DADOS, req.params.projetoId, req.licencaConta, req.params.reuniaoId, req.body).id })));
+
+// Logo (se o projeto mostra) como texto embutido, para entrar nos PDFs gerados no aparelho sem depender de outro endereço.
+async function logoEmbutido(projetoId, licencaUsuario) {
+  const estado = galeria.lerEstado(CAMINHO_DADOS);
+  const g = galeria.exigirGaleriaDaLicenca(estado, projetoId, licencaUsuario);
+  const chave = galeria.resolverPersonalizacao(estado, g).marcaR2Key;
+  if (!chave || (g.marcaDagua && g.marcaDagua.ativa === false)) return null;
+  try { return 'data:image/png;base64,' + (await storage.lerArquivo(chave)).toString('base64'); } catch (e) { return null; }
+}
+
+// Relatório de orçamentos pelo celular: só quem entrou pelo dashboard (a meta é do escritório).
+app.get('/api/dashboard/:linkDash/projetos/:projetoId/orcamentos-relatorio', exigirSessaoDashboard, rotaDash(async (req) => {
+  const recursos = await recursosDono.obter(req.licencaConta, null).catch(() => null);
+  if (recursos && recursos.orcamentos === false) throw new Error('Orçamentos fazem parte do plano Black.');
+  const r = orcLib.lerParaArquiteto(CAMINHO_DADOS, req.params.projetoId, req.licencaConta);
+  const cab = await cabecalhoDaObra(req.params.projetoId, req.licencaConta);
+  return {
+    nomeProjeto: cab.nomeProjeto, nomeEscritorio: cab.nomeEscritorio, cliente: cab.cliente.nome, meta: r.meta,
+    logo: await logoEmbutido(req.params.projetoId, req.licencaConta), categorias: r.categorias,
+    itens: r.itens.map((i) => ({ categoriaId: i.categoriaId, item: i.item, empresa: i.empresa, ambientes: i.ambientes, observacao: i.observacao, status: i.status, valor: i.valor, opcao: i.opcao }))
+  };
+}));
+
 const limparLixeiraDasVisitas = () => acompLib.limparVencidas(CAMINHO_DADOS, apagarDoArmazenamento).catch((e) => console.error('Limpeza da lixeira das visitas falhou:', e.message));
 setTimeout(limparLixeiraDasVisitas, 20000).unref();
 setInterval(limparLixeiraDasVisitas, 6 * 60 * 60 * 1000).unref();
@@ -2042,6 +2078,9 @@ app.get('/obra', (req, res) => {
 });
 const CAMINHO_OBRA_PDF_HTML = path.join(__dirname, 'public', 'obra-pdf.html');
 const OBRA_PDF_HTML_BRUTO = fs.existsSync(CAMINHO_OBRA_PDF_HTML) ? fs.readFileSync(CAMINHO_OBRA_PDF_HTML, 'utf8') : '';
+app.get('/orcamentos-pdf', (req, res) => {
+  res.set('Referrer-Policy', 'no-referrer').send(comVersaoNosAssets(fs.readFileSync(path.join(__dirname, 'public', 'orcamentos-pdf.html'), 'utf8')));
+});
 app.get('/obra-pdf', (req, res) => {
   res.set('Referrer-Policy', 'no-referrer').send(comVersaoNosAssets(storage.MODO_LOCAL ? fs.readFileSync(CAMINHO_OBRA_PDF_HTML, 'utf8') : OBRA_PDF_HTML_BRUTO));
 });

@@ -10,7 +10,8 @@
     { tipo: 'fotos', ico: 'camera', nome: 'Fotos' },
     { tipo: 'acomp', ico: 'clipboard-list', nome: 'Reuniões e Visitas' },
     { tipo: 'obra', ico: 'hard-hat', nome: 'Obra' },
-    { tipo: 'notas', ico: 'notebook-pen', nome: 'Notas' }
+    { tipo: 'notas', ico: 'notebook-pen', nome: 'Notas' },
+    { tipo: 'orcamentos', ico: 'file-text', nome: 'PDF orçamentos' }
   ];
   const q = encodeURIComponent;
   const ler = (armazem, chave) => { try { return raiz[armazem].getItem(chave); } catch (e) { return null; } };
@@ -31,6 +32,7 @@
     const ir = (url) => { if (substituir) raiz.location.replace(url); else raiz.location.href = url; };
     const fim = v ? '&volta=' + q(v) : '';
     if (tipo === 'notas') { ir(`/notas?c=${q(conta)}&p=${q(projetoId)}${fim}`); return; }
+    if (tipo === 'orcamentos') { ir(`/orcamentos-pdf?c=${q(conta)}&p=${q(projetoId)}${fim}`); return; }
     if (tipo === 'fotos') { ir(`/enviar-fotos?c=${q(conta)}&p=${q(projetoId)}${fim}`); return; }
     const token = ler('localStorage', 'renderia_dash_token_' + conta);
     if (!token) { irParaLogin(tipo, conta, projetoId, v); return; }

@@ -55,11 +55,11 @@
     + (token ? '<button type="button" role="menuitem" data-op="trocar">Trocar o link</button><button type="button" role="menuitem" data-op="desativar">Desativar o link</button>' : '')
     + '</div></div><p class="pg-aviso" role="status" aria-live="polite"></p>';
   topo.insertBefore(barra, topo.firstChild);
-  // Fotos aberta pelo dashboard: atalho para as notas, já filtradas no setor Fotos
-  if (tipo === 'fotos' && token) {
+  // Fotos e Reuniões e Visitas abertas pelo dashboard: atalho para as notas, já filtradas no setor da página
+  if ((tipo === 'fotos' || tipo === 'acomp') && token && origem) {
     const nt = doc.createElement('a'); nt.className = 'pg-notas';
-    nt.href = `/notas?c=${q(origem.c)}&p=${q(origem.p)}&setor=fotos${origem.volta ? '&volta=' + q(origem.volta) : ''}`;
-    nt.textContent = 'Notas das Fotos';
+    nt.href = `/notas?c=${q(origem.c)}&p=${q(origem.p)}&setor=${tipo === 'acomp' ? 'reunioes' : 'fotos'}${origem.volta ? '&volta=' + q(origem.volta) : ''}`;
+    nt.textContent = tipo === 'acomp' ? 'Notas de Reuniões e Visitas' : 'Notas das Fotos';
     topo.appendChild(nt);
   }
   // nas fotos o "voltar" já existe na página: entra na mesma linha do menu

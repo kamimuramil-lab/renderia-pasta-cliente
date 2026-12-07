@@ -10,9 +10,20 @@
   function nomeDoArquivo(projeto, registros) {
     const datas = registros.map((r) => r.data).filter(Boolean).sort();
     let parte = 'Reuniões e Visitas';
+    if (registros.length === 1 && registros[0].tipo === 'reuniao') parte = 'Reunião';
     if (registros.length === 1) parte += ` - ${dataBR(datas[0]).replace(/\//g, '-')}${registros[0].loja ? ' ' + registros[0].loja : ''}`;
     else if (datas.length) parte += ` - ${dataBR(datas[0]).replace(/\//g, '-')} a ${dataBR(datas[datas.length - 1]).replace(/\//g, '-')}`;
     return `${projeto || 'Projeto'} - ${parte}`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.pdf';
+  }
+
+  // Uma ata de reunião no mesmo formato de um registro de visita, para sair no mesmo PDF.
+  function deReuniao(a) {
+    const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(a.quando || a.encerrouEm || a.criadaEm));
+    const texto = [a.apresentado ? 'Apresentado: ' + a.apresentado : '', a.notas || ''].filter(Boolean).join('\n\n');
+    return {
+      id: a.id, tipo: 'reuniao', data: dia, loja: a.titulo || 'Reunião',
+      blocos: [{ tipo: 'texto', titulo: '', texto }, ...(a.prints || []).map((p) => ({ tipo: 'foto', url: p.url, legenda: p.rotulo || '' }))]
+    };
   }
 
   // uma NOTA = o bloco de texto + as fotos que vêm logo depois dele
@@ -23,6 +34,10 @@
       else { if (!notas.length) notas.push({ titulo: '', texto: '', checklist: [], fotos: [] }); notas[notas.length - 1].fotos.push(b); }
     });
     return notas.filter((n) => n.titulo.trim() || n.texto.trim() || n.checklist.length || n.fotos.length);
+  }
+
+  function carregarImagem(src) {
+    return new Promise((ok) => { const img = new Image(); img.onload = () => ok(img); img.onerror = () => ok(null); img.src = src; });
   }
 
   async function carregarFoto(url) {
@@ -37,15 +52,21 @@
     } catch (e) { return null; }
   }
 
-  async function gerar({ nomeProjeto, nomeEscritorio, registros, carregar, aoProgredir }) {
+  async function gerar({ nomeProjeto, nomeEscritorio, cliente, logo, registros, carregar, aoProgredir }) {
     const lista = (registros || []).slice().sort((a, b) => String(a.data).localeCompare(String(b.data)));
     if (!lista.length) throw new Error('Escolha pelo menos um registro.');
     const buscarFoto = carregar || carregarFoto;
     const folhas = [];
+    const imagemDoLogo = /^data:image\//.test(logo || '') ? await carregarImagem(logo) : null;
+    const DESTAQUE = '#b4532a';
     let tela = null, ctx = null, y = 0;
     const px = (mm) => mm * S;
     const fechar = async () => {
       if (!tela) return;
+      fonte(8); ctx.fillStyle = '#8a929c';
+      ctx.fillText([nomeEscritorio, nomeProjeto].filter(Boolean).join(' · ').slice(0, 110), px(MARGEM), px(ALT - 9));
+      const numero = String(folhas.length + 1);
+      ctx.fillText(numero, px(LARG - MARGEM) - ctx.measureText(numero).width, px(ALT - 9));
       const blob = await new Promise((ok) => tela.toBlob(ok, 'image/jpeg', 0.9));
       folhas.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), largura: tela.width, altura: tela.height });
       tela.width = tela.height = 1;
@@ -95,9 +116,20 @@
     let semFoto = 0, nFotos = 0, feitos = 0;
     for (const registro of lista) {
       await nova();
-      await escrever([nomeEscritorio, nomeProjeto, 'Reuniões e Visitas'].filter(Boolean).join(' · '), { pt: 9, cor: '#6b737d', depois: 1 });
-      await escrever(`${dataBR(registro.data)}${registro.loja ? ' · ' + registro.loja : ''}`, { pt: 17, peso: 700, depois: 1.5 });
-      ctx.fillStyle = '#2b3138'; ctx.fillRect(px(MARGEM), px(y), px(LARG - 2 * MARGEM), px(0.6)); y += 4;
+      // cabeçalho: logo à esquerda, escritório à direita; depois o tipo, o título e para quem é
+      if (imagemDoLogo) {
+        const escala = Math.min(px(46) / imagemDoLogo.naturalWidth, px(17) / imagemDoLogo.naturalHeight);
+        ctx.drawImage(imagemDoLogo, px(MARGEM), px(y), imagemDoLogo.naturalWidth * escala, imagemDoLogo.naturalHeight * escala);
+      }
+      fonte(11, 600); ctx.fillStyle = '#2b3138';
+      const nomeDireita = String(nomeEscritorio || '').slice(0, 60);
+      ctx.fillText(nomeDireita, px(LARG - MARGEM) - ctx.measureText(nomeDireita).width, px(y + 6));
+      y += 22;
+      ctx.fillStyle = DESTAQUE; ctx.fillRect(px(MARGEM), px(y), px(18), px(1.2)); y += 5;
+      await escrever(registro.tipo === 'reuniao' ? 'REUNIÃO' : 'VISITA', { pt: 8.5, peso: 700, cor: DESTAQUE, depois: 0.5 });
+      await escrever(registro.loja || (registro.tipo === 'reuniao' ? 'Reunião' : 'Visita'), { pt: 22, peso: 600, depois: 1 });
+      await escrever([dataBR(registro.data), cliente ? 'Cliente: ' + cliente : '', nomeProjeto].filter(Boolean).join('   ·   '), { pt: 9.5, cor: '#6b737d', depois: 2 });
+      ctx.fillStyle = '#d9dde2'; ctx.fillRect(px(MARGEM), px(y), px(LARG - 2 * MARGEM), px(0.3)); y += 6;
       const notas = notasDe(registro);
       if (!notas.length) await escrever('Registro sem anotações.', { cor: '#6b737d' });
       for (let n = 0; n < notas.length; n++) {
@@ -108,7 +140,8 @@
           fonte(11, 700);
           const linhas = quebrar(titulo, LARG - 2 * MARGEM - 5);
           const alturaFaixa = linhas.length * 5.4 + 2;
-          ctx.fillStyle = '#eef0f2'; ctx.fillRect(px(MARGEM), px(y), px(LARG - 2 * MARGEM), px(alturaFaixa));
+          ctx.fillStyle = '#f6efe9'; ctx.fillRect(px(MARGEM), px(y), px(LARG - 2 * MARGEM), px(alturaFaixa));
+          ctx.fillStyle = DESTAQUE; ctx.fillRect(px(MARGEM), px(y), px(1.1), px(alturaFaixa));
           ctx.fillStyle = '#2b3138'; linhas.forEach((l, i) => ctx.fillText(l, px(MARGEM + 2.4), px(y + 1.8 + i * 5.4)));
           y += alturaFaixa + 2.5;
         }
@@ -156,5 +189,5 @@
     return { blob: new Blob([bytes], { type: 'application/pdf' }), nome, folhas: folhas.length, registros: lista.length, fotos: nFotos, semFoto };
   }
 
-  raiz.VisitasPdf = { gerar, nomeDoArquivo, notasDe };
+  raiz.VisitasPdf = { gerar, nomeDoArquivo, notasDe, deReuniao };
 })(window);
