@@ -44,8 +44,9 @@ const tentativasPorChave = new Map();
 const JANELA_MS = 1 * 60 * 1000; // 1 minuto
 const MAX_TENTATIVAS = 20;
 
-function limiteExcedido(chave) {
+function limiteExcedido(chave, maximo = MAX_TENTATIVAS) {
   const agora = Date.now();
+  if (tentativasPorChave.size > 10000) tentativasPorChave.forEach((r, k) => { if (agora - r.desde > JANELA_MS) tentativasPorChave.delete(k); });
   const registro = tentativasPorChave.get(chave) || { tentativas: 0, desde: agora };
   if (agora - registro.desde > JANELA_MS) {
     registro.tentativas = 0;
@@ -53,15 +54,23 @@ function limiteExcedido(chave) {
   }
   registro.tentativas++;
   tentativasPorChave.set(chave, registro);
-  return registro.tentativas > MAX_TENTATIVAS;
+  return registro.tentativas > maximo;
 }
 
-function limitarPorIP(req, res, next) {
-  if (limiteExcedido(req.ip)) {
-    return res.status(429).json({ erro: 'Muitas tentativas em pouco tempo. Aguarde um minuto e tente de novo.' });
-  }
-  next();
+// Atrás do Render o req.ip é o do intermediário: um limite só por ele era dividido entre TODOS os usuários. Agora são dois:
+// por aparelho (IP de quem pediu) dentro de cada endereço, e um teto por endereço. O teto existe porque o x-forwarded-for pode
+// ser forjado por quem ataca: trocar de "IP" não passa dele. O endereço já leva o link do projeto (req.path).
+function criarLimite(tetoDoEndereco) {
+  return (req, res, next) => {
+    const quem = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip;
+    if (limiteExcedido(`${req.path}|${quem}`) || limiteExcedido(`${req.path}|todos`, tetoDoEndereco)) {
+      return res.status(429).json({ erro: 'Muitas tentativas em pouco tempo. Aguarde um minuto e tente de novo.' });
+    }
+    next();
+  };
 }
+const limitarPorIP = criarLimite(60); // logins (um endereço por projeto)
+const limitarCriacaoDeGaleria = criarLimite(600); // um endereço só, de todos os escritórios
 
 // Precisa vir ANTES do express.static: é essa rota que preenche os
 // marcadores de Open Graph (__OG_TITULO__ etc.) com o nome de cada
@@ -442,7 +451,7 @@ app.get('/api/app/espaco', exigirSessaoArquiteto, async (req, res) => {
   catch (e) { res.status(500).json({ erro: e.message }); }
 });
 
-app.post('/api/app/galeria', limitarPorIP, exigirSessaoArquiteto, (req, res) => {
+app.post('/api/app/galeria', limitarCriacaoDeGaleria, exigirSessaoArquiteto, (req, res) => {
   try {
     const { projetoId, nomeProjeto, clienteUsuario, clienteSenha, exigirLogin } = req.body || {};
     const g = galeria.criarOuAtualizarGaleria(CAMINHO_DADOS, {
