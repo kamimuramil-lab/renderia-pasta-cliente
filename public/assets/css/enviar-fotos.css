@@ -1,7 +1,10 @@
 :root{ --fundo:#0f1012; --caixa:#191a1e; --linha:#303238; --texto:#f1f2f4; --apagado:#a9adb6; --destaque:#e9eaec; --sobre-destaque:#111214; --erro:#ff9a8f; --ok:#7ddc9a; }
+/* tema: a escolha feita no dashboard (data-tema, ver tema-pagina.js) vence; sem escolha, segue o aparelho */
+:root{ color-scheme:dark; }
 @media (prefers-color-scheme: light){
-  :root{ --fundo:#f1f1ee; --caixa:#ffffff; --linha:#d6d6d0; --texto:#1b1c1f; --apagado:#575b63; --destaque:#1f2024; --sobre-destaque:#ffffff; --erro:#a3261a; --ok:#176a34; }
+  :root:not([data-tema="escuro"]){ color-scheme:light; --fundo:#f1f1ee; --caixa:#ffffff; --linha:#d6d6d0; --texto:#1b1c1f; --apagado:#575b63; --destaque:#1f2024; --sobre-destaque:#ffffff; --erro:#a3261a; --ok:#176a34; }
 }
+:root[data-tema="claro"]{ color-scheme:light; --fundo:#f1f1ee; --caixa:#ffffff; --linha:#d6d6d0; --texto:#1b1c1f; --apagado:#575b63; --destaque:#1f2024; --sobre-destaque:#ffffff; --erro:#a3261a; --ok:#176a34; }
 *{ box-sizing:border-box; margin:0; padding:0; }
 body{ background:var(--fundo); color:var(--texto); font:16px/1.45 'Inter',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; -webkit-text-size-adjust:100%; }
 .envio{ max-width:620px; margin:0 auto; padding:18px 16px 40px; }
@@ -68,3 +71,14 @@ i[data-ico]{ font-style:normal; display:contents; }
 .dlg-app-botoes .btn:focus-visible{ outline:2px solid var(--destaque); outline-offset:2px; }
 .dlg-app-campo{ display:block; width:100%; margin:0 0 16px 0; padding:10px 12px; font:inherit; font-size:16px; color:var(--texto); background:transparent; border:1px solid var(--linha); border-radius:10px; }
 @media (max-width:480px){ .dlg-app-botoes .btn{ flex:1 1 auto; } }
+
+/* Barra do topo (menu-pagina.js): voltar + menu das opções do link */
+.pg-barra{ display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 10px; margin-bottom:6px; }
+.pg-barra .voltar{ margin:0; justify-self:start; }
+.pg-menu{ position:relative; }
+.pg-menu-botao{ width:44px; height:40px; font:inherit; font-size:22px; line-height:1; color:var(--texto); background:var(--caixa); border:1px solid var(--linha); border-radius:10px; cursor:pointer; }
+.pg-menu-lista{ position:absolute; right:0; top:46px; z-index:20; min-width:200px; background:var(--caixa); border:1px solid var(--linha); border-radius:12px; padding:6px; box-shadow:0 12px 30px rgba(0,0,0,.25); }
+.pg-menu-lista button{ display:block; width:100%; text-align:left; padding:11px 12px; font:inherit; font-size:14px; color:var(--texto); background:none; border:0; border-radius:8px; cursor:pointer; }
+.pg-menu-lista button:hover, .pg-menu-lista button:focus-visible{ background:var(--fundo); }
+.pg-aviso{ grid-column:1 / -1; font-size:13px; color:var(--apagado); margin-top:6px; }
+.pg-aviso:empty{ display:none; }

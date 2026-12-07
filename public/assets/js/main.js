@@ -179,17 +179,8 @@ function aplicarModoEscritorio(galeria) {
   let conta = null; try { conta = localStorage.getItem('renderia_dash_conta'); } catch (e) { conta = null; }
   $('linkVoltarDashboard').style.display = conta ? '' : 'none';
   if (conta) $('linkVoltarDashboard').href = '/dashboard?c=' + encodeURIComponent(conta);
-  // atalhos (dez/2026): o link sem senha do acompanhamento (o dashboard abre a janela dele) e as notas do projeto
-  const pid = conta && galeria.projetoId ? encodeURIComponent(galeria.projetoId) : null;
-  $('linkAcompEscritorio').hidden = !pid; $('linkNotasEscritorio').hidden = !pid; $('linkFotosObraEscritorio').hidden = !pid;
-  if (pid) {
-    // &volta=<link desta pasta>: o "voltar" das notas/fotos traz de volta a ESTE projeto, não à lista do dashboard
-    const volta = LINK_TOKEN ? '&volta=' + encodeURIComponent(LINK_TOKEN) : '';
-    $('linkAcompEscritorio').href = '/dashboard?c=' + encodeURIComponent(conta) + '&acomp=' + pid + volta;
-    // fotos da obra: o dashboard abre a janela das fotos (enviar agora, que vira um novo registro na aba Fotos, e o link para compartilhar)
-    $('linkFotosObraEscritorio').href = '/dashboard?c=' + encodeURIComponent(conta) + '&fotos=' + pid + volta;
-    $('linkNotasEscritorio').href = '/notas?c=' + encodeURIComponent(conta) + '&p=' + pid + volta;
-  }
+  // Fotos, Acompanhamento, Obra e Notas: botões menores embaixo (paginas-projeto.js). Na tela do projeto quem os coloca é o hub.js.
+  if (window.PaginasDoProjeto) window.PaginasDoProjeto.colocarAtalhos($('wrapGaleria'), galeria);
 }
 
 // ---------- Home: grade de categorias ----------

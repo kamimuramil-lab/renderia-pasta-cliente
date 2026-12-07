@@ -17,6 +17,8 @@
   let token = null;
   let projetos = [];
   let iconeConta = null; // logo da conta: aparece no cartão que ainda não tem foto
+  let pesos = new Map(); // quanto cada projeto ocupa na nuvem
+  const tamanhoCurto = (b) => (b >= 1073741824 ? (b / 1073741824).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' GB' : (b >= 1048576 ? Math.round(b / 1048576) + ' MB' : Math.round(b / 1024) + ' KB'));
   let editando = null; // projeto cujas etiquetas estão abertas no modal
   let arqEdicao = [];
   // Listas da conta (vêm do servidor): arquitetos cadastrados, tipos e situações. Os nomes cadastrados ficam registrados pra todos os projetos.
@@ -76,7 +78,7 @@
       try { localStorage.setItem(CHAVE_TOKEN, token); } catch (e) { /* vale só agora */ }
       $('inputSenha').value = '';
       await carregar();
-      abrirJanelaPedidaNoEndereco();
+      abrirPedidoDoEndereco();
     } catch (e) {
       $('msgErroLogin').textContent = e.message; $('msgErroLogin').style.display = 'block';
     } finally {
@@ -110,6 +112,7 @@
     if (r.catalogo) catalogo = r.catalogo;
     iconeConta = r.iconeUrl || null;
     mostrarEspaco(r.espaco);
+    pesos = new Map(((r.espaco && r.espaco.projetos) || []).map((x) => [x.projetoId, x.bytes]));
     aplicarRotuloTag();
     if (r.iconeUrl) { $('imgLogoLogin').src = r.iconeUrl; $('imgLogoDash').src = r.iconeUrl; }
     $('telaLogin').style.display = 'none'; $('telaDash').style.display = 'block';
@@ -194,8 +197,8 @@
     return `<article class="dash-card" data-id="${esc(p.projetoId)}" tabindex="0" role="button" aria-label="Abrir a pasta do cliente de ${esc(p.nome)}">
       <div class="dash-capa ${p.capaUrl ? 'com-foto' : ''}" ${p.capaUrl ? `style="background-image:url('${esc(p.capaUrl)}')"` : ''}>${p.capaUrl ? '' : (iconeConta ? `<img class="dash-capa-logo" src="${esc(iconeConta)}" alt="">` : '<span>Sem capa</span>')}</div>
       <button type="button" class="dash-editar" data-editar title="Editar etiquetas (tags, tipo, situação)" aria-label="Editar etiquetas de ${esc(p.nome)}">✎</button>
-      <div class="dash-corpo"><h3>${esc(p.nome)}</h3><div class="dash-chips">${chips}</div>
-        <div class="dash-atalhos"><button type="button" class="dash-fotos" data-fotos aria-label="Fotos da obra de ${esc(p.nome)}">${icone('camera')} Fotos</button><button type="button" class="dash-fotos" data-acomp aria-label="Acompanhamento de ${esc(p.nome)}">📋 Acompanhamento</button><a class="dash-fotos" data-notas href="/notas?c=${encodeURIComponent(LINK)}&p=${encodeURIComponent(p.projetoId)}" aria-label="Notas de ${esc(p.nome)}">📝 Notas</a></div></div>
+      <div class="dash-corpo"><h3>${esc(p.nome)}</h3><div class="dash-chips">${chips}</div>${pesos.has(p.projetoId) ? `<span class="dash-peso" title="Espaço que este projeto ocupa na nuvem">${tamanhoCurto(pesos.get(p.projetoId))} na nuvem</span>` : ''}
+        <div class="dash-atalhos">${window.PaginasDoProjeto.ATALHOS.map((a) => `<button type="button" class="dash-fotos" data-atalho="${a.tipo}" aria-label="${a.nome} de ${esc(p.nome)}">${icone(a.ico)} ${a.nome}</button>`).join('')}</div></div>
     </article>`;
   }
 
@@ -248,9 +251,8 @@
     const card = e.target.closest('.dash-card');
     if (!card) return;
     if (e.target.closest('[data-editar]')) { abrirEdicao(card.dataset.id); return; }
-    if (e.target.closest('[data-fotos]')) { abrirFotosDaObra(card.dataset.id, 'fotos'); return; }
-    if (e.target.closest('[data-acomp]')) { abrirFotosDaObra(card.dataset.id, 'acomp'); return; }
-    if (e.target.closest('[data-notas]')) return; // é um link: o navegador abre a página de notas
+    const atalho = e.target.closest('[data-atalho]');
+    if (atalho) { abrirPagina(atalho.dataset.atalho, card.dataset.id); return; }
     abrirProjeto(card.dataset.id);
   });
   $('dashLista').addEventListener('keydown', (e) => {
@@ -258,111 +260,21 @@
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('dash-card')) { e.preventDefault(); abrirProjeto(e.target.dataset.id); }
   });
 
-  // ---------- fotos da obra (enviar pelo celular) ----------
-  // "Enviar agora" usa a entrada do dashboard; o LINK DO PROJETO é pra quem não tem (e não deve ter) a senha mestra: só envia
-  // fotos daquele projeto, não expira e pode ser trocado ou desativado aqui.
-  // A MESMA janela serve o Acompanhamento (dez/2026): o link de levantamento também é sem senha e só abre os registros daquele projeto.
-  let fotosDe = null; // projeto com a janela aberta
-  let linkDeEnvio = null;
-  let modoJanela = 'fotos'; // 'fotos' | 'acomp'
-  const TEXTOS_JANELA = {
-    fotos: {
-      titulo: 'Fotos da obra', principal: 'Enviar fotos agora', icoPrincipal: 'camera', rotulo: 'Link para outra pessoa enviar', criar: 'Criar link de envio',
-      legenda: 'Só envia fotos deste projeto, sem a senha mestra. Não expira. Quem receber pode repassar: troque ou desative quando quiser.',
-      trocar: 'Trocar o link?\n\nO link atual para de funcionar na hora. Quem for enviar fotos vai precisar do novo.',
-      desativar: 'Desativar o link?\n\nNinguém mais consegue enviar fotos por ele. As fotos já enviadas continuam.',
-      compartilhar: (nome) => ({ title: `Enviar fotos — ${nome}`, text: `Use este link para enviar as fotos da obra (${nome}):` })
-    },
-    acomp: {
-      titulo: 'Acompanhamento', principal: 'Abrir os registros', icoPrincipal: 'clipboard-list', rotulo: 'Link do levantamento (sem senha)', criar: 'Criar link do acompanhamento',
-      legenda: 'Quem tiver este link vê e preenche SÓ os registros de acompanhamento deste projeto: nada mais da conta. Não expira. Troque ou desative quando quiser.',
-      trocar: 'Trocar o link?\n\nO link atual para de funcionar na hora. Quem faz o levantamento vai precisar do novo.',
-      desativar: 'Desativar o link?\n\nNinguém mais abre os registros por ele (nem você, até criar outro). Os registros já feitos continuam.',
-      compartilhar: (nome) => ({ title: `Acompanhamento — ${nome}`, text: `Link para o levantamento da obra (${nome}):` })
-    }
-  };
-  const caminhoDoLink = (id) => `/api/dashboard/${LINK}/projetos/${encodeURIComponent(id)}/${modoJanela === 'acomp' ? 'link-acompanhamento' : 'link-envio'}`;
-  const enderecoCompleto = (caminho) => new URL(caminho, window.location.origin).href;
-  function desenharLinkDeEnvio(carregando) {
-    $('fotosObraSemLink').classList.toggle('hidden', !!carregando || !!linkDeEnvio);
-    $('fotosObraComLink').classList.toggle('hidden', !!carregando || !linkDeEnvio);
-    $('fotosObraCarregando').classList.toggle('hidden', !carregando);
-    $('fotosObraUrl').value = linkDeEnvio ? enderecoCompleto(linkDeEnvio) : '';
-    $('fotosObraCompartilhar').classList.toggle('hidden', !navigator.share);
-    // no Acompanhamento o botão principal abre o próprio link (sem link ainda: cria na hora ao tocar)
-    if (modoJanela === 'acomp' && fotosDe) $('fotosObraEnviar').href = linkDeEnvio ? enderecoCompleto(linkDeEnvio) : '#';
+  // ---------- páginas do projeto (Fotos, Acompanhamento, Obra, Notas) ----------
+  // Os botões do cartão abrem a página DIRETO (paginas-projeto.js); copiar/enviar/trocar o link ficam no menu da própria página.
+  async function abrirPagina(tipo, id, volta, substituir) {
+    try { await window.PaginasDoProjeto.abrir({ tipo, conta: LINK, projetoId: id, volta, substituir }); }
+    catch (e) { avisar(e.message, true); }
   }
-  async function abrirFotosDaObra(id, modo) {
-    const p = projetos.find((x) => x.projetoId === id);
-    if (!p) return;
-    modoJanela = modo === 'acomp' ? 'acomp' : 'fotos';
-    const T = TEXTOS_JANELA[modoJanela];
-    fotosDe = p; linkDeEnvio = null;
-    $('fotosObraTitulo').textContent = `${T.titulo} — ${p.nome}`;
-    $('fotosObraEnviar').innerHTML = icone(T.icoPrincipal) + ' ' + esc(T.principal);
-    $('fotosObraRotulo').textContent = T.rotulo;
-    $('fotosObraLegenda').textContent = T.legenda;
-    $('fotosObraCriar').textContent = T.criar;
-    $('fotosObraEnviar').href = modoJanela === 'acomp' ? '#' : `/enviar-fotos?c=${encodeURIComponent(LINK)}&p=${encodeURIComponent(id)}${voltaProjeto ? '&volta=' + encodeURIComponent(voltaProjeto) : ''}`;
-    desenharLinkDeEnvio(true);
-    $('modalFotosObra').classList.remove('hidden');
-    try {
-      const r = await chamar(caminhoDoLink(id));
-      if (fotosDe !== p) return;
-      linkDeEnvio = r.link; desenharLinkDeEnvio(false);
-    } catch (e) {
-      if (fotosDe === p) { desenharLinkDeEnvio(false); avisar(e.message, true); }
-    }
-  }
-  // ?acomp=<id> ou ?fotos=<id> (atalhos da tarja da Pasta do Cliente): abre a janela daquele projeto, já logado ou logo depois de entrar
-  // &volta=<link da pasta>: fechar a janela (ou voltar da tela de envio) leva de volta àquele projeto, não à lista
-  let voltaProjeto = null;
-  function abrirJanelaPedidaNoEndereco() {
+  // ?abrir=<tipo>&p=<id> (quem precisou entrar primeiro) e os atalhos antigos ?acomp=<id> / ?fotos=<id>: abre a página depois do login
+  function abrirPedidoDoEndereco() {
     const qs = new URLSearchParams(window.location.search);
-    const acompDe = qs.get('acomp'), fotosDeQs = qs.get('fotos');
-    if (!acompDe && !fotosDeQs) return;
-    voltaProjeto = /^[A-Za-z0-9_-]{6,200}$/.test(qs.get('volta') || '') ? qs.get('volta') : null;
+    const tipo = qs.get('acomp') ? 'acomp' : (qs.get('fotos') ? 'fotos' : qs.get('abrir'));
+    const id = qs.get('acomp') || qs.get('fotos') || qs.get('p');
+    if (!['fotos', 'acomp', 'obra', 'notas'].includes(tipo) || !id) return;
     history.replaceState(null, '', '/dashboard?c=' + encodeURIComponent(LINK));
-    abrirFotosDaObra(acompDe || fotosDeQs, acompDe ? 'acomp' : 'fotos');
+    abrirPagina(tipo, id, qs.get('volta'), false);
   }
-  function fecharFotosDaObra() {
-    $('modalFotosObra').classList.add('hidden'); fotosDe = null;
-    if (voltaProjeto) { const g = voltaProjeto; voltaProjeto = null; window.location.href = `/?g=${encodeURIComponent(g)}`; }
-  }
-  async function mudarLinkDeEnvio(metodo, corpo, aviso) {
-    const p = fotosDe;
-    if (!p) return;
-    try {
-      const r = await chamar(caminhoDoLink(p.projetoId), enviar(metodo, corpo));
-      if (fotosDe !== p) return;
-      linkDeEnvio = r.link; desenharLinkDeEnvio(false); avisar(aviso);
-    } catch (e) { avisar(e.message, true); }
-  }
-  $('fotosObraCriar').addEventListener('click', () => mudarLinkDeEnvio('POST', {}, 'Link criado.'));
-  $('fotosObraEnviar').addEventListener('click', async (e) => {
-    if (modoJanela !== 'acomp' || linkDeEnvio) return; // fotos: entrada do dashboard; acompanhamento com link: segue o link
-    e.preventDefault();
-    if (!$('fotosObraCarregando').classList.contains('hidden')) return; // ainda lendo o link
-    await mudarLinkDeEnvio('POST', {}, 'Link criado.');
-    if (linkDeEnvio) window.location.href = enderecoCompleto(linkDeEnvio);
-  });
-  $('fotosObraTrocar').addEventListener('click', async () => {
-    if (await confirmar(TEXTOS_JANELA[modoJanela].trocar)) mudarLinkDeEnvio('POST', { trocar: true }, 'Link novo criado.');
-  });
-  $('fotosObraDesativar').addEventListener('click', async () => {
-    if (await confirmar(TEXTOS_JANELA[modoJanela].desativar)) mudarLinkDeEnvio('DELETE', {}, 'Link desativado.');
-  });
-  $('fotosObraCopiar').addEventListener('click', async () => {
-    try { await navigator.clipboard.writeText($('fotosObraUrl').value); avisar('Link copiado.'); }
-    catch (e) { $('fotosObraUrl').select(); avisar('Não consegui copiar sozinho: o link está selecionado, copie por ele.', true); }
-  });
-  $('fotosObraCompartilhar').addEventListener('click', async () => {
-    try { await navigator.share(Object.assign(TEXTOS_JANELA[modoJanela].compartilhar(fotosDe.nome), { url: $('fotosObraUrl').value })); }
-    catch (e) { /* a pessoa fechou a janela de compartilhar */ }
-  });
-  $('fotosObraFechar').addEventListener('click', fecharFotosDaObra);
-  $('modalFotosObra').addEventListener('click', (e) => { if (e.target === $('modalFotosObra')) fecharFotosDaObra(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modalFotosObra').classList.contains('hidden')) fecharFotosDaObra(); });
 
   // ---------- editar etiquetas ----------
   function desenharChipsEdicao() {
@@ -511,7 +423,7 @@
     try { await carregar(); avisar('Atualizado.'); } catch (e) { avisar(e.message, true); } finally { botao.disabled = false; }
   });
   function atualizarAoVoltar() {
-    if (document.hidden || fotosDe || $('telaDash').style.display === 'none' || editando || Date.now() - carregadoEm < 15000) return;
+    if (document.hidden || $('telaDash').style.display === 'none' || editando || Date.now() - carregadoEm < 15000) return;
     carregar().catch(() => { /* sem rede: fica o que já está na tela */ });
   }
   document.addEventListener('visibilitychange', atualizarAoVoltar);
@@ -525,8 +437,7 @@
     } catch (e) { /* a tela de login continua */ }
     try { token = localStorage.getItem(CHAVE_TOKEN); } catch (e) { token = null; }
     if (token) { try { await carregar(); } catch (e) { sairParaLogin(); return; } }
-    // vindo da Pasta do Cliente (botão Acompanhamento da tarja do modo escritório): já abre a janela do link daquele projeto
-    // e o botão Fotos da obra abre a janela das fotos (enviar agora + link para compartilhar)
-    if (token) abrirJanelaPedidaNoEndereco();
+    // pedido de página no endereço (ver abrirPedidoDoEndereco)
+    if (token) abrirPedidoDoEndereco();
   })();
 })();

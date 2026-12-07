@@ -148,6 +148,7 @@
         ${window.AjudaCliente ? window.AjudaCliente.htmlRodape(g.nomeEscritorio, g.contatosEscritorio, g.nomeProjeto) : ''}
       </div>`;
     el('hubConteudo').querySelectorAll('[data-hub-acao]').forEach((b) => b.addEventListener('click', () => executarAcao(b.dataset.hubAcao)));
+    if (window.PaginasDoProjeto) window.PaginasDoProjeto.colocarAtalhos(el('hubConteudo').querySelector('.hub-grid'), g);
   }
 
   function executarAcao(acao) {

@@ -187,7 +187,9 @@ const nota = (id, titulo, itens, extra) => Object.assign({ id, titulo, data: '20
     const html = await r.text();
     assert.ok(r.status === 200 && html.includes('assets/js/notas.js'));
     const dashJs = await (await fetch(`${BASE}/assets/js/dashboard.js`)).text();
-    assert.ok(dashJs.includes('data-acomp') && dashJs.includes('/notas?c='));
+    assert.ok(dashJs.includes('data-atalho'));
+    const paginas = await (await fetch(`${BASE}/assets/js/paginas-projeto.js`)).text();
+    assert.ok(paginas.includes('/notas?c=') && paginas.includes('link-acompanhamento') && paginas.includes('link-obra'));
     ok('página /notas e botões do dashboard servidos');
 
     // a página do cliente nunca recebe notas nem o link

@@ -236,7 +236,8 @@ async function exigirEspacoDoDono(req, res, next) {
 function travaDoEspacoLigada() { return espacoLib.travaLigada(); }
 async function resumoDoEspaco(conta, limiteGB) {
   const limite = limiteGB === undefined ? await limiteEspacoDaConta(conta) : limiteGB;
-  return espacoLib.resumo(galeria.lerEstado(CAMINHO_DADOS), conta, limite, storage.tamanhoDe, storage.situacaoDaMedicao());
+  const estado = galeria.lerEstado(CAMINHO_DADOS);
+  return { ...espacoLib.resumo(estado, conta, limite, storage.tamanhoDe, storage.situacaoDaMedicao()), projetos: espacoLib.pesoPorProjeto(estado, conta, storage.tamanhoDe) };
 }
 async function medirEspaco() {
   try { await storage.medirTudo(); } catch (e) { console.log('Não consegui medir o espaço na nuvem: ' + e.message); }
