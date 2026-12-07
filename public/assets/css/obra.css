@@ -48,3 +48,9 @@
 .obra-linha2 label + label{ margin-top:0; }
 .obra-linha2{ margin-bottom:10px; }
 .obra-linha2 input{ min-width:0; }
+
+.obra-aviso-atraso{ display:flex; align-items:center; flex-wrap:wrap; gap:8px; background:#b3261e; color:#fff; border-radius:12px; padding:10px 12px; margin:0 0 12px; }
+.obra-aviso-atraso.escondido{ display:none; }
+.obra-aviso-atraso strong{ flex:1 1 100%; }
+.obra-aviso-atraso .botao{ width:auto; min-height:38px; padding:6px 14px; font-size:13px; background:#fff; color:#b3261e; border:0; }
+.obra-ordem{ display:block; font-size:13px; color:var(--apagado); margin:8px 0; }

@@ -123,7 +123,10 @@
           y += 1.5;
           const larguraCaixa = (LARG - 2 * MARGEM - 4) / 2, alturaCaixa = 68;
           for (let i = 0; i < nota.fotos.length; i += 2) {
-            await caber(alturaCaixa + 4);
+            fonte(8.5);
+            const legendas = [0, 1].map((k) => (nota.fotos[i + k] && nota.fotos[i + k].legenda ? quebrar(nota.fotos[i + k].legenda, larguraCaixa - 1) : []));
+            const alturaLegenda = Math.max(legendas[0].length, legendas[1].length) * 4.1;
+            await caber(alturaCaixa + 4 + alturaLegenda);
             for (let k = 0; k < 2 && i + k < nota.fotos.length; k++) {
               const url = nota.fotos[i + k].url;
               const img = url ? await buscarFoto(url) : null;
@@ -138,8 +141,9 @@
                 semFoto++;
                 fonte(8); ctx.fillStyle = '#6b737d'; ctx.fillText('foto não disponível', px(x + 3), px(y + 3));
               }
+              fonte(8.5); ctx.fillStyle = '#4a525c'; legendas[k].forEach((l, j) => ctx.fillText(l, px(x + 0.5), px(y + alturaCaixa + 1 + j * 4.1)));
             }
-            y += alturaCaixa + 4;
+            y += alturaCaixa + 4 + alturaLegenda;
           }
         }
         y += 3;

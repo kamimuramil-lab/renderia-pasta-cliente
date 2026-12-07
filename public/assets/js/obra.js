@@ -142,7 +142,7 @@
   function paraRascunho(r) {
     return {
       chave: r.chave, id: r.id, numero: r.numero || null, data: r.data, hora: r.hora, clima: r.clima, enviado: !!r.enviado, enviar: !!r.enviar, sujo: !!r.sujo,
-      blocos: r.blocos.map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado }))
+      blocos: r.blocos.map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado, legenda: b.legenda }))
     };
   }
   function guardarLocal() {
@@ -201,6 +201,21 @@
     caixa.appendChild(x);
     return caixa;
   }
+  // legenda embaixo de cada foto (sai no PDF)
+  function comLegenda(caixa, b, aoDigitar) {
+    const bloco = document.createElement('div'); bloco.className = 'foto-com-legenda';
+    const campo = document.createElement('input'); campo.type = 'text'; campo.className = 'legenda-foto'; campo.maxLength = 300;
+    campo.placeholder = 'Legenda (sai no PDF)'; campo.value = b.legenda || ''; campo.dataset.legenda = b.id; campo.setAttribute('aria-label', 'Legenda desta foto');
+    campo.addEventListener('input', () => aoDigitar(campo.value));
+    bloco.append(caixa, campo);
+    return bloco;
+  }
+  function guardarCursor() {
+    const el = document.activeElement;
+    if (!el || !el.dataset || !el.dataset.legenda) return () => {};
+    const id = el.dataset.legenda, ini = el.selectionStart, fim = el.selectionEnd;
+    return () => { const novo = document.querySelector('[data-legenda="' + id + '"]'); if (novo) { novo.focus({ preventScroll: true }); novo.setSelectionRange(ini, fim); } };
+  }
   function botao(html, aoClicar, classe) {
     const bt = document.createElement('button');
     bt.type = 'button'; bt.className = classe || 'botao'; bt.innerHTML = html;
@@ -210,6 +225,7 @@
 
   function desenharBlocos() {
     const area = $('blocos');
+    const devolverCursor = guardarCursor();
     area.textContent = '';
     const notas = notasDe(reg);
     notas.forEach((nota, i) => {
@@ -229,7 +245,7 @@
       requestAnimationFrame(() => autoAltura(ta));
       if (nota.fotos.length) {
         const grade = document.createElement('div'); grade.className = 'bloco-fotos';
-        nota.fotos.forEach((f) => grade.appendChild(desenharFoto(f, tirarFoto)));
+        nota.fotos.forEach((f) => grade.appendChild(comLegenda(desenharFoto(f, tirarFoto), f, (v) => { f.legenda = v; alterou(); })));
         cartao.appendChild(grade);
       }
       const acoes = document.createElement('div'); acoes.className = 'nota-acoes';
@@ -238,6 +254,7 @@
       cartao.appendChild(acoes);
       area.appendChild(cartao);
     });
+    devolverCursor();
     atualizarSituacao();
   }
 
@@ -290,7 +307,7 @@
   function corpoDoRelatorio(r) {
     const corpo = {
       data: r.data, hora: r.hora, clima: r.clima,
-      blocos: r.blocos.filter((b) => b.tipo === 'texto' || b.estado === 'ok').map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto' }))
+      blocos: r.blocos.filter((b) => b.tipo === 'texto' || b.estado === 'ok').map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto', legenda: b.legenda }))
     };
     // "Enviar" só vale quando TODAS as fotos já subiram (senão o escritório recebe o relatório pela metade)
     if (r.enviar && !r.blocos.some((b) => b.tipo === 'foto' && b.estado !== 'ok')) corpo.enviado = true;
@@ -445,7 +462,7 @@
     sincronizar(); // já cria no servidor (e recebe o número)
   }
   const doServidor = (r) => ({ chave: 's' + r.id, id: r.id, numero: r.numero, data: r.data, hora: r.hora || '', clima: r.clima || '', enviado: !!r.enviado, enviar: false, sujo: false, versao: 0,
-    blocos: r.blocos.map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url })) });
+    blocos: r.blocos.map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url, legenda: b.legenda })) });
   async function abrirRelatorio(id) {
     const local = lerRascunhos()[id];
     let srv = null;
@@ -457,13 +474,13 @@
       for (const b of local.blocos) {
         if (b.tipo === 'texto') reg.blocos.push({ id: b.id, tipo: 'texto', texto: b.texto });
         else {
-          const nb = { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado, url: urls.get(b.id) };
+          const nb = { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado, url: urls.get(b.id), legenda: b.legenda };
           if (b.estado !== 'ok') { const g = await lerFoto(`${local.chave}:${b.id}`); if (g && g.mini) nb.miniatura = URL.createObjectURL(g.mini); else nb.estado = 'falhou'; }
           if (b.estado === 'ok' && srv && !nb.url) continue;
           reg.blocos.push(nb);
         }
       }
-      ((srv && srv.blocos) || []).filter((b) => b.tipo === 'foto' && !reg.blocos.some((x) => x.id === b.id)).forEach((b) => reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url }));
+      ((srv && srv.blocos) || []).filter((b) => b.tipo === 'foto' && !reg.blocos.some((x) => x.id === b.id)).forEach((b) => reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url, legenda: b.legenda }));
       normalizarNotas(reg);
     } else {
       reg = doServidor(srv);
@@ -479,7 +496,7 @@
     reg = { chave: local.chave, id: null, numero: null, data: local.data, hora: local.hora || '', clima: local.clima || '', enviado: false, enviar: !!local.enviar, sujo: true, versao: 1, blocos: [] };
     for (const b of local.blocos) {
       if (b.tipo === 'texto') reg.blocos.push({ id: b.id, tipo: 'texto', texto: b.texto });
-      else { const g = await lerFoto(`${local.chave}:${b.id}`); reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, estado: g ? 'pendente' : 'falhou', miniatura: g && g.mini ? URL.createObjectURL(g.mini) : '' }); }
+      else { const g = await lerFoto(`${local.chave}:${b.id}`); reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, legenda: b.legenda, estado: g ? 'pendente' : 'falhou', miniatura: g && g.mini ? URL.createObjectURL(g.mini) : '' }); }
     }
     normalizarNotas(reg);
     aberturaDoEditor();
@@ -543,6 +560,7 @@
       const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = nFotos(r.nFotos) + (r.enviadoEm ? ` · enviado em ${dataHoraBR(r.enviadoEm)}` : '');
       li.append(t, meta);
       if (r.trecho) { const tr = document.createElement('div'); tr.className = 'trecho'; tr.textContent = r.trecho; li.appendChild(tr); }
+      li.appendChild(botao(icone('file-text') + ' Gerar PDF', (ev) => { ev.stopPropagation(); abrirPdf(r.id); }, 'botao botao-pequeno obra-pdf-lista'));
       li.addEventListener('click', () => abrirRelatorio(r.id).catch((e) => { $('avisoLista').textContent = e.message; }));
       ul.appendChild(li);
     });
@@ -550,6 +568,7 @@
   }
   async function mostrarLista() {
     esconderTudo(); mostrar('abas', true); mostrar('telaLista', true); marcarAba('relatorios');
+    mostrarAvisoAtraso();
     $('avisoLista').textContent = '';
     try {
       const r = await chamar('');
@@ -579,12 +598,29 @@
   const atrasado = (i) => !!(i.prazo && i.status !== 'concluida' && i.prazo < hojeServidor);
 
   function situacaoItem(texto, classe) { const el = $('situacaoItem'); el.textContent = texto; el.className = 'situacao-salvo' + (classe ? ' ' + classe : ''); }
-  function camposDoItem(i) { return { titulo: i.titulo, status: i.status, prazo: i.prazo || '', texto: i.texto || '', checklist: i.checklist.map((c) => ({ id: c.id, texto: c.texto, feito: !!c.feito })), ordemFotos: i.fotos.map((f) => f.id) }; }
+  function camposDoItem(i) { return { titulo: i.titulo, status: i.status, prazo: i.prazo || '', texto: i.texto || '', checklist: i.checklist.map((c) => ({ id: c.id, texto: c.texto, feito: !!c.feito })), ordemFotos: i.fotos.map((f) => f.id), legendas: Object.fromEntries(i.fotos.filter((f) => f.legenda !== undefined).map((f) => [f.id, f.legenda])) }; }
 
   function atualizarSeloAtrasadas() {
     const n = itens.filter(atrasado).length;
     $('seloAtrasadas').textContent = String(n);
     mostrar('seloAtrasadas', n > 0);
+    mostrarAvisoAtraso();
+  }
+  // aviso de atraso: "Marcar como lido" vale só por hoje, neste aparelho; amanhã volta enquanto houver atraso
+  const CHAVE_LIDO = `obra_atraso_lido_${LINK}`;
+  function mostrarAvisoAtraso() {
+    const n = itens.filter(atrasado).length;
+    let lido = false; try { lido = localStorage.getItem(CHAVE_LIDO) === hojeLocal(); } catch (e) { lido = false; }
+    $('textoAtraso').textContent = n === 1 ? '1 item atrasado na lista de controle' : `${n} itens atrasados na lista de controle`;
+    mostrar('avisoAtraso', n > 0 && !lido && !item && !reg);
+  }
+  let ordem = 'prazo';
+  const PESO_STATUS = { aberto: 0, andamento: 1, aguardando: 2, concluida: 3 };
+  function ordenados(lista) {
+    if (ordem === 'criacao') return lista.slice().sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+    const peso = (i) => (i.status === 'concluida' ? 2 : (atrasado(i) ? 0 : 1));
+    const porPrazo = (a, b) => (peso(a) - peso(b)) || String(a.prazo || '9999').localeCompare(String(b.prazo || '9999'));
+    return lista.slice().sort(ordem === 'status' ? (a, b) => (PESO_STATUS[a.status] - PESO_STATUS[b.status]) || porPrazo(a, b) : porPrazo);
   }
   function filtrados() {
     if (filtro === 'abertos') return itens.filter((i) => i.status !== 'concluida');
@@ -592,9 +628,10 @@
     if (filtro === 'concluidas') return itens.filter((i) => i.status === 'concluida');
     return itens;
   }
+  const diaLocal = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   function desenharListaControle() {
     const ul = $('listaControle'); ul.textContent = '';
-    const lista = filtrados();
+    const lista = ordenados(filtrados());
     lista.forEach((i) => {
       const li = document.createElement('li');
       if (atrasado(i)) li.classList.add('atrasado');
@@ -608,8 +645,8 @@
       if (atrasado(i)) t.appendChild(etiqueta('atrasado', 'atrasado'));
       const meta = document.createElement('div'); meta.className = 'meta' + (atrasado(i) ? ' vermelho' : '');
       const feitos = i.checklist.filter((c) => c.feito).length;
-      meta.textContent = [i.prazo ? `Prazo ${dataBR(i.prazo)}` : 'Sem prazo', i.checklist.length ? `${feitos}/${i.checklist.length} feitos` : '', i.comentarios.length ? `${i.comentarios.length} coment.` : '', i.fotos.length ? nFotos(i.fotos.length) : ''].filter(Boolean).join(' · ');
-      info.append(t, meta);
+      meta.textContent = [`Criado ${dataBR(diaLocal(i.criadoEm))}`, i.prazo ? `Prazo ${dataBR(i.prazo)}` : 'Sem prazo', i.checklist.length ? `${feitos}/${i.checklist.length} feitos` : '', i.comentarios.length ? `${i.comentarios.length} coment.` : '', i.fotos.length ? nFotos(i.fotos.length) : ''].filter(Boolean).join(' · ');
+      info.append(t, meta, botao(icone('file-text') + ' Gerar PDF', (ev) => { ev.stopPropagation(); abrirItem(i.id); gerarPdfDoItem().then(() => $('itemPdfPronto').scrollIntoView({ block: 'center' })); }, 'botao botao-pequeno obra-pdf-lista'));
       li.append(capa, info);
       li.addEventListener('click', () => abrirItem(i.id));
       ul.appendChild(li);
@@ -627,7 +664,7 @@
       itens = r.itens; hojeServidor = r.hoje || hojeServidor;
       // o que ficou guardado no aparelho sem subir vale por cima (e tenta subir)
       const pend = lerPendentes();
-      itens.forEach((i) => { if (pend[i.id]) Object.assign(i, pend[i.id], { fotos: i.fotos }); });
+      itens.forEach((i) => { if (pend[i.id]) Object.assign(i, pend[i.id], { fotos: i.fotos.map((f) => ({ ...f, legenda: ((pend[i.id].legendas || {})[f.id]) ?? f.legenda })) }); });
       Object.keys(pend).forEach((id) => { if (itens.some((i) => i.id === id)) salvarPendente(id); });
     } catch (e) { $('avisoControle').textContent = e.semRede ? 'Sem conexão: a lista aparece quando o sinal voltar.' : e.message; }
     desenharListaControle();
@@ -669,7 +706,8 @@
     if (focarTitulo) setTimeout(() => $('itemTitulo').focus(), 50);
   }
   function desenharItem() {
-    document.querySelectorAll('#itemStatus button').forEach((b) => b.classList.toggle('ativo', b.dataset.status === item.status));
+    $('itemStatus').value = item.status || 'aberto';
+    $('itemCriado').textContent = item.criadoEm ? 'Criado em ' + dataBR(diaLocal(item.criadoEm)) : '';
     mostrar('itemAtraso', atrasado(item));
     // checklist
     const ul = $('itemChecklist'); ul.textContent = '';
@@ -685,13 +723,14 @@
       li.append(cb, tx, x); ul.appendChild(li);
     });
     // fotos (a 1ª é a capa)
-    const area = $('itemFotos'); area.textContent = '';
+    const area = $('itemFotos'); const devolverCursor = guardarCursor(); area.textContent = '';
     item.fotos.forEach((f, k) => {
       const caixa = desenharFoto({ ...f, estado: f.estado || 'ok' }, () => tirarFotoItem(f));
       if (k === 0) { const s = document.createElement('span'); s.className = 'capa-selo'; s.textContent = 'capa'; caixa.appendChild(s); }
       else caixa.appendChild(botao('★ capa', (ev) => { ev.stopPropagation(); item.fotos.splice(k, 1); item.fotos.unshift(f); desenharItem(); alterouItem(); }, 'virar-capa'));
-      area.appendChild(caixa);
+      area.appendChild(comLegenda(caixa, f, (v) => { f.legenda = v; alterouItem(); }));
     });
+    devolverCursor();
     // comentários
     const uc = $('itemComentarios'); uc.textContent = '';
     item.comentarios.forEach((c) => {
@@ -874,7 +913,7 @@
   // ====================================================================
   // geral
   // ====================================================================
-  function esconderTudo() { ['telaLista', 'telaEditor', 'telaControle', 'telaItem', 'erroGeral', 'abas'].forEach((id) => mostrar(id, false)); }
+  function esconderTudo() { ['telaLista', 'telaEditor', 'telaControle', 'telaItem', 'erroGeral', 'abas', 'avisoAtraso'].forEach((id) => mostrar(id, false)); }
   function marcarAba(aba) { document.querySelectorAll('.obra-aba').forEach((b) => { const sim = b.dataset.aba === aba; b.classList.toggle('ativa', sim); b.setAttribute('aria-selected', String(sim)); }); }
   function falhaGeral(mensagem, recarregar) {
     $('textoErroGeral').textContent = mensagem;
@@ -926,7 +965,10 @@
   $('itemTitulo').addEventListener('input', (e) => { if (item) { item.titulo = e.target.value; alterouItem(); } });
   $('itemPrazo').addEventListener('input', (e) => { if (item) { item.prazo = e.target.value; alterouItem(); } });
   $('itemTexto').addEventListener('input', (e) => { if (item) { item.texto = e.target.value; alterouItem(); } });
-  $('itemStatus').addEventListener('click', (e) => { const b = e.target.closest('[data-status]'); if (b && item) { item.status = b.dataset.status; desenharItem(); alterouItem(); } });
+  $('itemStatus').addEventListener('change', (e) => { if (item) { item.status = e.target.value; alterouItem(); } });
+  $('ordemControle').addEventListener('change', (e) => { ordem = e.target.value; desenharListaControle(); });
+  $('btnVerAtraso').addEventListener('click', () => { filtro = 'atrasadas'; mostrarControle(); });
+  $('btnAtrasoLido').addEventListener('click', () => { try { localStorage.setItem(CHAVE_LIDO, hojeLocal()); } catch (e) { /* tudo bem */ } mostrar('avisoAtraso', false); });
   $('btnNovoCheck').addEventListener('click', () => novoCheck(null));
   $('btnItemGaleria').addEventListener('click', () => $('itemEntradaGaleria').click());
   $('btnItemCamera').addEventListener('click', () => $('itemEntradaCamera').click());

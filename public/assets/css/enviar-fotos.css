@@ -82,3 +82,5 @@ i[data-ico]{ font-style:normal; display:contents; }
 .pg-menu-lista button:hover, .pg-menu-lista button:focus-visible{ background:var(--fundo); }
 .pg-aviso{ grid-column:1 / -1; font-size:13px; color:var(--apagado); margin-top:6px; }
 .pg-aviso:empty{ display:none; }
+
+.pg-notas{ display:inline-block; margin-top:10px; padding:8px 14px; border:1px solid var(--linha); border-radius:20px; background:var(--caixa); color:var(--texto); font-size:14px; font-weight:600; text-decoration:none; }

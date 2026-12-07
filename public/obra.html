@@ -35,6 +35,12 @@
     <button type="button" role="tab" class="obra-aba" data-aba="controle" aria-selected="false">Lista de controle <span class="obra-selo escondido" id="seloAtrasadas"></span></button>
   </nav>
 
+  <div class="obra-aviso-atraso escondido" id="avisoAtraso" role="alert">
+    <strong id="textoAtraso"></strong>
+    <button type="button" class="botao" id="btnVerAtraso">Ver</button>
+    <button type="button" class="botao" id="btnAtrasoLido">Marcar como lido</button>
+  </div>
+
   <!-- RELATÓRIOS: lista -->
   <section id="telaLista" class="escondido">
     <button type="button" class="botao botao-principal" id="btnNovoRelatorio">＋ Novo relatório de visita</button>
@@ -85,6 +91,13 @@
       <button type="button" class="obra-filtro" data-filtro="concluidas">Concluídas</button>
       <button type="button" class="obra-filtro" data-filtro="todos">Todos</button>
     </div>
+    <label class="obra-ordem">Ordenar por
+      <select id="ordemControle">
+        <option value="prazo">Prazo (atrasados primeiro)</option>
+        <option value="criacao">Data de criação (mais novos)</option>
+        <option value="status">Status</option>
+      </select>
+    </label>
     <p class="estado" id="avisoControle" role="status"></p>
     <ul class="obra-itens" id="listaControle"></ul>
     <p class="dica escondido" id="controleVazio"></p>
@@ -98,12 +111,15 @@
     </div>
     <div class="caixa">
       <label>Título<input type="text" id="itemTitulo" maxlength="160" autocomplete="off" placeholder="Ex.: Painel da marmoraria"></label>
-      <div class="obra-status" id="itemStatus" role="group" aria-label="Status">
-        <button type="button" data-status="aberto">Em aberto</button>
-        <button type="button" data-status="andamento">Em andamento</button>
-        <button type="button" data-status="aguardando">Aguardando</button>
-        <button type="button" data-status="concluida">Concluída</button>
-      </div>
+      <p class="dica" id="itemCriado"></p>
+      <label>Status
+        <select id="itemStatus">
+          <option value="aberto">Em aberto</option>
+          <option value="andamento">Em andamento</option>
+          <option value="aguardando">Aguardando</option>
+          <option value="concluida">Concluída</option>
+        </select>
+      </label>
       <label>Prazo<input type="date" id="itemPrazo"></label>
       <p class="obra-atraso escondido" id="itemAtraso">Atrasado: o prazo já passou.</p>
       <label>Descrição<textarea id="itemTexto" rows="3" maxlength="8000" placeholder="O que precisa ser feito, combinado, conferido…"></textarea></label>

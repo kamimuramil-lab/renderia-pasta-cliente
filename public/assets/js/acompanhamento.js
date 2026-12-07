@@ -94,7 +94,7 @@
   function paraRascunho(r) {
     return {
       chave: r.chave, id: r.id, data: r.data, loja: r.loja, concluido: !!r.concluido, sujo: !!r.sujo,
-      blocos: r.blocos.map((b) => (b.tipo === 'texto' ? copiaTexto(b) : { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado }))
+      blocos: r.blocos.map((b) => (b.tipo === 'texto' ? copiaTexto(b) : { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado, legenda: b.legenda }))
     };
   }
   function guardarLocal() {
@@ -154,6 +154,21 @@
     caixa.appendChild(x);
     return caixa;
   }
+  // legenda embaixo de cada foto (sai no PDF)
+  function comLegenda(caixa, b, aoDigitar) {
+    const bloco = document.createElement('div'); bloco.className = 'foto-com-legenda';
+    const campo = document.createElement('input'); campo.type = 'text'; campo.className = 'legenda-foto'; campo.maxLength = 300;
+    campo.placeholder = 'Legenda (sai no PDF)'; campo.value = b.legenda || ''; campo.dataset.legenda = b.id; campo.setAttribute('aria-label', 'Legenda desta foto');
+    campo.addEventListener('input', () => aoDigitar(campo.value));
+    bloco.append(caixa, campo);
+    return bloco;
+  }
+  function guardarCursor() {
+    const el = document.activeElement;
+    if (!el || !el.dataset || !el.dataset.legenda) return () => {};
+    const id = el.dataset.legenda, ini = el.selectionStart, fim = el.selectionEnd;
+    return () => { const novo = document.querySelector('[data-legenda="' + id + '"]'); if (novo) { novo.focus({ preventScroll: true }); novo.setSelectionRange(ini, fim); } };
+  }
   function botaoDaNota(texto, aoClicar) {
     const bt = document.createElement('button');
     bt.type = 'button'; bt.className = 'botao'; bt.innerHTML = texto;
@@ -163,6 +178,7 @@
 
   function desenharBlocos() {
     const area = $('blocos');
+    const devolverCursor = guardarCursor();
     area.textContent = '';
     const notas = notasDe(reg);
     notas.forEach((nota, i) => {
@@ -191,7 +207,7 @@
       if ((b.checklist || []).length) cartao.appendChild(desenharChecklist(b));
       if (nota.fotos.length) {
         const grade = document.createElement('div'); grade.className = 'bloco-fotos';
-        nota.fotos.forEach((f) => grade.appendChild(desenharFoto(f)));
+        nota.fotos.forEach((f) => grade.appendChild(comLegenda(desenharFoto(f), f, (v) => { f.legenda = v; alterou(); })));
         cartao.appendChild(grade);
       }
       const acoes = document.createElement('div'); acoes.className = 'nota-acoes';
@@ -203,6 +219,7 @@
       cartao.appendChild(acoes);
       area.appendChild(cartao);
     });
+    devolverCursor();
     atualizarSituacao();
   }
 
@@ -287,7 +304,7 @@
   function corpoDoRegistro() {
     return {
       data: reg.data, loja: reg.loja, concluido: !!reg.concluido,
-      blocos: reg.blocos.filter((b) => b.tipo === 'texto' || b.estado === 'ok').map((b) => (b.tipo === 'texto' ? copiaTexto(b) : { id: b.id, tipo: 'foto' }))
+      blocos: reg.blocos.filter((b) => b.tipo === 'texto' || b.estado === 'ok').map((b) => (b.tipo === 'texto' ? copiaTexto(b) : { id: b.id, tipo: 'foto', legenda: b.legenda }))
     };
   }
 
@@ -495,18 +512,18 @@
       for (const b of local.blocos) {
         if (b.tipo === 'texto') reg.blocos.push(copiaTexto(b));
         else {
-          const nb = { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado, url: urls.get(b.id) };
+          const nb = { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado, url: urls.get(b.id), legenda: b.legenda };
           if (b.estado !== 'ok') { const g = await lerFoto(`${local.chave}:${b.id}`); if (g && g.mini) nb.miniatura = blobParaUrl(g.mini); else nb.estado = nb.estado === 'ok' ? 'ok' : 'falhou'; }
           if (b.estado === 'ok' && !nb.url) continue; // a foto saiu do servidor: não volta sozinha
           reg.blocos.push(nb);
         }
       }
       // fotos que o servidor tem e o rascunho não cita (de outro aparelho): entram no fim
-      (doServidor ? doServidor.blocos : []).filter((b) => b.tipo === 'foto' && !reg.blocos.some((x) => x.id === b.id)).forEach((b) => reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url }));
+      (doServidor ? doServidor.blocos : []).filter((b) => b.tipo === 'foto' && !reg.blocos.some((x) => x.id === b.id)).forEach((b) => reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url, legenda: b.legenda }));
       normalizarNotas(reg);
     } else {
       reg = { chave: (local && local.chave) || ('s' + id), id: doServidor.id, data: doServidor.data, loja: doServidor.loja, concluido: !!doServidor.concluido, sujo: false, versao: 0,
-        blocos: doServidor.blocos.map((b) => (b.tipo === 'texto' ? copiaTexto(b) : { id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url })) };
+        blocos: doServidor.blocos.map((b) => (b.tipo === 'texto' ? copiaTexto(b) : { id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url, legenda: b.legenda })) };
       normalizarNotas(reg);
     }
     aberturaDoEditor();
@@ -520,7 +537,7 @@
     reg = { chave: local.chave, id: null, data: local.data, loja: local.loja, concluido: !!local.concluido, sujo: true, versao: 1, blocos: [] };
     for (const b of local.blocos) {
       if (b.tipo === 'texto') reg.blocos.push(copiaTexto(b));
-      else { const g = await lerFoto(`${local.chave}:${b.id}`); reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, estado: g ? 'pendente' : 'falhou', miniatura: g && g.mini ? blobParaUrl(g.mini) : '' }); }
+      else { const g = await lerFoto(`${local.chave}:${b.id}`); reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, legenda: b.legenda, estado: g ? 'pendente' : 'falhou', miniatura: g && g.mini ? blobParaUrl(g.mini) : '' }); }
     }
     normalizarNotas(reg);
     aberturaDoEditor();

@@ -29,7 +29,12 @@
   const novoId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const pendentes = (n) => n.itens.filter((i) => i.status !== 'concluido').length;
-  const concluida = (n) => n.itens.length > 0 && pendentes(n) === 0;
+  const concluida = (n) => !!n.feita || (n.itens.length > 0 && pendentes(n) === 0);
+  const atrasada = (n) => !!n.prazo && !concluida(n) && n.prazo < hoje();
+  const dataBR = (iso) => String(iso || '').slice(0, 10).split('-').reverse().join('/');
+  const diaDe = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR'); };
+  const CHAVE_LIDO = `renderia_notas_atraso_lido_${LINK_DASH}_${PROJETO}`;
+  const avisoLidoHoje = () => { try { return localStorage.getItem(CHAVE_LIDO) === hoje(); } catch (e) { return false; } };
   const token = () => { try { return localStorage.getItem(`renderia_dash_token_${LINK_DASH}`) || ''; } catch (e) { return ''; } };
   const setorEscolhido = () => $('selSetor').value;
 
@@ -139,7 +144,7 @@
   // a resposta do servidor já tem o que outros aparelhos fizeram; o que a pessoa mexeu ENQUANTO salvava continua valendo aqui
   function receber(doServidor) {
     const locais = new Map(ui.notas.map((n) => [n.id, n]));
-    const visto = (l) => JSON.stringify(l.map((n) => [n.id, n.titulo, n.data, n.cor, n.aba, (n.itens || []).map((i) => [i.id, i.texto, i.status])])); // só o que aparece na tela (rev e hora não redesenham)
+    const visto = (l) => JSON.stringify(l.map((n) => [n.id, n.titulo, n.data, n.cor, n.aba, n.texto, n.prazo, n.feita, (n.itens || []).map((i) => [i.id, i.texto, i.status])])); // só o que aparece na tela (rev e hora não redesenham)
     const antes = visto(ui.notas);
     const lista = doServidor.filter((s) => !ui.removidas.has(s.id)).map((s) => {
       const l = locais.get(s.id);
@@ -154,7 +159,8 @@
   function htmlNota(n) {
     const rec = ui.recolhidas.has(n.id);
     const pend = pendentes(n);
-    const resumo = n.itens.length ? (pend ? `${pend} de ${n.itens.length} em aberto` : 'Tudo concluído') : 'Sem anotações';
+    const resumo = n.itens.length ? (pend ? `${pend} de ${n.itens.length} em aberto` : 'Tudo concluído') : (n.feita ? 'Concluída' : '');
+    const livre = rec ? '' : `<textarea class="nt-livre" rows="2" data-livre maxlength="8000" placeholder="Escreva aqui…" aria-label="Texto da nota">${esc(n.texto || '')}</textarea>`;
     const itens = rec ? '' : `<ul class="nt-itens">${n.itens.map((i) => `
       <li class="nt-item st-${i.status}" data-item="${esc(i.id)}">
         <button type="button" class="nt-st" data-st="${esc(i.id)}" aria-label="Status: ${NOME[i.status]} (toque para mudar)">${ICONE[i.status]}</button>
@@ -166,16 +172,20 @@
         <div class="nt-cores">${CORES.map((c) => `<button type="button" class="nt-cor${n.cor === c ? ' on' : ''}" data-cor="${c}" aria-label="Cor ${c}"></button>`).join('')}</div>
       </div>
       <div class="nt-acoes"><button type="button" class="botao botao-discreto nt-apagar" data-apagar>Excluir nota</button></div>`;
-    return `<article class="nt-nota cor-${esc(n.cor || 'nenhuma')}${concluida(n) ? ' concluida' : ''}" data-nota="${esc(n.id)}">
+    return `<article class="nt-nota cor-${esc(n.cor || 'nenhuma')}${concluida(n) ? ' concluida' : ''}${atrasada(n) ? ' atrasada' : ''}" data-nota="${esc(n.id)}">
       <div class="nt-cab">
         <button type="button" class="nt-rec" data-rec aria-label="${rec ? 'Abrir' : 'Recolher'} a nota">${rec ? '▸' : '▾'}</button>
         <input type="text" class="nt-titulo" data-titulo maxlength="120" placeholder="Título da nota" value="${esc(n.titulo)}" aria-label="Título">
       </div>
       <div class="nt-info">
-        <input type="date" data-data value="${esc(n.data)}" aria-label="Data">
+        <span>Criada em ${esc(diaDe(n.criadaEm) || dataBR(n.data))}</span>
+        <label class="nt-prazo">Prazo <input type="date" data-prazo value="${esc(n.prazo || '')}"></label>
+        ${atrasada(n) ? '<strong class="nt-atraso">ATRASADA</strong>' : ''}
+        <label class="nt-feita"><input type="checkbox" data-feita ${n.feita ? 'checked' : ''}> Concluída</label>
         <select class="nt-nota-setor" data-setor aria-label="Setor da nota">${SETORES.map(([id, nome]) => `<option value="${id}"${id === setorDe(n.aba) ? ' selected' : ''}>${esc(nome)}</option>`).join('')}${!n.aba ? '<option value="" selected>Todos os setores</option>' : ''}</select>
         <span>${esc(resumo)}</span>
       </div>
+      ${livre}
       ${itens}
     </article>`;
   }
@@ -188,10 +198,14 @@
     const ativo = document.activeElement;
     let foco = null;
     if (manterFoco && ativo && ativo.closest && ativo.closest('[data-nota]')) {
-      foco = { nota: ativo.closest('[data-nota]').dataset.nota, texto: ativo.dataset.texto, titulo: ativo.hasAttribute('data-titulo'), ini: ativo.selectionStart, fim: ativo.selectionEnd };
+      foco = { nota: ativo.closest('[data-nota]').dataset.nota, livre: ativo.hasAttribute('data-livre'), texto: ativo.dataset.texto, titulo: ativo.hasAttribute('data-titulo'), ini: ativo.selectionStart, fim: ativo.selectionEnd };
     }
-    const lista = visiveis();
+    // atrasadas primeiro; o resto fica na ordem de sempre
+    const lista = visiveis().sort((a, b) => Number(atrasada(b)) - Number(atrasada(a)));
     const setor = setorEscolhido();
+    const nAtraso = ui.notas.filter(atrasada).length;
+    $('avisoAtraso').classList.toggle('escondido', !nAtraso || avisoLidoHoje());
+    $('textoAtraso').textContent = nAtraso === 1 ? '1 nota atrasada' : `${nAtraso} notas atrasadas`;
     const fora = ui.notas.length - lista.length;
     $('listaNotas').innerHTML = lista.length ? lista.map(htmlNota).join('')
       : `<p class="nt-vazio">${ui.notas.length ? `Nenhuma nota${setor ? ' em ' + esc(nomeSetor(setor)) : ''} aqui.` : 'Nenhuma nota ainda.'}<br>Toque em "Nova nota" para começar.</p>`;
@@ -199,7 +213,7 @@
     $('listaNotas').querySelectorAll('textarea').forEach(autoAltura);
     if (foco) {
       const cartao = $('listaNotas').querySelector(`[data-nota="${CSS.escape(foco.nota)}"]`);
-      const el = cartao && (foco.titulo ? cartao.querySelector('[data-titulo]') : foco.texto ? cartao.querySelector(`[data-texto="${CSS.escape(foco.texto)}"]`) : null);
+      const el = cartao && (foco.livre ? cartao.querySelector('[data-livre]') : foco.titulo ? cartao.querySelector('[data-titulo]') : foco.texto ? cartao.querySelector(`[data-texto="${CSS.escape(foco.texto)}"]`) : null);
       if (el) { el.focus(); try { el.setSelectionRange(foco.ini, foco.fim); } catch (e) { /* data/select */ } }
     }
   }
@@ -231,12 +245,14 @@
     const t = ev.target; const nota = notaDe(t); if (!nota) return;
     if (t.dataset.texto) { const it = nota.itens.find((x) => x.id === t.dataset.texto); if (it) it.texto = t.value; autoAltura(t); }
     else if (t.hasAttribute('data-titulo')) nota.titulo = t.value;
+    else if (t.hasAttribute('data-livre')) { nota.texto = t.value; autoAltura(t); }
     else return;
     marcar(nota);
   });
   $('listaNotas').addEventListener('change', (ev) => {
     const t = ev.target; const nota = notaDe(t); if (!nota) return;
-    if (t.hasAttribute('data-data')) { if (/^\d{4}-\d{2}-\d{2}$/.test(t.value)) { nota.data = t.value; marcar(nota); } }
+    if (t.hasAttribute('data-prazo')) { nota.prazo = /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : ''; marcar(nota); desenhar(); }
+    else if (t.hasAttribute('data-feita')) { nota.feita = t.checked; marcar(nota); desenhar(); }
     else if (t.hasAttribute('data-setor')) { nota.aba = t.value; marcar(nota); desenhar(); }
   });
   $('listaNotas').addEventListener('keydown', (ev) => {
@@ -271,7 +287,7 @@
     if (ds.cor) { nota.cor = ds.cor; marcar(nota); desenhar(); return; }
     if (ds.apagar !== undefined) {
       const nome = nota.titulo.trim() || 'sem título';
-      if ((nota.titulo.trim() || nota.itens.some((i) => i.texto.trim())) && !await confirmar(`Excluir a nota "${nome}"?\n\nAs anotações dela serão apagadas e não dá para desfazer.`)) return;
+      if ((nota.titulo.trim() || String(nota.texto || '').trim() || nota.itens.some((i) => i.texto.trim())) && !await confirmar(`Excluir a nota "${nome}"?\n\nAs anotações dela serão apagadas e não dá para desfazer.`)) return;
       ui.notas = ui.notas.filter((n) => n.id !== nota.id);
       ui.editadas.delete(nota.id);
       if (Number.isInteger(nota.rev)) ui.removidas.set(nota.id, nota.rev);
@@ -285,6 +301,9 @@
   $('selSetor').addEventListener('change', () => { try { localStorage.setItem(CHAVE_SETOR, setorEscolhido()); } catch (e) { /* tudo bem */ } desenhar(); });
   $('chkConcluidas').addEventListener('change', (ev) => { ui.esconder = ev.target.checked; desenhar(); });
   $('btnNovaNota').addEventListener('click', novaNota);
+  $('btnAtrasoLido').addEventListener('click', () => { try { localStorage.setItem(CHAVE_LIDO, hoje()); } catch (e) { /* tudo bem */ } $('avisoAtraso').classList.add('escondido'); });
+  // vindo de uma tela de um setor (ex.: Fotos): abre já filtrado nele
+  const PEDIDO_SETOR = SETORES.some((x) => x[0] === params.get('setor')) ? params.get('setor') : null;
   $('btnRecarregar').addEventListener('click', carregar);
   // vindo da Pasta do Cliente (atalho da tarja): o voltar leva de volta àquele projeto
   const VOLTA = /^[A-Za-z0-9_-]{6,200}$/.test(params.get('volta') || '') ? params.get('volta') : null;
@@ -296,5 +315,6 @@
     if (ui.notas && !ui.salvando && !ui.editadas.size && !ui.removidas.size) carregar();
   });
   window.addEventListener('online', () => salvarAgora());
+  if (PEDIDO_SETOR) $('selSetor').value = PEDIDO_SETOR;
   carregar();
 }());

@@ -46,3 +46,7 @@
 #painelPdf{ margin-top:10px; }
 .pdf-pronto p{ overflow-wrap:anywhere; margin-bottom:8px; }
 #btnPdfRegistro{ margin-bottom:14px; }
+
+.foto-com-legenda{ display:flex; flex-direction:column; gap:4px; min-width:0; }
+.legenda-foto{ width:100%; min-width:0; font:inherit; font-size:13px; padding:7px 9px; border-radius:8px; border:1px solid var(--linha); background:var(--fundo); color:var(--texto); }
+.obra-pdf-lista{ width:auto; margin-top:8px; }

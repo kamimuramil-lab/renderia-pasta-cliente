@@ -37,3 +37,12 @@
 .nt-cor[data-cor=amarelo]{ background:#e2b227; } .nt-cor[data-cor=azul]{ background:#4a8fe7; } .nt-cor[data-cor=verde]{ background:#3aa76d; }
 .nt-cor[data-cor=rosa]{ background:#de6c9e; } .nt-cor[data-cor=cinza]{ background:#8a929c; }
 .nt-apagar{ color:var(--erro) !important; }
+
+.nt-aviso-atraso{ display:flex; align-items:center; justify-content:space-between; gap:10px; background:#b3261e; color:#fff; border-radius:12px; padding:10px 12px; margin-bottom:12px; }
+.nt-aviso-atraso.escondido{ display:none; }
+.nt-aviso-atraso .botao{ width:auto; min-height:38px; padding:6px 12px; font-size:13px; background:#fff; color:#b3261e; border:0; }
+.nt-nota.atrasada{ border-color:#b3261e; border-width:2px; border-left-width:5px; }
+.nt-atraso{ color:#b3261e; }
+.nt-prazo, .nt-feita{ display:flex; align-items:center; gap:6px; }
+.nt-feita input{ width:20px; height:20px; }
+.nt-nota textarea.nt-livre{ display:block; width:100%; margin:8px 0 0; padding:9px 10px; min-height:60px; resize:none; overflow:hidden; font:inherit; font-size:16px; color:var(--texto); background:var(--fundo); border:1px solid var(--linha); border-radius:10px; }

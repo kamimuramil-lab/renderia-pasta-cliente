@@ -84,7 +84,8 @@
     await escrever([nomeEscritorio, nomeProjeto].filter(Boolean).join(' · '), { pt: 9, cor: '#6b737d', depois: 1 });
     await escrever(item.titulo || 'Item sem título', { pt: 17, peso: 700, depois: 1.5 });
     const atrasado = item.prazo && item.status !== 'concluida' && hoje && item.prazo < hoje;
-    await escrever(`${STATUS[item.status] || 'Em aberto'}  ·  ${item.prazo ? 'Prazo ' + dataBR(item.prazo) : 'Sem prazo'}${atrasado ? '  ·  ATRASADO' : ''}`,
+    const criado = new Date(item.criadoEm);
+    await escrever(`${Number.isNaN(criado.getTime()) ? '' : 'Criado em ' + criado.toLocaleDateString('pt-BR') + '  ·  '}${STATUS[item.status] || 'Em aberto'}  ·  ${item.prazo ? 'Prazo ' + dataBR(item.prazo) : 'Sem prazo'}${atrasado ? '  ·  ATRASADO' : ''}`,
       { pt: 10, peso: 600, cor: atrasado ? '#b3261e' : '#4a525c' });
     if (String(item.texto || '').trim()) { await secao('Descrição'); await escrever(item.texto.replace(/\s+$/, '')); }
     const lista = (item.checklist || []).filter((c) => String(c.texto || '').trim());
@@ -110,7 +111,10 @@
       await secao('Fotos');
       const larguraCaixa = (LARG - 2 * MARGEM - 4) / 2, alturaCaixa = 68;
       for (let i = 0; i < item.fotos.length; i += 2) {
-        await caber(alturaCaixa + 4);
+        fonte(8.5);
+        const legendas = [0, 1].map((k) => (item.fotos[i + k] && item.fotos[i + k].legenda ? quebrar(item.fotos[i + k].legenda, larguraCaixa - 1) : []));
+        const alturaLegenda = Math.max(legendas[0].length, legendas[1].length) * 4.1;
+        await caber(alturaCaixa + 4 + alturaLegenda);
         for (let k = 0; k < 2 && i + k < item.fotos.length; k++) {
           const img = item.fotos[i + k].url ? await buscarFoto(item.fotos[i + k].url) : null;
           const x = MARGEM + k * (larguraCaixa + 4);
@@ -123,8 +127,9 @@
             semFoto++;
             fonte(8); ctx.fillStyle = '#6b737d'; ctx.fillText('foto não disponível', px(x + 3), px(y + 3));
           }
+          fonte(8.5); ctx.fillStyle = '#4a525c'; legendas[k].forEach((l, j) => ctx.fillText(l, px(x + 0.5), px(y + alturaCaixa + 1 + j * 4.1)));
         }
-        y += alturaCaixa + 4;
+        y += alturaCaixa + 4 + alturaLegenda;
       }
     }
     await fechar();

@@ -48,7 +48,7 @@ body{ margin:0; font-family:Arial,Helvetica,sans-serif; color:#1b1f24; font-size
 .foto{ break-inside:avoid; page-break-inside:avoid; border:.6pt solid #8b939d; }
 .foto .img{ height:62mm; background:#f2f3f5; display:flex; align-items:center; justify-content:center; overflow:hidden; }
 .foto img{ max-width:100%; max-height:100%; display:block; }
-.foto .leg{ font-size:7.5pt; color:#2b3138; padding:1mm 2mm; border-top:.6pt solid #8b939d; }
+.foto .leg{ font-size:7.5pt; color:#2b3138; padding:1mm 2mm; border-top:.6pt solid #8b939d; overflow-wrap:anywhere; }
 .foto.sem .img{ color:#8b939d; font-size:8pt; }
 .assin{ display:flex; gap:12mm; margin-top:12mm; break-inside:avoid; page-break-inside:avoid; }
 .assin div{ flex:1; border-top:.6pt solid #1b1f24; padding-top:1.5mm; text-align:center; font-size:8pt; color:#4a525c; }
@@ -79,7 +79,7 @@ body{ margin:0; font-family:Arial,Helvetica,sans-serif; color:#1b1f24; font-size
         nFoto++;
         const src = srcSeguro(fotos[b.id]);
         if (src) entraram++;
-        const leg = `Foto ${String(nFoto).padStart(2, '0')}${temTexto && notas.length > 1 ? ` — registro ${i + 1}` : ''}`;
+        const leg = `Foto ${String(nFoto).padStart(2, '0')}${temTexto && notas.length > 1 ? ` — registro ${i + 1}` : ''}${b.legenda ? `<br>${esc(b.legenda)}` : ''}`;
         return src ? `<div class="foto"><div class="img"><img src="${esc(src)}" alt=""></div><div class="leg">${leg}</div></div>`
           : `<div class="foto sem"><div class="img">foto não disponível</div><div class="leg">${leg}</div></div>`;
       }).join('');
