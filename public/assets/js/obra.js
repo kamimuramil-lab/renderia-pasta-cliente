@@ -660,6 +660,7 @@
     esconderTudo(); mostrar('telaItem', true);
     $('itemTitulo').value = item.titulo; $('itemPrazo').value = item.prazo || ''; $('itemTexto').value = item.texto || '';
     $('itemNovoComentario').value = '';
+    mostrar('itemPdfPronto', false); pdfDoItem = null; $('avisoControle').textContent = '';
     mostrar('itemAvisoFotos', false);
     desenharItem();
     situacaoItem('✓ Salvo', 'ok');
@@ -711,6 +712,7 @@
   function alterouItem() {
     if (!item) return;
     itemSujo = true;
+    mostrar('itemPdfPronto', false); pdfDoItem = null; // o PDF gerado ficou velho
     const p = lerPendentes(); p[item.id] = camposDoItem(item); gravarPendentes(p);
     situacaoItem('Alterações ainda não enviadas…');
     mostrar('itemAtraso', atrasado(item));
@@ -819,6 +821,56 @@
     await mostrarControle();
   }
 
+  // "Enviar item": o item já se salva sozinho; este botão confirma o envio (e leva junto um comentário que ficou na caixa).
+  async function enviarItem() {
+    if (!item) return;
+    const meu = item;
+    $('btnEnviarItem').disabled = true;
+    try {
+      if ($('itemNovoComentario').value.trim()) await comentar();
+      if ($('itemNovoComentario').value.trim()) return; // o comentário não foi: fica na tela com o motivo
+      await salvarItem();
+      for (let k = 0; k < 100 && itemSalvando; k++) await esperar(50);
+      if (meu !== item || itemSujo) return; // sem sinal: o aviso de cima explica e envia sozinho depois
+      const nome = item.titulo || 'sem título';
+      await fecharItem();
+      $('avisoControle').textContent = `✓ "${nome}" enviado ao escritório.`;
+    } finally { $('btnEnviarItem').disabled = false; }
+  }
+  // PDF do item: gera primeiro e só então mostra Enviar/Baixar (o celular só deixa compartilhar logo depois de um toque).
+  let pdfDoItem = null;
+  async function gerarPdfDoItem() {
+    if (!item) return;
+    const meu = item;
+    $('btnItemPdf').disabled = true;
+    mostrar('itemPdfPronto', true); mostrar('btnPdfEnviar', false); mostrar('btnPdfBaixar', false);
+    $('itemPdfNome').textContent = 'Gerando o PDF…';
+    try {
+      let completo = meu; // endereços novos das fotos (os temporários vencem)
+      try { const novo = (await chamar(`/controle/${encodeURIComponent(meu.id)}`)).item; completo = Object.assign({}, meu, { fotos: novo.fotos, comentarios: novo.comentarios }); } catch (e) { completo = meu; }
+      const pdf = await window.ObraItemPdf.gerar({ nomeProjeto: $('nomeProjeto').textContent, nomeEscritorio: $('nomeEscritorio').textContent, item: completo, hoje: hojeServidor });
+      if (meu !== item) return;
+      pdfDoItem = pdf;
+      const arquivo = new File([pdf.blob], pdf.nome, { type: 'application/pdf' });
+      mostrar('btnPdfEnviar', !!(navigator.canShare && navigator.canShare({ files: [arquivo] })));
+      mostrar('btnPdfBaixar', true);
+      $('itemPdfNome').textContent = `PDF pronto: ${pdf.nome}${pdf.semFoto ? ` (${pdf.semFoto} foto(s) não carregaram)` : ''}`;
+    } catch (e) { $('itemPdfNome').textContent = 'Não consegui gerar o PDF: ' + e.message; }
+    finally { $('btnItemPdf').disabled = false; }
+  }
+  async function compartilharPdf() {
+    if (!pdfDoItem) return;
+    try { await navigator.share({ files: [new File([pdfDoItem.blob], pdfDoItem.nome, { type: 'application/pdf' })], title: pdfDoItem.nome }); }
+    catch (e) { /* a pessoa fechou */ }
+  }
+  function baixarPdf() {
+    if (!pdfDoItem) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(pdfDoItem.blob); a.download = pdfDoItem.nome;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+
   // ====================================================================
   // geral
   // ====================================================================
@@ -867,6 +919,10 @@
   $('btnNovoItem').addEventListener('click', novoItem);
   $('btnVoltarItem').addEventListener('click', fecharItem);
   $('btnExcluirItem').addEventListener('click', excluirItem);
+  $('btnEnviarItem').addEventListener('click', enviarItem);
+  $('btnItemPdf').addEventListener('click', gerarPdfDoItem);
+  $('btnPdfEnviar').addEventListener('click', compartilharPdf);
+  $('btnPdfBaixar').addEventListener('click', baixarPdf);
   $('itemTitulo').addEventListener('input', (e) => { if (item) { item.titulo = e.target.value; alterouItem(); } });
   $('itemPrazo').addEventListener('input', (e) => { if (item) { item.prazo = e.target.value; alterouItem(); } });
   $('itemTexto').addEventListener('input', (e) => { if (item) { item.texto = e.target.value; alterouItem(); } });

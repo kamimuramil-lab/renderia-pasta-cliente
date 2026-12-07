@@ -305,6 +305,7 @@
       const r = await chamar('');
       mostrar('erroGeral', false);
       $('nomeProjeto').textContent = r.nomeProjeto;
+      if (r.nomeProjeto && $('linkVoltar').textContent === '‹ Projeto') $('linkVoltar').textContent = '‹ ' + r.nomeProjeto;
       $('nomeEscritorio').textContent = r.nomeEscritorio || '';
       limiteFotos = (r.limites && r.limites.fotosPorEnvio) || limiteFotos;
       limparFormulario();

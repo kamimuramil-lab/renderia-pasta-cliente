@@ -130,11 +130,24 @@
       <textarea id="itemNovoComentario" rows="2" maxlength="4000" placeholder="Escreva um comentário…"></textarea>
       <button type="button" class="botao" id="btnComentar">Comentar</button>
     </div>
+    <div class="obra-pdf-pronto caixa escondido" id="itemPdfPronto">
+      <p id="itemPdfNome"></p>
+      <div class="nota-acoes">
+        <button type="button" class="botao botao-principal escondido" id="btnPdfEnviar">Enviar o PDF</button>
+        <button type="button" class="botao" id="btnPdfBaixar">Baixar o PDF</button>
+      </div>
+    </div>
+    <div class="barra-enviar obra-barra-rel">
+      <button type="button" class="botao" id="btnItemPdf"><i data-ico="file-text"></i> Compartilhar PDF</button>
+      <button type="button" class="botao botao-principal" id="btnEnviarItem">Enviar item</button>
+    </div>
     <button type="button" class="obra-excluir" id="btnExcluirItem">Excluir este item</button>
   </section>
 </main>
 <script src="assets/js/icones.js"></script>
 <script src="assets/js/dialogo-app.js"></script>
+<script src="assets/js/pdf-arquivo.js"></script>
+<script src="assets/js/obra-item-pdf.js"></script>
 <script src="assets/js/obra.js"></script>
 <script src="assets/js/menu-pagina.js"></script>
 </body>

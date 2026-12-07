@@ -38,7 +38,7 @@
   //   (um JPEG por página cobrindo a folha inteira; os links viram áreas clicáveis do PDF) -> Uint8Array do arquivo PDF
   function montarPdf(paginas, opcoes) {
     const o = opcoes || {};
-    const [wpt, hpt] = PAGINA_PT;
+    const [wpt, hpt] = o.retrato ? [PAGINA_PT[1], PAGINA_PT[0]] : PAGINA_PT;
     const partes = [];
     let pos = 0;
     const offs = [];
@@ -66,7 +66,7 @@
     const d = o.data instanceof Date ? o.data : new Date();
     const dataPdf = 'D:' + d.getFullYear() + dois(d.getMonth() + 1) + dois(d.getDate()) + dois(d.getHours()) + dois(d.getMinutes()) + dois(d.getSeconds());
     inicioObj(idInfo); addTxt('<< /Title ' + textoPdf(o.titulo) + ' /Producer (RENDERIA) /CreationDate (' + dataPdf + ') >>\nendobj\n');
-    const kpt = wpt / LARG; // mm -> pontos do PDF
+    const kpt = wpt / (o.retrato ? ALT : LARG); // mm -> pontos do PDF
     paginas.forEach((p, i) => (Array.isArray(p.links) ? p.links : []).forEach((l, j) => {
       const x1 = (l.x * kpt).toFixed(2), x2 = ((l.x + l.w) * kpt).toFixed(2), y1 = (hpt - (l.y + l.h) * kpt).toFixed(2), y2 = (hpt - l.y * kpt).toFixed(2);
       inicioObj(idsLinks[i][j]);

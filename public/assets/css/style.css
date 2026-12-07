@@ -1290,3 +1290,7 @@ i[data-ico]{ font-style:normal; display:contents; }
 .atalhos-escritorio button span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 @media (max-width:620px){ .atalhos-escritorio{ grid-template-columns:1fr 1fr; gap:8px; } }
 .dash-peso{ display:block; margin-top:8px; font-size:12px; color:var(--text-dim); }
+
+/* entrada com sessão guardada (entrando.js): nada de tela de login piscando */
+html.entrando .tela-login{ visibility:hidden; }
+html.entrando body::after{ content:"Abrindo…"; position:fixed; inset:0; display:flex; align-items:center; justify-content:center; font:500 14px Inter, sans-serif; opacity:.6; pointer-events:none; }

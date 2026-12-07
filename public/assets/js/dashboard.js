@@ -61,6 +61,7 @@
 
   // ---------- login ----------
   function sairParaLogin(mensagem) {
+    if (window.fimDaEntrada) window.fimDaEntrada();
     token = null; try { localStorage.removeItem(CHAVE_TOKEN); } catch (e) { /* tudo bem */ }
     $('telaDash').style.display = 'none'; $('telaLogin').style.display = 'flex';
     if (mensagem) { $('msgErroLogin').textContent = mensagem; $('msgErroLogin').style.display = 'block'; }
@@ -116,6 +117,7 @@
     aplicarRotuloTag();
     if (r.iconeUrl) { $('imgLogoLogin').src = r.iconeUrl; $('imgLogoDash').src = r.iconeUrl; }
     $('telaLogin').style.display = 'none'; $('telaDash').style.display = 'block';
+    if (window.fimDaEntrada) window.fimDaEntrada();
     montarFiltros();
     restaurarFiltros();
     desenhar();
@@ -437,6 +439,7 @@
     } catch (e) { /* a tela de login continua */ }
     try { token = localStorage.getItem(CHAVE_TOKEN); } catch (e) { token = null; }
     if (token) { try { await carregar(); } catch (e) { sairParaLogin(); return; } }
+    if (window.fimDaEntrada) window.fimDaEntrada();
     // pedido de página no endereço (ver abrirPedidoDoEndereco)
     if (token) abrirPedidoDoEndereco();
   })();

@@ -779,7 +779,9 @@ async function entrarSemLogin() {
 
 (async function iniciarEntrada() {
   const informacoes = aplicarIconePersonalizadoNaTelaDeLogin();
-  if (await tentarEntrarComTokenSalvo()) return;
+  const entrou = await tentarEntrarComTokenSalvo();
+  if (window.fimDaEntrada) window.fimDaEntrada();
+  if (entrou) return;
   const info = await informacoes;
   if (info && info.semLogin && !info.indisponivel) await entrarSemLogin();
 })();

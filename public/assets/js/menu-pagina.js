@@ -59,6 +59,18 @@
   const voltarDaPagina = tipo === 'fotos' ? doc.getElementById('linkVoltar') : null;
   if (voltarDaPagina) barra.replaceChild(voltarDaPagina, barra.firstElementChild);
 
+  // veio de dentro do projeto: o "voltar" diz o NOME dele (que a página só sabe depois de carregar)
+  const titulo = doc.getElementById('nomeProjeto');
+  if (volta && temVoltar && titulo) {
+    const voltar = barra.querySelector('.voltar');
+    const nomear = () => {
+      const nome = titulo.textContent.trim();
+      if (nome && !['Carregando…', 'Obra', 'Acompanhamento'].includes(nome)) voltar.textContent = '‹ ' + nome;
+    };
+    nomear();
+    new MutationObserver(nomear).observe(titulo, { childList: true, characterData: true, subtree: true });
+  }
+
   const botao = barra.querySelector('.pg-menu-botao');
   const lista = barra.querySelector('.pg-menu-lista');
   const aviso = barra.querySelector('.pg-aviso');

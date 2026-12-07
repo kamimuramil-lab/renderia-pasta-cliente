@@ -75,6 +75,7 @@
     try {
       const r = await chamar('GET');
       $('nomeProjeto').textContent = r.nomeProjeto || 'Notas do projeto';
+      if (r.nomeProjeto && $('linkVoltar').textContent === '‹ Projeto') $('linkVoltar').textContent = '‹ ' + r.nomeProjeto;
       document.title = `${r.nomeProjeto || 'Projeto'} — Notas`;
       if (!ui.notas) (r.notas || []).forEach((n) => { if (concluida(n)) ui.recolhidas.add(n.id); });
       ui.notas = (r.notas || []).map((n) => Object.assign({ cor: '', itens: [], aba: '' }, n));
