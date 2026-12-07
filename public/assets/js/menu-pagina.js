@@ -21,7 +21,7 @@
 
   const token = origem ? ler('localStorage', 'renderia_dash_token_' + origem.c) : null;
   const ROTA = { acomp: 'link-acompanhamento', obra: 'link-obra', fotos: 'link-envio' }[tipo];
-  const NOME = { acomp: 'Acompanhamento', obra: 'Obra', fotos: 'Envio de fotos' }[tipo];
+  const NOME = { acomp: 'Reuniões e Visitas', obra: 'Obra', fotos: 'Envio de fotos' }[tipo];
   let enderecoAtual = tipo === 'fotos' ? null : `${location.origin}${location.pathname}?l=${q(meuLink)}`;
 
   async function api(metodo, corpo) {
@@ -65,7 +65,7 @@
     const voltar = barra.querySelector('.voltar');
     const nomear = () => {
       const nome = titulo.textContent.trim();
-      if (nome && !['Carregando…', 'Obra', 'Acompanhamento'].includes(nome)) voltar.textContent = '‹ ' + nome;
+      if (nome && !['Carregando…', 'Obra', 'Reuniões e Visitas'].includes(nome)) voltar.textContent = '‹ ' + nome;
     };
     nomear();
     new MutationObserver(nomear).observe(titulo, { childList: true, characterData: true, subtree: true });

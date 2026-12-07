@@ -1,4 +1,4 @@
-// Tela de ACOMPANHAMENTO DE OBRA (/acompanhamento?l=<link do projeto>), feita para o celular.
+// Tela de REUNIÕES E VISITAS (antes "Acompanhamento") (/acompanhamento?l=<link do projeto>), feita para o celular.
 // Cada registro = data + nome da loja + blocos de texto e fotos NA ORDEM em que foram feitos.
 // Salva sozinho: cada alteração é guardada NO APARELHO na hora (localStorage; as fotos que ainda não subiram ficam no IndexedDB) e enviada ao
 // servidor logo depois. Se a tela apagar, a rede cair ou a página fechar, nada se perde: ao voltar, o que estava guardado continua e sobe.
@@ -12,6 +12,7 @@
   const params = new URLSearchParams(window.location.search);
   const LINK = params.get('l');
   const REGISTRO_PEDIDO = params.get('r');
+  const PEDIU_NOVO = params.get('novo') === '1'; // "Novo registro" do programa abre aqui
   const BASE = LINK ? `/api/acomp/${encodeURIComponent(LINK)}` : null;
 
   const hex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -21,6 +22,9 @@
   const dataBR = (iso) => String(iso || '').split('-').reverse().join('/');
   const nFotos = (n) => `${n} ${n === 1 ? 'foto' : 'fotos'}`;
   const mostrar = (id, sim) => $(id).classList.toggle('escondido', !sim);
+  // o bloco de texto de uma nota (título e checklist só existem se a pessoa usou: o que não vai, o servidor mantém)
+  const copiaTexto = (b) => ({ id: b.id, tipo: 'texto', texto: b.texto, titulo: b.titulo, checklist: b.checklist && b.checklist.map((c) => ({ texto: c.texto, feito: !!c.feito })) });
+  const notaVazia = (b) => !String(b.texto || '').trim() && !String(b.titulo || '').trim() && !(b.checklist || []).length;
   const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // ---------- guardado no aparelho ----------
@@ -90,7 +94,7 @@
   function paraRascunho(r) {
     return {
       chave: r.chave, id: r.id, data: r.data, loja: r.loja, concluido: !!r.concluido, sujo: !!r.sujo,
-      blocos: r.blocos.map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado }))
+      blocos: r.blocos.map((b) => (b.tipo === 'texto' ? copiaTexto(b) : { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado }))
     };
   }
   function guardarLocal() {
@@ -166,7 +170,10 @@
       const cartao = document.createElement('div');
       cartao.className = 'nota'; cartao.dataset.nota = b.id;
       const topo = document.createElement('div'); topo.className = 'nota-topo';
-      const titulo = document.createElement('span'); titulo.className = 'nota-titulo'; titulo.textContent = 'Nota ' + (i + 1);
+      const titulo = document.createElement('input');
+      titulo.type = 'text'; titulo.className = 'nota-titulo-campo'; titulo.maxLength = 120; titulo.value = b.titulo || '';
+      titulo.placeholder = 'Nota ' + (i + 1) + ' (título)'; titulo.setAttribute('aria-label', 'Título da nota ' + (i + 1));
+      titulo.addEventListener('input', () => { b.titulo = titulo.value; alterou(); });
       topo.appendChild(titulo);
       if (notas.length > 1) {
         const x = document.createElement('button');
@@ -181,12 +188,16 @@
       ta.addEventListener('input', () => { b.texto = ta.value; autoAltura(ta); alterou(); });
       cartao.appendChild(ta);
       requestAnimationFrame(() => autoAltura(ta));
+      if ((b.checklist || []).length) cartao.appendChild(desenharChecklist(b));
       if (nota.fotos.length) {
         const grade = document.createElement('div'); grade.className = 'bloco-fotos';
         nota.fotos.forEach((f) => grade.appendChild(desenharFoto(f)));
         cartao.appendChild(grade);
       }
       const acoes = document.createElement('div'); acoes.className = 'nota-acoes';
+      const btItem = botaoDaNota(icone('clipboard-list') + ' Item de checklist', () => novoItemChecklist(b));
+      btItem.classList.add('largo');
+      acoes.appendChild(btItem);
       acoes.appendChild(botaoDaNota(icone('image') + ' Fotos da galeria', () => { notaAlvo = b.id; $('entradaGaleria').click(); }));
       acoes.appendChild(botaoDaNota(icone('camera') + ' Tirar foto', () => { notaAlvo = b.id; $('entradaCamera').click(); }));
       cartao.appendChild(acoes);
@@ -195,13 +206,39 @@
     atualizarSituacao();
   }
 
+  function desenharChecklist(b) {
+    const lista = document.createElement('div'); lista.className = 'checklist'; lista.dataset.checklist = b.id;
+    b.checklist.forEach((c) => {
+      const linha = document.createElement('div'); linha.className = 'check-linha' + (c.feito ? ' feito' : '');
+      const caixa = document.createElement('input'); caixa.type = 'checkbox'; caixa.checked = !!c.feito; caixa.setAttribute('aria-label', 'Concluído');
+      caixa.addEventListener('change', () => { c.feito = caixa.checked; linha.classList.toggle('feito', c.feito); alterou(); });
+      const campo = document.createElement('input'); campo.type = 'text'; campo.maxLength = 500; campo.value = c.texto; campo.placeholder = 'Item';
+      campo.addEventListener('input', () => { c.texto = campo.value; alterou(); });
+      campo.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); novoItemChecklist(b, c); } });
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Tirar este item');
+      x.addEventListener('click', () => { b.checklist.splice(b.checklist.indexOf(c), 1); desenharBlocos(); alterou(); });
+      linha.append(caixa, campo, x);
+      lista.appendChild(linha);
+    });
+    return lista;
+  }
+  function novoItemChecklist(b, depoisDe) {
+    if (!b.checklist) b.checklist = [];
+    if (b.checklist.length >= 100) return;
+    const pos = depoisDe ? b.checklist.indexOf(depoisDe) + 1 : b.checklist.length;
+    b.checklist.splice(pos, 0, { texto: '', feito: false });
+    desenharBlocos(); alterou();
+    const campos = document.querySelectorAll('.checklist[data-checklist="' + b.id + '"] input[type="text"]');
+    if (campos[pos]) campos[pos].focus();
+  }
+
   // Nota nova no fim (se a última ainda está vazia, é nela que se escreve)
   function novaNota() {
     if (!reg) return;
     const notas = notasDe(reg);
     const ultima = notas[notas.length - 1];
     let alvo;
-    if (ultima && !ultima.texto.texto.trim() && !ultima.fotos.length) alvo = ultima.texto.id;
+    if (ultima && notaVazia(ultima.texto) && !ultima.fotos.length) alvo = ultima.texto.id;
     else {
       alvo = novoIdBloco();
       reg.blocos.push({ id: alvo, tipo: 'texto', texto: '' });
@@ -214,7 +251,7 @@
   async function excluirNota(b) {
     const nota = notasDe(reg).find((n) => n.texto === b);
     if (!nota) return;
-    const algo = b.texto.trim() || nota.fotos.length;
+    const algo = !notaVazia(b) || nota.fotos.length;
     if (algo && !(await confirmar('Excluir esta nota' + (nota.fotos.length ? ' e as ' + nFotos(nota.fotos.length) + ' dela' : '') + '?\n\nNão dá para desfazer.'))) return;
     const r = reg;
     try {
@@ -250,7 +287,7 @@
   function corpoDoRegistro() {
     return {
       data: reg.data, loja: reg.loja, concluido: !!reg.concluido,
-      blocos: reg.blocos.filter((b) => b.tipo === 'texto' || b.estado === 'ok').map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto' }))
+      blocos: reg.blocos.filter((b) => b.tipo === 'texto' || b.estado === 'ok').map((b) => (b.tipo === 'texto' ? copiaTexto(b) : { id: b.id, tipo: 'foto' }))
     };
   }
 
@@ -430,6 +467,7 @@
 
   // ---------- telas ----------
   function aberturaDoEditor() {
+    escolhendo = false; marcados.clear(); pdfPronto = null; mostrar('pdfPronto', false);
     mostrar('telaLista', false); mostrar('erroGeral', false); mostrar('telaEditor', true);
     $('campoData').value = reg.data; $('campoLoja').value = reg.loja;
     mostrar('avisoFotos', false);
@@ -455,7 +493,7 @@
       reg = { chave: local.chave, id: local.id, data: local.data, loja: local.loja, concluido: !!local.concluido, sujo: true, versao: 1, blocos: [] };
       const urls = new Map(((doServidor && doServidor.blocos) || []).filter((b) => b.tipo === 'foto').map((b) => [b.id, b.url]));
       for (const b of local.blocos) {
-        if (b.tipo === 'texto') reg.blocos.push({ id: b.id, tipo: 'texto', texto: b.texto });
+        if (b.tipo === 'texto') reg.blocos.push(copiaTexto(b));
         else {
           const nb = { id: b.id, tipo: 'foto', nome: b.nome, estado: b.estado, url: urls.get(b.id) };
           if (b.estado !== 'ok') { const g = await lerFoto(`${local.chave}:${b.id}`); if (g && g.mini) nb.miniatura = blobParaUrl(g.mini); else nb.estado = nb.estado === 'ok' ? 'ok' : 'falhou'; }
@@ -468,7 +506,7 @@
       normalizarNotas(reg);
     } else {
       reg = { chave: (local && local.chave) || ('s' + id), id: doServidor.id, data: doServidor.data, loja: doServidor.loja, concluido: !!doServidor.concluido, sujo: false, versao: 0,
-        blocos: doServidor.blocos.map((b) => (b.tipo === 'texto' ? { id: b.id, tipo: 'texto', texto: b.texto } : { id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url })) };
+        blocos: doServidor.blocos.map((b) => (b.tipo === 'texto' ? copiaTexto(b) : { id: b.id, tipo: 'foto', nome: b.nome, estado: 'ok', url: b.url })) };
       normalizarNotas(reg);
     }
     aberturaDoEditor();
@@ -481,7 +519,7 @@
     if (!local) return;
     reg = { chave: local.chave, id: null, data: local.data, loja: local.loja, concluido: !!local.concluido, sujo: true, versao: 1, blocos: [] };
     for (const b of local.blocos) {
-      if (b.tipo === 'texto') reg.blocos.push({ id: b.id, tipo: 'texto', texto: b.texto });
+      if (b.tipo === 'texto') reg.blocos.push(copiaTexto(b));
       else { const g = await lerFoto(`${local.chave}:${b.id}`); reg.blocos.push({ id: b.id, tipo: 'foto', nome: b.nome, estado: g ? 'pendente' : 'falhou', miniatura: g && g.mini ? blobParaUrl(g.mini) : '' }); }
     }
     normalizarNotas(reg);
@@ -514,6 +552,7 @@
 
   function etiquetaDe(texto, classe) { const s = document.createElement('span'); s.className = 'etiqueta ' + classe; s.textContent = texto; return s; }
   function desenharLista(registros) {
+    registrosDaLista = registros;
     const rascunhosNovos = Object.entries(lerRascunhos()).filter(([k, d]) => k.startsWith('novo_') && !d.id);
     const ul = $('listaRegistros'); ul.textContent = '';
     rascunhosNovos.forEach(([chave, d]) => {
@@ -533,12 +572,82 @@
       const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = nFotos(r.nFotos);
       li.append(titulo, meta);
       if (r.trecho) { const t = document.createElement('div'); t.className = 'trecho'; t.textContent = r.trecho; li.appendChild(t); }
-      li.addEventListener('click', () => abrirRegistro(r.id).catch((e) => { $('avisoLista').textContent = e.message; }));
+      if (escolhendo) {
+        li.className = 'escolhivel' + (marcados.has(r.id) ? ' marcado' : '');
+        const caixa = document.createElement('input'); caixa.type = 'checkbox'; caixa.checked = marcados.has(r.id); caixa.tabIndex = -1;
+        titulo.insertBefore(caixa, titulo.firstChild);
+        li.addEventListener('click', () => { if (marcados.has(r.id)) marcados.delete(r.id); else marcados.add(r.id); desenharLista(registrosDaLista); });
+      } else li.addEventListener('click', () => abrirRegistro(r.id).catch((e) => { $('avisoLista').textContent = e.message; }));
       ul.appendChild(li);
     });
     mostrar('listaVazia', !rascunhosNovos.length && !registros.length);
+    mostrar('btnPdfVisitas', !!registros.length && !escolhendo);
+    mostrar('painelPdf', escolhendo);
+    $('btnPdfGerar').disabled = !marcados.size;
+    $('btnPdfGerar').textContent = marcados.size ? `Gerar PDF (${marcados.size})` : 'Marque os registros';
+  }
+
+  // ---------- PDF (no próprio aparelho): um, vários ou todos de um período ----------
+  let registrosDaLista = [];
+  let escolhendo = false;
+  const marcados = new Set();
+  let pdfPronto = null;
+
+  function escolherParaPdf(sim) {
+    escolhendo = sim; marcados.clear(); $('pdfDe').value = ''; $('pdfAte').value = '';
+    mostrar('pdfPronto', false); pdfPronto = null;
+    desenharLista(registrosDaLista);
+  }
+  function marcarPeriodo() {
+    const de = $('pdfDe').value, ate = $('pdfAte').value;
+    marcados.clear();
+    if (de || ate) registrosDaLista.filter((r) => (!de || r.data >= de) && (!ate || r.data <= ate)).forEach((r) => marcados.add(r.id));
+    desenharLista(registrosDaLista);
+  }
+  async function gerarPdf(ids, botao) {
+    botao.disabled = true;
+    mostrar('pdfPronto', true); mostrar('btnPdfEnviar', false); mostrar('btnPdfBaixar', false);
+    $('pdfNome').textContent = 'Gerando o PDF…';
+    $('pdfPronto').scrollIntoView({ block: 'nearest' });
+    try {
+      const completos = [];
+      for (const id of ids) completos.push((await chamar(`/registros/${encodeURIComponent(id)}`)).registro); // endereços novos das fotos
+      const pdf = await window.VisitasPdf.gerar({
+        nomeProjeto: $('nomeProjeto').textContent, nomeEscritorio: $('nomeEscritorio').textContent, registros: completos,
+        aoProgredir: (n, total) => { $('pdfNome').textContent = `Gerando o PDF… ${n} de ${total}`; }
+      });
+      pdfPronto = pdf;
+      const arquivo = new File([pdf.blob], pdf.nome, { type: 'application/pdf' });
+      mostrar('btnPdfEnviar', !!(navigator.canShare && navigator.canShare({ files: [arquivo] })));
+      mostrar('btnPdfBaixar', true);
+      $('pdfNome').textContent = `PDF pronto: ${pdf.nome}${pdf.semFoto ? ` (${pdf.semFoto} foto(s) não carregaram)` : ''}`;
+    } catch (e) { $('pdfNome').textContent = 'Não consegui gerar o PDF: ' + (e.semRede ? 'sem conexão.' : e.message); }
+    botao.disabled = false;
+  }
+  async function pdfDoRegistroAberto() {
+    if (!reg) return;
+    $('btnPdfRegistro').disabled = true;
+    await sincronizarAgora();
+    await Promise.race([enviarFotosPendentes(), esperar(20000)]);
+    const faltam = reg && (reg.sujo || !reg.id || reg.blocos.some((b) => b.tipo === 'foto' && b.estado !== 'ok'));
+    $('btnPdfRegistro').disabled = false;
+    if (faltam) { mostrar('pdfPronto', true); mostrar('btnPdfEnviar', false); mostrar('btnPdfBaixar', false); $('pdfNome').textContent = 'Ainda há coisas para enviar. Espere aparecer "✓ Salvo" e toque de novo.'; return; }
+    await gerarPdf([reg.id], $('btnPdfRegistro'));
+  }
+  async function enviarPdf() {
+    if (!pdfPronto) return;
+    try { await navigator.share({ files: [new File([pdfPronto.blob], pdfPronto.nome, { type: 'application/pdf' })], title: pdfPronto.nome }); }
+    catch (e) { /* a pessoa fechou */ }
+  }
+  function baixarPdf() {
+    if (!pdfPronto) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(pdfPronto.blob); a.download = pdfPronto.nome;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
   async function mostrarLista() {
+    pdfPronto = null; mostrar('pdfPronto', false);
     mostrar('telaEditor', false); mostrar('telaLista', true); mostrar('erroGeral', false);
     $('avisoLista').textContent = '';
     try {
@@ -567,8 +676,9 @@
       if (REGISTRO_PEDIDO && r.registros.some((x) => x.id === REGISTRO_PEDIDO)) return await abrirRegistro(REGISTRO_PEDIDO);
       mostrar('erroGeral', false); mostrar('telaLista', true);
       desenharLista(r.registros);
+      if (PEDIU_NOVO) { history.replaceState(null, '', `${location.pathname}?l=${encodeURIComponent(LINK)}`); novoRegistro(); }
     } catch (e) {
-      $('nomeProjeto').textContent = 'Acompanhamento';
+      $('nomeProjeto').textContent = 'Reuniões e Visitas';
       if (e.semRede && Object.keys(lerRascunhos()).length) { mostrar('telaLista', true); desenharLista([]); $('avisoLista').textContent = 'Sem conexão: mostrando só o que está guardado neste celular.'; return; }
       falhaGeral(e.message, !!(e.semRede || e.status >= 500));
     }
@@ -584,6 +694,15 @@
   $('entradaGaleria').addEventListener('change', (e) => { acrescentarFotos(e.target.files, notaAlvo); e.target.value = ''; });
   $('entradaCamera').addEventListener('change', (e) => { acrescentarFotos(e.target.files, notaAlvo); e.target.value = ''; });
   $('btnNovaNota').addEventListener('click', novaNota);
+  $('btnPdfVisitas').addEventListener('click', () => escolherParaPdf(true));
+  $('btnPdfCancelar').addEventListener('click', () => escolherParaPdf(false));
+  $('btnPdfTodos').addEventListener('click', () => { registrosDaLista.forEach((r) => marcados.add(r.id)); desenharLista(registrosDaLista); });
+  $('pdfDe').addEventListener('change', marcarPeriodo);
+  $('pdfAte').addEventListener('change', marcarPeriodo);
+  $('btnPdfGerar').addEventListener('click', async () => { await gerarPdf([...marcados], $('btnPdfGerar')); });
+  $('btnPdfRegistro').addEventListener('click', pdfDoRegistroAberto);
+  $('btnPdfEnviar').addEventListener('click', enviarPdf);
+  $('btnPdfBaixar').addEventListener('click', baixarPdf);
 
   // a tela apagou / a aba foi para o fundo / a página vai fechar: guarda e tenta enviar JÁ
   function aoSumir() { if (reg) { guardarLocal(); if (reg.sujo && !sincronizando) sincronizar({ fechando: true }); } }

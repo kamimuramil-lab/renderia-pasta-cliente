@@ -1702,7 +1702,7 @@ app.get('/enviar-fotos', (req, res) => {
 // ====================================================================
 async function portaDoLinkAcomp(req, res, next) {
   const achado = acompLib.resolverLink(CAMINHO_DADOS, req.params.linkAcomp);
-  if (!achado) return res.status(404).json({ erro: 'Este link de acompanhamento não vale mais. Peça um novo no RENDERIA.' });
+  if (!achado) return res.status(404).json({ erro: 'Este link de Reuniões e Visitas não vale mais. Peça um novo no RENDERIA.' });
   try { if ((await situacaoDoDashboard(achado.licencaUsuario)) !== 'ok') return res.status(403).json({ erro: MSG_PASTA_INDISPONIVEL }); }
   catch (e) { return res.status(500).json({ erro: 'Erro conferindo a licença do escritório.' }); }
   req.acompAlvo = achado;
@@ -1938,7 +1938,7 @@ const ACOMP_HTML_BRUTO = fs.existsSync(CAMINHO_ACOMP_HTML) ? fs.readFileSync(CAM
 app.get('/acompanhamento', (req, res) => {
   const achado = acompLib.resolverLink(CAMINHO_DADOS, req.query.l);
   const html = comVersaoNosAssets(storage.MODO_LOCAL ? fs.readFileSync(CAMINHO_ACOMP_HTML, 'utf8') : ACOMP_HTML_BRUTO)
-    .split('__OG_TITULO__').join(achado ? `${String(achado.nomeProjeto).replace(/[<>&"]/g, ' ')} — Acompanhamento` : 'Acompanhamento de obra')
+    .split('__OG_TITULO__').join(achado ? `${String(achado.nomeProjeto).replace(/[<>&"]/g, ' ')} — Reuniões e Visitas` : 'Reuniões e Visitas')
     .split('__OG_IMAGEM__').join(`${req.protocol}://${req.get('host')}/assets/img/logo.jpg`);
   res.set('Referrer-Policy', 'no-referrer').send(html); // o endereço carrega o link
 });

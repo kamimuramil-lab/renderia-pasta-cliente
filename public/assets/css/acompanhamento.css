@@ -30,3 +30,19 @@
 .nota-acoes{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .nota-acoes .botao{ min-height:44px; font-size:14px; }
 #btnNovaNota{ margin:2px 0 14px; }
+.nota-titulo-campo{ flex:1; min-width:0; font:inherit; font-size:16px; font-weight:700; color:var(--texto); background:transparent; border:0; border-bottom:1px solid var(--linha); padding:6px 2px; }
+.checklist{ margin:0 0 10px; }
+.check-linha{ display:flex; align-items:center; gap:8px; margin-bottom:6px; }
+.check-linha input[type="checkbox"]{ width:22px; height:22px; flex:none; }
+.check-linha input[type="text"]{ flex:1; min-width:0; margin:0; font:inherit; font-size:16px; color:var(--texto); background:var(--fundo); border:1px solid var(--linha); border-radius:10px; padding:9px 10px; }
+.check-linha.feito input[type="text"]{ text-decoration:line-through; color:var(--apagado); }
+.check-linha button{ flex:none; width:36px; height:36px; border:0; background:none; color:var(--apagado); font-size:16px; }
+.nota-acoes .largo{ grid-column:1 / -1; }
+.acomp .registros li.marcado{ border-color:var(--texto); border-width:2px; }
+.acomp .registros li.escolhivel input{ width:20px; height:20px; margin-right:8px; vertical-align:middle; pointer-events:none; }
+.pdf-periodo{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; margin-bottom:10px; }
+.pdf-periodo input{ width:100%; min-width:0; }
+#btnPdfVisitas{ margin-top:8px; }
+#painelPdf{ margin-top:10px; }
+.pdf-pronto p{ overflow-wrap:anywhere; margin-bottom:8px; }
+#btnPdfRegistro{ margin-bottom:14px; }

@@ -8,7 +8,7 @@
   const VOLTA_OK = /^[A-Za-z0-9_-]{6,200}$/;
   const ATALHOS = [
     { tipo: 'fotos', ico: 'camera', nome: 'Fotos' },
-    { tipo: 'acomp', ico: 'clipboard-list', nome: 'Acompanhamento' },
+    { tipo: 'acomp', ico: 'clipboard-list', nome: 'Reuniões e Visitas' },
     { tipo: 'obra', ico: 'hard-hat', nome: 'Obra' },
     { tipo: 'notas', ico: 'notebook-pen', nome: 'Notas' }
   ];

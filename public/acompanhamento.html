@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>__OG_TITULO__</title>
 <meta property="og:title" content="__OG_TITULO__">
-<meta property="og:description" content="Acompanhamento de obra.">
+<meta property="og:description" content="Reuniões e Visitas.">
 <meta property="og:image" content="__OG_IMAGEM__">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -21,7 +21,7 @@
   <header class="topo">
     <p class="escritorio" id="nomeEscritorio"></p>
     <h1 id="nomeProjeto">Carregando…</h1>
-    <p class="sub">Acompanhamento de obra</p>
+    <p class="sub">Reuniões e Visitas</p>
   </header>
 
   <section class="caixa erro-geral escondido" id="erroGeral">
@@ -32,6 +32,16 @@
   <!-- LISTA DOS REGISTROS -->
   <section id="telaLista" class="escondido">
     <button type="button" class="botao botao-principal" id="btnNovoRegistro">＋ Novo registro</button>
+    <button type="button" class="botao escondido" id="btnPdfVisitas">Gerar PDF</button>
+    <div class="caixa escondido" id="painelPdf">
+      <p class="dica">Toque nos registros que vão no PDF, ou escolha um período.</p>
+      <div class="pdf-periodo"><label>De<input type="date" id="pdfDe"></label><label>Até<input type="date" id="pdfAte"></label></div>
+      <div class="nota-acoes">
+        <button type="button" class="botao" id="btnPdfTodos">Marcar todos</button>
+        <button type="button" class="botao" id="btnPdfCancelar">Cancelar</button>
+        <button type="button" class="botao botao-principal largo" id="btnPdfGerar">Gerar PDF</button>
+      </div>
+    </div>
     <p class="estado" id="avisoLista" role="status"></p>
     <ul class="registros" id="listaRegistros"></ul>
     <p class="dica escondido" id="listaVazia">Nenhum registro ainda. Toque em "Novo registro" para começar.</p>
@@ -52,13 +62,24 @@
     <p class="aviso escondido" id="avisoFotos"></p>
     <input type="file" id="entradaGaleria" class="entrada-oculta" accept="image/*" multiple>
     <input type="file" id="entradaCamera" class="entrada-oculta" accept="image/*" capture="environment">
+    <button type="button" class="botao" id="btnPdfRegistro">PDF deste registro</button>
     <div class="barra-enviar">
       <button type="button" class="botao botao-principal" id="btnConcluir">✓ Concluir registro</button>
     </div>
   </section>
+
+  <div class="caixa pdf-pronto escondido" id="pdfPronto">
+    <p id="pdfNome"></p>
+    <div class="nota-acoes">
+      <button type="button" class="botao botao-principal escondido" id="btnPdfEnviar">Compartilhar o PDF</button>
+      <button type="button" class="botao" id="btnPdfBaixar">Baixar o PDF</button>
+    </div>
+  </div>
 </main>
 <script src="assets/js/icones.js"></script>
 <script src="assets/js/dialogo-app.js"></script>
+<script src="assets/js/pdf-arquivo.js"></script>
+<script src="assets/js/visitas-pdf.js"></script>
 <script src="assets/js/acompanhamento.js"></script>
 <script src="assets/js/menu-pagina.js"></script>
 </body>

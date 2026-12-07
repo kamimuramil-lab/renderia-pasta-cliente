@@ -14,7 +14,8 @@
   const CHAVE_SETOR = `renderia_notas_setor_${LINK_DASH}`;
 
   const SETORES = [['geral', 'Geral'], ['briefing', 'Briefing'], ['projetos', 'Projetos'], ['apresentacao', 'Apresentação'], ['executivo', 'Executivo'],
-    ['orcamentos', 'Orçamentos'], ['fotos', 'Fotos'], ['reunioes', 'Reuniões'], ['acompanhamento', 'Acompanhamento'], ['obra', 'Obra']];
+    ['orcamentos', 'Orçamentos'], ['fotos', 'Fotos'], ['reunioes', 'Reuniões e Visitas'], ['obra', 'Obra']];
+  const setorDe = (aba) => (aba === 'acompanhamento' ? 'reunioes' : aba); // as duas abas viraram uma
   const nomeSetor = (id) => (SETORES.find((s) => s[0] === id) || [id, id || 'Sem setor'])[1];
   const STATUS = ['aberto', 'andamento', 'concluido'];
   const ICONE = { aberto: '○', andamento: '◐', concluido: '✓' };
@@ -172,7 +173,7 @@
       </div>
       <div class="nt-info">
         <input type="date" data-data value="${esc(n.data)}" aria-label="Data">
-        <select class="nt-nota-setor" data-setor aria-label="Setor da nota">${SETORES.map(([id, nome]) => `<option value="${id}"${id === n.aba ? ' selected' : ''}>${esc(nome)}</option>`).join('')}${!n.aba ? '<option value="" selected>Todos os setores</option>' : ''}</select>
+        <select class="nt-nota-setor" data-setor aria-label="Setor da nota">${SETORES.map(([id, nome]) => `<option value="${id}"${id === setorDe(n.aba) ? ' selected' : ''}>${esc(nome)}</option>`).join('')}${!n.aba ? '<option value="" selected>Todos os setores</option>' : ''}</select>
         <span>${esc(resumo)}</span>
       </div>
       ${itens}
@@ -180,7 +181,7 @@
   }
   function visiveis() {
     const setor = setorEscolhido();
-    return ui.notas.filter((n) => (!setor || !n.aba || n.aba === setor) && !(ui.esconder && concluida(n)));
+    return ui.notas.filter((n) => (!setor || !n.aba || setorDe(n.aba) === setor) && !(ui.esconder && concluida(n)));
   }
   function desenhar(manterFoco) {
     // guarda onde o cursor estava (a resposta do servidor pode redesenhar no meio da digitação)
