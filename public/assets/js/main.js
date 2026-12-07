@@ -172,6 +172,11 @@ function apresentarProjetoCriativo() {
   if (!window.Apresentar || !estado.galeria) return;
   window.Apresentar.abrir({ projeto: estado.galeria.nomeProjeto, apresentado: 'Projeto criativo (planta e imagens)', itens: itensDoProjetoCriativo(), logoUrl: logoDoEscritorio(estado.galeria), link: LINK_TOKEN, token: () => estado.tokenClienteAtual, renovarLinks: renovarLinksDasImagens });
 }
+document.querySelectorAll('.btn-pdf-observacoes').forEach((b) => b.addEventListener('click', () => {
+  const g = estado.galeria;
+  if (!g || !window.ObservacoesPdf) return;
+  window.ObservacoesPdf.abrir({ galeria: g, nomeProjeto: g.nomeProjeto, nomeEscritorio: g.nomeEscritorio, avisarVazio: () => window.avisar('Nenhuma observação\n\nO cliente ainda não comentou nenhuma imagem.') });
+}));
 ['btnApresentarGaleria', 'btnApresentarPlanta'].forEach((id) => { const b = document.getElementById(id); if (b) b.addEventListener('click', apresentarProjetoCriativo); });
 
 // ---------- Modo escritório: a pasta foi aberta pelo dashboard (só leitura; o servidor também recusa aprovar/comentar) ----------

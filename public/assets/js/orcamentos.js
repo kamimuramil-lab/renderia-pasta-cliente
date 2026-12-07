@@ -181,7 +181,7 @@
       <div class="orc-c-item ${(item.fotos || []).length ? 'com-foto' : ''}">
         ${miniaturaDoItem(item)}
         <div class="orc-c-texto">
-        <h3>${esc(item.item)}${item.opcao ? `<span class="orc-opcao-tag">${window.OrcOpcoes.rotulo(item.opcao)}</span>` : ''}${tagNovidade(item.id)}</h3>
+        <h3>${esc(item.item)}${window.OrcOpcoes.usadas(dados.itens).length > 1 && window.OrcOpcoes.opcaoDe(item) ? `<span class="orc-opcao-tag">${window.OrcOpcoes.rotulo(window.OrcOpcoes.opcaoDe(item))}</span>` : ''}${tagNovidade(item.id)}</h3>
         ${quem ? `<div class="orc-linha">${quem}</div>` : ''}
         ${fichaDoProduto(item)}
         </div>
@@ -257,8 +257,8 @@
   // Quanto fica cada opção (o que não tem opção entra em todas).
   function resumoDasOpcoes() {
     const usadas = window.OrcOpcoes.usadas(dados.itens);
-    if (!usadas.length) return '';
-    return `<div class="orc-opcoes">${usadas.map((n) => `<div class="orc-opcao-card"><span>${window.OrcOpcoes.rotulo(n)}</span><strong>${moeda(window.OrcOpcoes.total(dados.itens, n))}</strong></div>`).join('')}<small>Itens sem opção entram em todas. Recusados ficam de fora.</small></div>`;
+    if (usadas.length < 2) return ''; // uma opção só não é comparação
+    return `<div class="orc-opcoes">${usadas.map((n) => `<div class="orc-opcao-card"><span>${window.OrcOpcoes.rotulo(n)}</span><strong>${moeda(window.OrcOpcoes.total(dados.itens, n))}</strong></div>`).join('')}<small>Recusados ficam de fora.</small></div>`;
   }
 
   function renderizar() {

@@ -13,9 +13,10 @@ const novo = (item, valor, opcao, categoriaId) => orc.adicionarItem(arq, 'p1', {
 const a = novo('Marcenaria A', '1000', '1');
 novo('Marcenaria B', '1500', 2, a.categoriaId);
 novo('Pintura', '200', '', null);
+assert.strictEqual(orc.lerParaArquiteto(arq, 'p1', 'arqA').itens.find((i) => i.item === 'Pintura').opcao, null, 'sem escolha = Opção 01');
 assert.throws(() => novo('x', '1', 7), /Opção inválida/);
 let d = orc.lerParaArquiteto(arq, 'p1', 'arqA');
-assert.deepStrictEqual([OrcOpcoes.usadas(d.itens), OrcOpcoes.total(d.itens, 1), OrcOpcoes.total(d.itens, 2), OrcOpcoes.repetidos(d.itens).length], [[1, 2], 1200, 1700, 0]);
+assert.deepStrictEqual([OrcOpcoes.usadas(d.itens), OrcOpcoes.total(d.itens, 1), OrcOpcoes.total(d.itens, 2), OrcOpcoes.repetidos(d.itens).length], [[1, 2], 1200, 1500, 0]);
 novo('Marcenaria C', '900', 1, a.categoriaId);
 assert.strictEqual(OrcOpcoes.repetidos(orc.lerParaArquiteto(arq, 'p1', 'arqA').itens).length, 1);
 orc.editarItem(arq, 'p1', a.id, { observacao: 'x' }, 'arqA');
@@ -25,6 +26,10 @@ assert.throws(() => orc.definirMeta(arq, 'p1', { meta: '1' }, 'arqB'));
 orc.definirAcesso(arq, 'p1', { usuario: 'o', senha: '1234' }, 'arqA');
 const visao = orc.listarParaCliente(arq, orc.lerParaArquiteto(arq, 'p1', 'arqA').acesso.linkToken);
 assert.ok(!JSON.stringify(visao).includes('80000') && visao.itens.some((i) => i.opcao === 2), 'o cliente vê a opção, nunca a meta');
+const todas = novo('Frete', '10', '0');
+assert.strictEqual(todas.opcao, 0);
+const d3 = orc.lerParaArquiteto(arq, 'p1', 'arqA');
+assert.deepStrictEqual([OrcOpcoes.total(d3.itens, 1), OrcOpcoes.total(d3.itens, 2)], [2110, 1510]);
 console.log('OK - opções, totais, repetidos e meta só do escritório');
 
 const foto = galeria.adicionarFoto(arq, 'p1', { r2Key: 'k1', nomeExibicao: 'Sala', tipo: 'fixa' });
