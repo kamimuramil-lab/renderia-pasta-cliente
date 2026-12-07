@@ -47,7 +47,7 @@
   barra.className = 'pg-barra';
   const temVoltar = origem && tipo !== 'fotos'; // a tela de fotos já tem o próprio "voltar"
   const volta = origem && /^[A-Za-z0-9_-]{6,200}$/.test(origem.volta || '') ? origem.volta : null;
-  barra.innerHTML = (temVoltar ? `<a class="voltar" href="${volta ? '/?g=' + q(volta) : '/dashboard?c=' + q(origem.c)}">‹ ${volta ? 'Projeto' : 'Dashboard'}</a>` : '<span></span>')
+  barra.innerHTML = (temVoltar ? `<a class="voltar" href="${volta ? '/?g=' + q(volta) + '&e=1' : '/dashboard?c=' + q(origem.c)}">‹ ${volta ? 'Projeto' : 'Dashboard'}</a>` : '<span></span>')
     + `<div class="pg-menu"><button type="button" class="pg-menu-botao" aria-haspopup="true" aria-expanded="false" aria-label="Opções do link" title="Opções do link">⋯</button>`
     + '<div class="pg-menu-lista escondido" role="menu">'
     + '<button type="button" role="menuitem" data-op="copiar">Copiar link</button>'
@@ -113,7 +113,7 @@
         if (!await window.confirmar('Desativar o link?\n\nNinguém mais abre por ele. O que já foi registrado continua guardado.', { sim: 'Desativar', perigo: true })) return;
         await api('DELETE');
         if (tipo === 'fotos') { enderecoAtual = null; avisoCurto('Link desativado.'); return; }
-        location.replace(volta ? '/?g=' + q(volta) : '/dashboard?c=' + q(origem.c));
+        location.replace(volta ? '/?g=' + q(volta) + '&e=1' : '/dashboard?c=' + q(origem.c));
       }
     } catch (err) { avisoCurto(err.message); }
   });

@@ -977,6 +977,12 @@ app.put('/api/app/galeria/:projetoId/documentos/:docId', exigirSessaoArquiteto, 
 });
 
 // Ordem manual dos documentos (▲▼ no app): recebe os ids na ordem desejada.
+app.delete('/api/app/galeria/:projetoId/documentos/:docId/comentarios/:comId', exigirSessaoArquiteto, (req, res) => {
+  try {
+    galeria.apagarComentarioDoDocumentoPeloArquiteto(CAMINHO_DADOS, req.params.projetoId, req.params.docId, req.params.comId, req.licencaUsuario);
+    res.json({ ok: true });
+  } catch (e) { res.status(400).json({ erro: e.message }); }
+});
 app.put('/api/app/galeria/:projetoId/documentos-ordem', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), (req, res) => {
   try {
     const ordem = hubLib.ordenarDocumentos(CAMINHO_DADOS, req.params.projetoId, (req.body || {}).ids, req.licencaUsuario);
@@ -1474,6 +1480,13 @@ app.post('/api/cliente/:linkToken/documentos/:docId/comentar', exigirSessaoClien
     const dono = galeria.buscarGaleriaPorLinkToken(CAMINHO_DADOS, req.params.linkToken);
     if (dono) registrarAtividade(req, 'cliente_comentou', dono.licencaUsuario, dono.projetoId);
     res.json({ ok: true, comentario });
+  } catch (e) { res.status(400).json({ erro: e.message }); }
+});
+
+app.delete('/api/cliente/:linkToken/documentos/:docId/comentarios/:comId', exigirSessaoCliente, exigirQueNaoSejaLeitura, (req, res) => {
+  try {
+    galeria.apagarComentarioDoDocumentoPeloCliente(CAMINHO_DADOS, req.params.linkToken, req.params.docId, req.params.comId);
+    res.json({ ok: true });
   } catch (e) { res.status(400).json({ erro: e.message }); }
 });
 

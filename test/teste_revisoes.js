@@ -98,5 +98,18 @@ const portaLivre = () => new Promise((res, rej) => { const s = net.createServer(
     assert.strictEqual(sino.avisos.find((a) => a.tipo === 'doc_comentario').lida, true);
     assert.strictEqual(gravado().hub.documentos[0].comentarios[0].lido, true);
     ok('anotação no conceitual: valida, avisa no sino, marca como lida e sobrevive à edição');
+
+    // ---------- apagar anotações e planta original ----------
+    await api('POST', '/api/app/galeria/p1/documentos', 'tokA', { secao: 'planta_original', titulo: 'Planta', url: 'https://exemplo.com/p.pdf', status: 'ATUAL', revisao: 1 });
+    const plantaDoc = gravado().hub.documentos.find((d) => d.secao === 'planta_original').id;
+    const c1 = (await cli('POST', '/documentos/' + plantaDoc + '/comentar', { texto: 'um' })).json.comentario;
+    const c2 = (await cli('POST', '/documentos/' + plantaDoc + '/comentar', { texto: 'dois' })).json.comentario;
+    assert.strictEqual((await cli('DELETE', '/documentos/' + plantaDoc + '/comentarios/' + c1.id)).status, 200);
+    assert.strictEqual((await api('DELETE', '/api/app/galeria/p1/documentos/' + plantaDoc + '/comentarios/' + c2.id, 'tokB')).status, 400, 'outra conta não apaga');
+    assert.strictEqual((await api('DELETE', '/api/app/galeria/p1/documentos/' + plantaDoc + '/comentarios/' + c2.id, 'tokA')).status, 200);
+    assert.strictEqual(gravado().hub.documentos.find((d) => d.id === plantaDoc).comentarios.length, 0);
+    assert.ok(!gravado().avisos.some((a) => a.comentarioId === c1.id || a.comentarioId === c2.id), 'o aviso sai junto');
+    assert.strictEqual(gravado().hub.documentos.find((d) => d.id === docId).comentarios.length, 1, 'os outros documentos não mudam');
+    ok('apagar anotação: cliente e arquiteto, com posse; planta original também aceita');
   } finally { filho.kill(); licenca.close(); }
 })().catch((e) => { console.error(e); process.exit(1); });

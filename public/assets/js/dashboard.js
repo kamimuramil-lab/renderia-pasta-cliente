@@ -232,9 +232,9 @@
     try {
       const r = await chamar(`/api/dashboard/${LINK}/projetos/${encodeURIComponent(id)}/abrir`, enviar('POST'));
       // a página do cliente (mesmo site) lê esta chave e já entra, sem pedir a senha do cliente
-      localStorage.setItem(`renderia_cliente_token_${r.linkToken}`, r.token);
+      sessionStorage.setItem(`renderia_escritorio_${r.linkToken}`, r.token); // só nesta aba: nunca se mistura com a entrada do cliente
       localStorage.setItem('renderia_dash_conta', LINK);
-      window.location.href = `/?g=${encodeURIComponent(r.linkToken)}`;
+      window.location.href = `/?g=${encodeURIComponent(r.linkToken)}&e=1`;
     } catch (e) {
       if (card) card.classList.remove('abrindo');
       avisar(e.message, true);

@@ -215,11 +215,11 @@
       ${hrefDwg ? `<a class="hub-doc-abrir hub-doc-dwg" data-status="${esc(d.status)}" href="${esc(hrefDwg)}" target="_blank" rel="noopener noreferrer" title="Arquivo em DWG (mesma revisão)">DWG ↗</a>` : ''}
       <button type="button" class="hub-doc-compartilhar" data-compartilhar="${esc(compartilhar)}" title="Copiar o link deste documento para compartilhar" aria-label="Copiar o link do documento">${ICONE_COMPARTILHAR}</button>
       ${href && (d.secao === 'planta_original' || d.secao === 'conceitual') ? `<button type="button" class="hub-doc-abrir so-escritorio" data-apresentar="${esc(d.id)}" title="Apresentar este arquivo numa lousa">Apresentar</button>` : ''}</div>` : ''}
-      ${d.secao === 'conceitual' ? anotacoesDoDocumento(d) : ''}
+      ${d.secao === 'conceitual' || d.secao === 'planta_original' ? anotacoesDoDocumento(d) : ''}
     </div>`;
   }
 
-  // Anotações do cliente no projeto conceitual. No modo escritório (só leitura) aparece a lista, sem o campo de escrever.
+  // Anotações do cliente na planta original e no projeto conceitual. No modo escritório (só leitura) aparece a lista, sem o campo de escrever.
   const anotacoesAbertas = new Set();
   function anotacoesDoDocumento(d) {
     const lista = d.comentarios || [];
@@ -228,7 +228,7 @@
     const aberta = anotacoesAbertas.has(d.id);
     const botao = `<button type="button" class="hub-doc-anotar" data-anotar="${esc(d.id)}" aria-expanded="${aberta}">${lista.length ? `Anotações (${lista.length})` : 'Escrever uma anotação'}</button>`;
     if (!aberta) return `<div class="hub-doc-anotacoes">${botao}</div>`;
-    const itens = lista.map((c) => `<div class="comentario-item"><span class="comentario-revisao">${esc(new Date(c.criadoEm).toLocaleDateString('pt-BR'))}</span>${window.TextoComLinks.htmlSite(c.texto)}</div>`).join('');
+    const itens = lista.map((c) => `<div class="comentario-item"><span class="comentario-revisao">${esc(new Date(c.criadoEm).toLocaleDateString('pt-BR'))}${soLeitura ? '' : `<button type="button" class="hub-doc-apagar" data-apagar-anotacao="${esc(c.id)}" data-doc="${esc(d.id)}">Apagar</button>`}</span>${window.TextoComLinks.htmlSite(c.texto)}</div>`).join('');
     const campo = soLeitura ? '' : `<div class="hub-doc-escrever"><textarea rows="2" maxlength="2000" placeholder="O que você quer comentar ou mudar neste projeto?" aria-label="Sua anotação"></textarea><button type="button" class="hub-doc-abrir" data-enviar-anotacao="${esc(d.id)}">Enviar</button></div>`;
     return `<div class="hub-doc-anotacoes">${botao}${itens}${campo}</div>`;
   }
@@ -508,6 +508,17 @@
       const id = abrirLista.dataset.anotar;
       if (anotacoesAbertas.has(id)) anotacoesAbertas.delete(id); else anotacoesAbertas.add(id);
       renderizarSecao();
+      return;
+    }
+    const apagar = e.target.closest('[data-apagar-anotacao]');
+    if (apagar) {
+      if (!await confirmar('Apagar esta anotação?\n\nEla some para você e para o escritório.', { sim: 'Apagar', perigo: true })) return;
+      try {
+        await chamarAPI(`/api/cliente/${LINK_TOKEN}/documentos/${apagar.dataset.doc}/comentarios/${apagar.dataset.apagarAnotacao}`, { method: 'DELETE' });
+        const d = hubDe(galeriaAtual).documentos.find((x) => x.id === apagar.dataset.doc);
+        d.comentarios = (d.comentarios || []).filter((c) => c.id !== apagar.dataset.apagarAnotacao);
+        renderizarSecao();
+      } catch (err) { avisar('Não consegui apagar a anotação' + '\n\n' + err.message); }
       return;
     }
     const enviar = e.target.closest('[data-enviar-anotacao]');

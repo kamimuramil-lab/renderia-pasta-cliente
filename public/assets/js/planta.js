@@ -78,8 +78,8 @@
     // os ícones ao abrir a planta seria pesado (principalmente no celular).
     return `<button class="pin-planta ${eh360 ? 'pin-360' : 'pin-fixa'} status-${status}" data-foto-id="${f.id}"
         data-x="${f.pinPlanta.x}" data-y="${f.pinPlanta.y}"
-        title="${escapeHtml(nome)} -- ${TEXTO_STATUS[status]}" aria-label="${escapeHtml(nome)}">
-        <span class="pin-corpo">${eh360 ? SVG_PIN360 : SVG_CAMERA}</span>${insignia}
+        title="${escapeHtml(nome)} -- ${TEXTO_STATUS[status]}${f.revisao > 1 ? ' -- nova versão' : ''}" aria-label="${escapeHtml(nome)}${f.revisao > 1 ? `, versão ${f.revisao}` : ''}">
+        <span class="pin-corpo">${eh360 ? SVG_PIN360 : SVG_CAMERA}</span>${insignia}${f.revisao > 1 ? `<span class="pin-revisao">${Number(f.revisao)}</span>` : ''}
         <span class="pin-rotulo">
           ${f.url ? `<img class="pin-rotulo-img" data-src="${escapeHtml(f.url)}" alt="" draggable="false">` : ''}
           <span>${escapeHtml(nome)}</span>
@@ -228,7 +228,14 @@
     // Contagem/progresso no topo da planta
     const validas = estado.galeria.fotos.filter((f) => !f.arquivada);
     const aprovadas = validas.filter((f) => f.aprovada).length;
+    const revisadas = validas.filter((f) => f.revisao > 1).length;
     pid('plantaTextoProgresso').textContent = validas.length ? `${aprovadas} de ${validas.length} imagens aprovadas` : '';
+    if (revisadas) {
+      const aviso = document.createElement('span');
+      aviso.className = 'planta-aviso-revisao';
+      aviso.textContent = revisadas === 1 ? '1 imagem com nova versão' : `${revisadas} imagens com nova versão`;
+      pid('plantaTextoProgresso').appendChild(aviso);
+    }
   }
 
   // ---------------------------------------------------------------- prévia do ícone (dica ao passar o mouse)

@@ -60,10 +60,16 @@
     const volta = new URLSearchParams(raiz.location.search).get('g');
     const caixa = doc.createElement('nav');
     caixa.className = 'atalhos-escritorio'; caixa.setAttribute('aria-label', 'Páginas do escritório');
-    caixa.innerHTML = ATALHOS.map((a) => `<button type="button" data-atalho="${a.tipo}">${raiz.icone ? raiz.icone(a.ico) : ''}<span>${a.nome}</span></button>`).join('');
+    const temObservacoes = !!(raiz.ObservacoesPdf && raiz.ObservacoesPdf.fotosComObservacoes(galeria).length);
+    const botoes = temObservacoes ? [...ATALHOS, { tipo: 'pdf-obs', ico: 'message-circle', nome: 'PDF das observações' }] : ATALHOS;
+    caixa.innerHTML = botoes.map((a) => `<button type="button" data-atalho="${a.tipo}">${raiz.icone ? raiz.icone(a.ico) : ''}<span>${a.nome}</span></button>`).join('');
     caixa.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-atalho]');
       if (!b) return;
+      if (b.dataset.atalho === 'pdf-obs') {
+        raiz.ObservacoesPdf.abrir({ galeria, nomeProjeto: galeria.nomeProjeto, nomeEscritorio: galeria.nomeEscritorio, avisarVazio: () => raiz.avisar('Nenhuma observação\n\nO cliente ainda não comentou nenhuma imagem.') });
+        return;
+      }
       b.disabled = true;
       try { await abrir({ tipo: b.dataset.atalho, conta, projetoId: galeria.projetoId, volta }); }
       catch (err) { if (raiz.avisar) raiz.avisar(err.message); }

@@ -4,6 +4,8 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(window.location.search);
 const LINK_TOKEN = params.get('g');
 const CHAVE_LOCAL = `renderia_cliente_token_${LINK_TOKEN}`;
+// Aberta pelo dashboard (modo escritório): o endereço leva e=1 e a entrada fica só nesta aba. O link puro é sempre o do cliente.
+const TOKEN_ESCRITORIO = params.get('e') === '1' ? sessionStorage.getItem(`renderia_escritorio_${LINK_TOKEN}`) : null;
 
 if (!LINK_TOKEN) {
   document.body.innerHTML = '<div style="padding:60px 24px; text-align:center; color:#9a9ea5; font-family:sans-serif;">Link inválido -- confira se você copiou o endereço completo que recebeu.</div>';
@@ -46,17 +48,19 @@ function mostrarIndisponivel(mensagem) {
 
 // ---------- Login ----------
 async function tentarEntrarComTokenSalvo() {
-  const token = localStorage.getItem(CHAVE_LOCAL);
+  const token = TOKEN_ESCRITORIO || localStorage.getItem(CHAVE_LOCAL);
   if (!token) return false;
   estado.tokenClienteAtual = token;
   try {
     const galeria = await chamarAPI(`/api/cliente/${LINK_TOKEN}/galeria`);
+    // sobra de antes: o dashboard gravava a entrada dele no lugar da do cliente
+    if (galeria.modoEscritorio && !TOKEN_ESCRITORIO) { localStorage.removeItem(CHAVE_LOCAL); estado.tokenClienteAtual = null; return false; }
     entrarNoProjeto(galeria);
     return true;
   } catch (e) {
     estado.tokenClienteAtual = null;
     if (e.indisponivel) { mostrarIndisponivel(e.message); return false; } // vencida: mantém o token salvo; renovando, volta a abrir
-    localStorage.removeItem(CHAVE_LOCAL); // token velho/inválido -- limpa e pede login de novo
+    if (!TOKEN_ESCRITORIO) localStorage.removeItem(CHAVE_LOCAL); // token velho/inválido -- limpa e pede login de novo
     return false;
   }
 }
@@ -179,14 +183,6 @@ function aplicarModoEscritorio(galeria) {
   let conta = null; try { conta = localStorage.getItem('renderia_dash_conta'); } catch (e) { conta = null; }
   $('linkVoltarDashboard').style.display = conta ? '' : 'none';
   if (conta) $('linkVoltarDashboard').href = '/dashboard?c=' + encodeURIComponent(conta);
-  // O que o cliente pediu nas imagens, em PDF (só o escritório vê este botão).
-  if (!$('btnPdfObservacoes') && window.ObservacoesPdf.fotosComObservacoes(galeria).length) {
-    const b = document.createElement('button');
-    b.type = 'button'; b.id = 'btnPdfObservacoes'; b.className = 'btn-pdf-observacoes';
-    b.textContent = 'PDF das observações do cliente';
-    b.addEventListener('click', () => window.ObservacoesPdf.abrir({ galeria: estado.galeria, nomeProjeto: estado.galeria.nomeProjeto, nomeEscritorio: estado.galeria.nomeEscritorio, avisarVazio: () => avisar('Nenhuma observação\n\nO cliente ainda não comentou nenhuma imagem.') }));
-    $('wrapGaleria').appendChild(b);
-  }
   // Fotos, Acompanhamento, Obra e Notas: botões menores embaixo (paginas-projeto.js). Na tela do projeto quem os coloca é o hub.js.
   if (window.PaginasDoProjeto) window.PaginasDoProjeto.colocarAtalhos($('wrapGaleria'), galeria);
 }
@@ -501,7 +497,7 @@ function renderizarFotoAtualNoVisualizador() {
     $('capaAmbienteContagem').textContent = n ? `${n} ${n === 1 ? 'imagem' : 'imagens'}` : '';
   }
 
-  // Revisões: selo "REV.02" ao lado do nome e o botão de comparar com a anterior.
+  // Revisões: selo "REV.02" ao lado do nome e o botão que mostra as versões.
   const temVersao = !foto.__ehMood && (foto.versoes || []).length > 0;
   if (temVersao) {
     const selo = document.createElement('span');

@@ -113,11 +113,14 @@
         return v ? v.url : null;
       };
       const principal = foto.url ? await buscar(foto.url) : null;
-      if (!primeira) await nova(); // cada imagem começa numa folha
+      if (!primeira) { // imagens seguem na mesma folha quando cabem (título + imagem + 1ª observação)
+        if (y + 100 > ALT - MARGEM) await nova();
+        else { y += 3; ctx.fillStyle = '#d5dae0'; ctx.fillRect(px(MARGEM), px(y), px(LARG - 2 * MARGEM), px(0.3)); y += 5; }
+      }
       primeira = false;
       await escrever([ambiente, foto.nomeExibicao || 'Imagem'].filter(Boolean).join(' — '), { pt: 12.5, peso: 700 });
       await escrever([foto.revisao > 1 ? `Imagem atual: ${rotulo(foto.revisao)}` : '', foto.aprovada ? 'Aprovada' : ''].filter(Boolean).join(' · '), { pt: 9, cor: '#6b737d', depois: 1 });
-      if (principal) await imagem(principal, null, LARG - 2 * MARGEM, 120);
+      if (principal) await imagem(principal, null, 110, 65);
       else { semImagem++; await escrever('imagem não disponível', { pt: 9, cor: '#6b737d', depois: 2 }); }
       let n = 0;
       for (const c of foto.comentarios) {
@@ -133,7 +136,7 @@
           const desenho = await buscar(c.desenhoUrl);
           const endereco = urlDaRevisao(c.revisao);
           const fundo = endereco === foto.url ? principal : (endereco ? await buscar(endereco) : null);
-          if (desenho) await imagem(fundo, desenho, LARG - 2 * MARGEM - 20, 90);
+          if (desenho) await imagem(fundo, desenho, 90, 55);
           else { semImagem++; await escrever('(desenho não disponível)', { recuo: 5, pt: 9, cor: '#6b737d' }); }
         }
         y += 1.5;

@@ -5,9 +5,9 @@
   var p = new URLSearchParams(location.search);
   var chave = /dashboard/.test(location.pathname)
     ? 'renderia_dash_token_' + p.get('c')
-    : 'renderia_cliente_token_' + p.get('g');
+    : (p.get('e') === '1' ? 'renderia_escritorio_' : 'renderia_cliente_token_') + p.get('g');
   var tem = false;
-  try { tem = !!localStorage.getItem(chave); } catch (e) { tem = false; }
+  try { tem = !!(localStorage.getItem(chave) || sessionStorage.getItem(chave)); } catch (e) { tem = false; }
   if (tem) raiz.classList.add('entrando');
   window.fimDaEntrada = function () { raiz.classList.remove('entrando'); };
   setTimeout(window.fimDaEntrada, 20000); // rede muito lenta: não deixa a tela vazia para sempre
