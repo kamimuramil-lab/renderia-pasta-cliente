@@ -663,7 +663,52 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
+  // Excluir o registro inteiro: vai para a lixeira do escritório (30 dias), porque este link não tem senha.
+  async function excluirRegistro() {
+    if (!reg) return;
+    if (!(await confirmar('Excluir este registro?\n\nO texto e as fotos saem daqui. O escritório consegue recuperar pela lixeira por 30 dias.', { sim: 'Excluir', perigo: true }))) return;
+    const r = reg;
+    clearTimeout(temporizadorSalvar); clearTimeout(temporizadorRetentativa);
+    await esperarFim();
+    try { if (r.id) await chamar(`/registros/${encodeURIComponent(r.id)}`, { method: 'DELETE' }); }
+    catch (e) { if (e.status !== 404) { situacao('Não consegui excluir agora: ' + e.message, 'aviso-salvo'); return; } }
+    for (const b of r.blocos) if (b.tipo === 'foto') await apagarFoto(`${r.chave}:${b.id}`);
+    esquecerLocal(r);
+    reg = null; chaveAberta = null;
+    history.replaceState(null, '', `${location.pathname}?l=${encodeURIComponent(LINK)}`);
+    await mostrarLista();
+  }
+
+  // Atas das reuniões: só para quem veio do dashboard (a sessão está neste aparelho).
+  async function mostrarAtas() {
+    let origem = null, token = null;
+    try {
+      origem = JSON.parse(sessionStorage.getItem('renderia_origem_' + LINK) || 'null');
+      token = origem && localStorage.getItem('renderia_dash_token_' + origem.c);
+    } catch (e) { return; }
+    if (!token) return;
+    try {
+      const resp = await fetch(`/api/dashboard/${encodeURIComponent(origem.c)}/projetos/${encodeURIComponent(origem.p)}/reunioes`, { headers: { 'x-dashboard-token': token } });
+      if (!resp.ok) return;
+      const { reunioes } = await resp.json();
+      const ul = $('listaAtas'); ul.textContent = '';
+      reunioes.forEach((a) => {
+        const li = document.createElement('li');
+        const d = document.createElement('details');
+        const s = document.createElement('summary');
+        const quando = new Date(a.quando);
+        s.textContent = `${Number.isNaN(quando.getTime()) ? '' : quando.toLocaleDateString('pt-BR') + ' · '}${a.titulo}`;
+        d.appendChild(s);
+        [a.apresentado && 'Apresentado: ' + a.apresentado, a.notas].filter(Boolean).forEach((t) => { const p = document.createElement('p'); p.className = 'ata-texto'; p.textContent = t; d.appendChild(p); });
+        a.prints.forEach((pr) => { const img = document.createElement('img'); img.src = pr.url; img.alt = pr.rotulo || 'página da reunião'; img.loading = 'lazy'; d.appendChild(img); });
+        li.appendChild(d); ul.appendChild(li);
+      });
+      mostrar('areaAtas', reunioes.length > 0);
+    } catch (e) { /* sem rede: a lista de visitas continua */ }
+  }
+
   async function mostrarLista() {
+    mostrarAtas();
     pdfPronto = null; mostrar('pdfPronto', false);
     mostrar('telaEditor', false); mostrar('telaLista', true); mostrar('erroGeral', false);
     $('avisoLista').textContent = '';
@@ -693,6 +738,7 @@
       if (REGISTRO_PEDIDO && r.registros.some((x) => x.id === REGISTRO_PEDIDO)) return await abrirRegistro(REGISTRO_PEDIDO);
       mostrar('erroGeral', false); mostrar('telaLista', true);
       desenharLista(r.registros);
+      mostrarAtas();
       if (PEDIU_NOVO) { history.replaceState(null, '', `${location.pathname}?l=${encodeURIComponent(LINK)}`); novoRegistro(); }
     } catch (e) {
       $('nomeProjeto').textContent = 'Reuniões e Visitas';
@@ -710,6 +756,7 @@
   $('campoLoja').addEventListener('input', (e) => { if (reg) { reg.loja = e.target.value; alterou(); } });
   $('entradaGaleria').addEventListener('change', (e) => { acrescentarFotos(e.target.files, notaAlvo); e.target.value = ''; });
   $('entradaCamera').addEventListener('change', (e) => { acrescentarFotos(e.target.files, notaAlvo); e.target.value = ''; });
+  $('btnExcluirRegistro').addEventListener('click', excluirRegistro);
   $('btnNovaNota').addEventListener('click', novaNota);
   $('btnPdfVisitas').addEventListener('click', () => escolherParaPdf(true));
   $('btnPdfCancelar').addEventListener('click', () => escolherParaPdf(false));

@@ -540,10 +540,81 @@
     window.location.href = `/obra-pdf?l=${encodeURIComponent(LINK)}&r=${encodeURIComponent(id)}`;
   }
 
+  // ---------- escolher vários para um PDF (relatório semanal) ----------
+  const selecao = { Rel: { ligada: false, marcados: new Set() }, Ctl: { ligada: false, marcados: new Set() } };
+  let relatoriosNaTela = [];
+  const itensDaSelecao = (k) => (k === 'Rel' ? relatoriosNaTela.map((r) => ({ id: r.id, data: r.data })) : filtrados().map((i) => ({ id: i.id, data: diaLocal(i.criadoEm) })));
+  const redesenharSelecao = (k) => { if (k === 'Rel') desenharListaRelatorios(relatoriosNaTela); else desenharListaControle(); };
+  function atualizarSelecao(k) {
+    const s = selecao[k];
+    mostrar('painelSel' + k, s.ligada); mostrar('btnSel' + k, !s.ligada);
+    $('btnSel' + k + 'Gerar').textContent = s.marcados.size ? `Gerar PDF (${s.marcados.size})` : 'Gerar PDF';
+    $('btnSel' + k + 'Gerar').disabled = !s.marcados.size;
+  }
+  // no modo de escolha, tocar no cartão marca em vez de abrir
+  function marcavel(li, k, id) {
+    if (!selecao[k].ligada) return false;
+    li.classList.toggle('marcado', selecao[k].marcados.has(id));
+    li.setAttribute('aria-pressed', String(selecao[k].marcados.has(id)));
+    li.addEventListener('click', () => { const m = selecao[k].marcados; if (m.has(id)) m.delete(id); else m.add(id); redesenharSelecao(k); });
+    return true;
+  }
+  let pdfControle = null;
+  async function gerarPdfMarcados(k) {
+    const ids = itensDaSelecao(k).filter((x) => selecao[k].marcados.has(x.id)).map((x) => x.id);
+    if (!ids.length) return;
+    if (k === 'Rel') {
+      if (ids.length > 40) { $('avisoLista').textContent = 'Até 40 relatórios por PDF.'; return; }
+      window.location.href = `/obra-pdf?l=${encodeURIComponent(LINK)}&r=${ids.map(encodeURIComponent).join(',')}`;
+      return;
+    }
+    $('btnSelCtlGerar').disabled = true;
+    mostrar('ctlPdfPronto', true); mostrar('btnCtlPdfEnviar', false); mostrar('btnCtlPdfBaixar', false);
+    $('ctlPdfNome').textContent = 'Gerando o PDF…';
+    try {
+      const completos = [];
+      for (const i of ordenados(itens.filter((x) => ids.includes(x.id)))) {
+        try { const novo = (await chamar(`/controle/${encodeURIComponent(i.id)}`)).item; completos.push(Object.assign({}, i, { fotos: novo.fotos, comentarios: novo.comentarios })); }
+        catch (e) { completos.push(i); }
+      }
+      const pdf = await window.ObraItemPdf.gerar({ nomeProjeto: $('nomeProjeto').textContent, nomeEscritorio: $('nomeEscritorio').textContent, itens: completos, hoje: hojeServidor });
+      pdfControle = pdf;
+      mostrar('btnCtlPdfEnviar', !!(navigator.canShare && navigator.canShare({ files: [new File([pdf.blob], pdf.nome, { type: 'application/pdf' })] })));
+      mostrar('btnCtlPdfBaixar', true);
+      $('ctlPdfNome').textContent = `PDF pronto: ${pdf.nome}${pdf.semFoto ? ` (${pdf.semFoto} foto(s) não carregaram)` : ''}`;
+    } catch (e) { $('ctlPdfNome').textContent = 'Não consegui gerar o PDF: ' + e.message; }
+    finally { $('btnSelCtlGerar').disabled = false; }
+  }
+  function ligarSelecao() {
+    ['Rel', 'Ctl'].forEach((k) => {
+      const s = selecao[k];
+      const zerar = () => { $('sel' + k + 'De').value = ''; $('sel' + k + 'Ate').value = ''; s.marcados.clear(); };
+      $('btnSel' + k).addEventListener('click', () => { s.ligada = true; zerar(); redesenharSelecao(k); });
+      $('btnSel' + k + 'Cancelar').addEventListener('click', () => { s.ligada = false; zerar(); if (k === 'Ctl') mostrar('ctlPdfPronto', false); redesenharSelecao(k); });
+      $('btnSel' + k + 'Todos').addEventListener('click', () => { itensDaSelecao(k).forEach((x) => s.marcados.add(x.id)); redesenharSelecao(k); });
+      const periodo = () => {
+        const de = $('sel' + k + 'De').value, ate = $('sel' + k + 'Ate').value;
+        s.marcados.clear();
+        if (de || ate) itensDaSelecao(k).filter((x) => (!de || x.data >= de) && (!ate || x.data <= ate)).forEach((x) => s.marcados.add(x.id));
+        redesenharSelecao(k);
+      };
+      $('sel' + k + 'De').addEventListener('change', periodo);
+      $('sel' + k + 'Ate').addEventListener('change', periodo);
+      $('btnSel' + k + 'Gerar').addEventListener('click', () => gerarPdfMarcados(k));
+    });
+    $('btnCtlPdfBaixar').addEventListener('click', () => {
+      if (!pdfControle) return;
+      const a = document.createElement('a'); a.href = URL.createObjectURL(pdfControle.blob); a.download = pdfControle.nome;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    });
+    $('btnCtlPdfEnviar').addEventListener('click', () => { if (pdfControle) navigator.share({ files: [new File([pdfControle.blob], pdfControle.nome, { type: 'application/pdf' })], title: pdfControle.nome }).catch(() => {}); });
+  }
+
   function etiqueta(texto, classe) { const s = document.createElement('span'); s.className = 'etiqueta ' + (classe || ''); s.textContent = texto; return s; }
   function desenharListaRelatorios(relatorios) {
     const novos = Object.entries(lerRascunhos()).filter(([k, d]) => k.startsWith('novo_') && !d.id);
     const ul = $('listaRelatorios'); ul.textContent = '';
+    relatoriosNaTela = relatorios; atualizarSelecao('Rel');
     novos.forEach(([chave, d]) => {
       const li = document.createElement('li');
       const t = document.createElement('strong'); t.textContent = `Novo · ${dataBR(d.data)} ${d.hora || ''}`; t.appendChild(etiqueta('guardado no celular', 'local'));
@@ -560,6 +631,7 @@
       const meta = document.createElement('div'); meta.className = 'meta'; meta.textContent = nFotos(r.nFotos) + (r.enviadoEm ? ` · enviado em ${dataHoraBR(r.enviadoEm)}` : '');
       li.append(t, meta);
       if (r.trecho) { const tr = document.createElement('div'); tr.className = 'trecho'; tr.textContent = r.trecho; li.appendChild(tr); }
+      if (marcavel(li, 'Rel', r.id)) { ul.appendChild(li); return; }
       li.appendChild(botao(icone('file-text') + ' Gerar PDF', (ev) => { ev.stopPropagation(); abrirPdf(r.id); }, 'botao botao-pequeno obra-pdf-lista'));
       li.addEventListener('click', () => abrirRelatorio(r.id).catch((e) => { $('avisoLista').textContent = e.message; }));
       ul.appendChild(li);
@@ -632,6 +704,7 @@
   function desenharListaControle() {
     const ul = $('listaControle'); ul.textContent = '';
     const lista = ordenados(filtrados());
+    atualizarSelecao('Ctl');
     lista.forEach((i) => {
       const li = document.createElement('li');
       if (atrasado(i)) li.classList.add('atrasado');
@@ -648,6 +721,7 @@
       meta.textContent = [`Criado ${dataBR(diaLocal(i.criadoEm))}`, i.prazo ? `Prazo ${dataBR(i.prazo)}` : 'Sem prazo', i.checklist.length ? `${feitos}/${i.checklist.length} feitos` : '', i.comentarios.length ? `${i.comentarios.length} coment.` : '', i.fotos.length ? nFotos(i.fotos.length) : ''].filter(Boolean).join(' · ');
       info.append(t, meta, botao(icone('file-text') + ' Gerar PDF', (ev) => { ev.stopPropagation(); abrirItem(i.id); gerarPdfDoItem().then(() => $('itemPdfPronto').scrollIntoView({ block: 'center' })); }, 'botao botao-pequeno obra-pdf-lista'));
       li.append(capa, info);
+      if (marcavel(li, 'Ctl', i.id)) { info.querySelector('.obra-pdf-lista').remove(); ul.appendChild(li); return; }
       li.addEventListener('click', () => abrirItem(i.id));
       ul.appendChild(li);
     });
@@ -945,6 +1019,7 @@
   $('btnVoltar').addEventListener('click', fecharEditor);
   $('btnEnviar').addEventListener('click', enviarRelatorio);
   $('btnExcluirRelatorio').addEventListener('click', excluirRelatorio);
+  ligarSelecao();
   $('btnPdf').addEventListener('click', () => { if (reg && reg.id) abrirPdf(reg.id); });
   $('btnRecarregar').addEventListener('click', iniciar);
   $('campoData').addEventListener('input', (e) => { if (reg) { reg.data = e.target.value; alterou(); } });

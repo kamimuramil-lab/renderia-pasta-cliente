@@ -21,7 +21,8 @@
     } catch (e) { return null; }
   }
 
-  async function gerar({ nomeProjeto, nomeEscritorio, item, hoje, carregar }) {
+  async function gerar({ nomeProjeto, nomeEscritorio, item, itens, hoje, carregar }) {
+    const lista = itens && itens.length ? itens : [item];
     const buscarFoto = carregar || carregarFoto; // no programa, quem baixa a foto é o processo principal
     const folhas = [];
     let tela = null, ctx = null, y = 0;
@@ -80,6 +81,8 @@
       y += 9.5;
     };
 
+    let semFoto = 0;
+    for (const item of lista) { // um item (ou vários: cada um começa numa folha)
     await nova();
     await escrever([nomeEscritorio, nomeProjeto].filter(Boolean).join(' · '), { pt: 9, cor: '#6b737d', depois: 1 });
     await escrever(item.titulo || 'Item sem título', { pt: 17, peso: 700, depois: 1.5 });
@@ -106,7 +109,6 @@
         await escrever(c.texto, { depois: 2 });
       }
     }
-    let semFoto = 0;
     if ((item.fotos || []).length) {
       await secao('Fotos');
       const larguraCaixa = (LARG - 2 * MARGEM - 4) / 2, alturaCaixa = 68;
@@ -132,8 +134,9 @@
         y += alturaCaixa + 4 + alturaLegenda;
       }
     }
+    }
     await fechar();
-    const nome = nomeDoArquivo(nomeProjeto, item);
+    const nome = lista.length > 1 ? nomeDoArquivo(nomeProjeto, { titulo: `Lista de controle (${lista.length} itens)` }) : nomeDoArquivo(nomeProjeto, lista[0]);
     const bytes = raiz.PdfArquivo.montarPdf(folhas, { titulo: nome.replace(/\.pdf$/, ''), retrato: true });
     return { blob: new Blob([bytes], { type: 'application/pdf' }), nome, folhas: folhas.length, semFoto };
   }

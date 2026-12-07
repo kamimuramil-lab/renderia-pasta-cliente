@@ -215,7 +215,22 @@
       ${hrefDwg ? `<a class="hub-doc-abrir hub-doc-dwg" data-status="${esc(d.status)}" href="${esc(hrefDwg)}" target="_blank" rel="noopener noreferrer" title="Arquivo em DWG (mesma revisão)">DWG ↗</a>` : ''}
       <button type="button" class="hub-doc-compartilhar" data-compartilhar="${esc(compartilhar)}" title="Copiar o link deste documento para compartilhar" aria-label="Copiar o link do documento">${ICONE_COMPARTILHAR}</button>
       ${href && (d.secao === 'planta_original' || d.secao === 'conceitual') ? `<button type="button" class="hub-doc-abrir so-escritorio" data-apresentar="${esc(d.id)}" title="Apresentar este arquivo numa lousa">Apresentar</button>` : ''}</div>` : ''}
+      ${d.secao === 'conceitual' ? anotacoesDoDocumento(d) : ''}
     </div>`;
+  }
+
+  // Anotações do cliente no projeto conceitual. No modo escritório (só leitura) aparece a lista, sem o campo de escrever.
+  const anotacoesAbertas = new Set();
+  function anotacoesDoDocumento(d) {
+    const lista = d.comentarios || [];
+    const soLeitura = !!(galeriaAtual && galeriaAtual.modoEscritorio);
+    if (soLeitura && !lista.length) return '';
+    const aberta = anotacoesAbertas.has(d.id);
+    const botao = `<button type="button" class="hub-doc-anotar" data-anotar="${esc(d.id)}" aria-expanded="${aberta}">${lista.length ? `Anotações (${lista.length})` : 'Escrever uma anotação'}</button>`;
+    if (!aberta) return `<div class="hub-doc-anotacoes">${botao}</div>`;
+    const itens = lista.map((c) => `<div class="comentario-item"><span class="comentario-revisao">${esc(new Date(c.criadoEm).toLocaleDateString('pt-BR'))}</span>${window.TextoComLinks.htmlSite(c.texto)}</div>`).join('');
+    const campo = soLeitura ? '' : `<div class="hub-doc-escrever"><textarea rows="2" maxlength="2000" placeholder="O que você quer comentar ou mudar neste projeto?" aria-label="Sua anotação"></textarea><button type="button" class="hub-doc-abrir" data-enviar-anotacao="${esc(d.id)}">Enviar</button></div>`;
+    return `<div class="hub-doc-anotacoes">${botao}${itens}${campo}</div>`;
   }
 
   // ATUAL primeiro, depois REVISÃO; ANTIGA fica recolhida pra ninguém usar sem querer.
@@ -487,6 +502,30 @@
     }
     el('hubConteudo').innerHTML = `<div class="hub-corpo"><h2 class="hub-titulo-secao">${esc(TITULOS[secaoAberta] || '')}</h2>${corpo}</div>`;
   }
+  el('hubConteudo').addEventListener('click', async (e) => {
+    const abrirLista = e.target.closest('[data-anotar]');
+    if (abrirLista) {
+      const id = abrirLista.dataset.anotar;
+      if (anotacoesAbertas.has(id)) anotacoesAbertas.delete(id); else anotacoesAbertas.add(id);
+      renderizarSecao();
+      return;
+    }
+    const enviar = e.target.closest('[data-enviar-anotacao]');
+    if (!enviar) return;
+    const campo = enviar.parentElement.querySelector('textarea');
+    const texto = campo.value.trim();
+    if (!texto) { campo.focus(); return; }
+    enviar.disabled = true;
+    try {
+      const r = await chamarAPI(`/api/cliente/${LINK_TOKEN}/documentos/${enviar.dataset.enviarAnotacao}/comentar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto }) });
+      const d = hubDe(galeriaAtual).documentos.find((x) => x.id === enviar.dataset.enviarAnotacao);
+      d.comentarios = [...(d.comentarios || []), r.comentario];
+      renderizarSecao();
+    } catch (err) {
+      enviar.disabled = false;
+      avisar('Não consegui enviar a anotação' + '\n\n' + err.message);
+    }
+  });
   // Apresentar (modo escritório): abre a lousa com o(s) arquivo(s) do Drive. Um documento ou todos os vigentes da seção.
   el('hubConteudo').addEventListener('click', (e) => {
     const b = e.target.closest('[data-apresentar]');

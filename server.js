@@ -351,7 +351,9 @@ async function galeriaComUrls(galeriaObj) {
       ...c,
       desenhoUrl: c.desenhoR2Key ? await storage.urlTemporaria(c.desenhoR2Key) : null
     })));
-    return { ...f, url: await storage.urlTemporaria(f.r2Key), comentarios, anotacoes: await anotacoesComUrls(f.anotacoes) };
+    // Versões anteriores: só o número, a data e o endereço temporário (nunca a chave do armazenamento).
+    const versoes = await Promise.all((f.versoes || []).map(async (v) => ({ numero: v.numero, criadoEm: v.criadoEm, aprovada: !!v.aprovada, url: await storage.urlTemporaria(v.r2Key) })));
+    return { ...f, url: await storage.urlTemporaria(f.r2Key), comentarios, versoes, anotacoes: await anotacoesComUrls(f.anotacoes) };
   }));
   const categorias = await Promise.all((galeriaObj.categorias || []).map(async (c) => {
     const fotoMood = c.moodFotoId ? fotos.find((f) => f.id === c.moodFotoId) : null;
@@ -398,7 +400,7 @@ async function galeriaComUrls(galeriaObj) {
       fotosExtras: await Promise.all((fotosExtras || []).map(async (f) => ({ id: f.id, url: await storage.urlTemporaria(f.r2Key) })))
     }))), plantas: await plantasMemorialComUrl(m.plantas) };
   }
-  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, acompanhamento, acompanhamentoLink, obraLink, obraRelatorios, obraControle, obraLixeira, obraLixeiraOrfas, obraUltimoNumero, avisos, briefing, notas, ...resto } = galeriaObj;
+  const { clienteSenhaHash, clienteSenhaCifrada, sessoesClienteAtivas, orcamentos, recursosAtivos, memorial, reunioes, enviosObra, envioObraLink, acompanhamento, acompanhamentoLink, acompanhamentoLixeira, obraLink, obraRelatorios, obraControle, obraLixeira, obraLixeiraOrfas, obraUltimoNumero, avisos, briefing, notas, ...resto } = galeriaObj;
   const estadoPerfil = galeria.lerEstado(CAMINHO_DADOS);
   const nomeEscritorio = galeria.nomeEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
   const contatosEscritorio = galeria.contatosEscritorioDaLicenca(estadoPerfil, galeriaObj.licencaUsuario);
@@ -859,13 +861,39 @@ app.delete('/api/app/galeria/:projetoId/fotos/:fotoId', exigirSessaoArquiteto, a
   try {
     const g = galeria.buscarGaleriaPorProjeto(CAMINHO_DADOS, req.params.projetoId);
     if (!g || g.licencaUsuario !== req.licencaUsuario) return res.status(404).json({ erro: 'Não encontrado.' });
-    const chavesAnotacoes = galeria.chavesDeAnotacoes((g.fotos || []).find((f) => f.id === req.params.fotoId)); // imagens dos balões saem junto
+    const alvo = (g.fotos || []).find((f) => f.id === req.params.fotoId);
+    const chavesAnotacoes = galeria.chavesDeAnotacoes(alvo); // imagens dos balões saem junto
+    const chavesVersoes = ((alvo && alvo.versoes) || []).map((v) => v.r2Key); // e as versões anteriores
     const r2Key = galeria.excluirFoto(CAMINHO_DADOS, req.params.projetoId, req.params.fotoId);
-    for (const k of [r2Key, ...chavesAnotacoes]) { try { await storage.excluirArquivo(k); } catch (e) { console.error('Aviso: falhou excluir do R2, mas já excluiu dos dados:', e.message); } }
+    for (const k of [r2Key, ...chavesAnotacoes, ...chavesVersoes]) { try { await storage.excluirArquivo(k); } catch (e) { console.error('Aviso: falhou excluir do R2, mas já excluiu dos dados:', e.message); } }
     res.json({ ok: true });
   } catch (e) {
     res.status(400).json({ erro: e.message });
   }
+});
+
+// NOVA VERSÃO de uma foto (REV.02, REV.03...): a anterior fica guardada para comparar. Não conta como foto nova no limite.
+app.post('/api/app/galeria/:projetoId/fotos/:fotoId/versao', exigirSessaoArquiteto, upload.single('arquivo'), async (req, res) => {
+  let chave = null;
+  try {
+    if (!req.file) return res.status(400).json({ erro: 'Nenhum arquivo enviado.' });
+    const g = galeria.buscarGaleriaPorProjeto(CAMINHO_DADOS, req.params.projetoId);
+    if (!g || g.licencaUsuario !== req.licencaUsuario) return res.status(404).json({ erro: 'Não encontrado.' });
+    chave = `${req.params.projetoId}/${crypto.randomUUID()}.webp`;
+    await storage.salvarArquivo(chave, req.file.buffer, 'image/webp');
+    const foto = galeria.novaVersaoDaFoto(CAMINHO_DADOS, req.params.projetoId, req.params.fotoId, { r2Key: chave, capturaIdOrigem: (req.body || {}).capturaIdOrigem }, req.licencaUsuario);
+    res.json({ ok: true, revisao: foto.revisao });
+  } catch (e) {
+    if (chave) { try { await storage.excluirArquivo(chave); } catch (_) { /* não ficou registrada: só não conseguiu limpar */ } }
+    res.status(400).json({ erro: e.message });
+  }
+});
+app.delete('/api/app/galeria/:projetoId/fotos/:fotoId/versao', exigirSessaoArquiteto, async (req, res) => {
+  try {
+    const { foto, r2KeyRemovida } = galeria.desfazerVersaoDaFoto(CAMINHO_DADOS, req.params.projetoId, req.params.fotoId, req.licencaUsuario);
+    try { await storage.excluirArquivo(r2KeyRemovida); } catch (e) { console.error('Aviso: falhou excluir a versão desfeita:', e.message); }
+    res.json({ ok: true, revisao: foto.revisao });
+  } catch (e) { res.status(400).json({ erro: e.message }); }
 });
 
 // ANOTAÇÕES nas fotos: a imagem do balão sobe ANTES (rota abaixo; confere o tipo pelos BYTES) e a lista completa vai numa gravação só.
@@ -1440,6 +1468,15 @@ app.post('/api/cliente/:linkToken/fotos/:fotoId/comentar', exigirSessaoCliente, 
   }
 });
 
+app.post('/api/cliente/:linkToken/documentos/:docId/comentar', exigirSessaoCliente, exigirQueNaoSejaLeitura, (req, res) => {
+  try {
+    const comentario = galeria.comentarDocumento(CAMINHO_DADOS, req.params.linkToken, req.params.docId, (req.body || {}).texto);
+    const dono = galeria.buscarGaleriaPorLinkToken(CAMINHO_DADOS, req.params.linkToken);
+    if (dono) registrarAtividade(req, 'cliente_comentou', dono.licencaUsuario, dono.projetoId);
+    res.json({ ok: true, comentario });
+  } catch (e) { res.status(400).json({ erro: e.message }); }
+});
+
 app.post('/api/cliente/:linkToken/fotos/:fotoId/aprovar', exigirSessaoCliente, exigirQueNaoSejaLeitura, (req, res) => {
   try {
     const { aprovada } = req.body || {};
@@ -1740,6 +1777,7 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
     registros: acompLib.listarDoProjeto(CAMINHO_DADOS, alvo(req).projetoId, alvo(req).licencaUsuario),
     limites: { fotosPorRegistro: acompLib.LIMITE_FOTOS_POR_REGISTRO, textoDoBloco: acompLib.LIMITE_TEXTO_DO_BLOCO }
   })));
+  app.delete(`${P}/registros/:registroId`, ...portas, rotaEnvio((req) => { acompLib.paraLixeira(CAMINHO_DADOS, alvo(req).projetoId, req.params.registroId, alvo(req).licencaUsuario, 'celular'); return {}; }));
   app.post(`${P}/registros`, ...portas, rotaEnvio((req) => ({ registro: acompLib.criarRegistro(CAMINHO_DADOS, alvo(req).projetoId, req.body, alvo(req).licencaUsuario) })));
   app.get(`${P}/registros/:registroId`, ...portas, rotaEnvio(async (req) => ({
     registro: await acompLib.obterRegistro(CAMINHO_DADOS, alvo(req).projetoId, req.params.registroId, alvo(req).licencaUsuario, urlDaFotoDeAcomp)
@@ -1754,6 +1792,18 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
     return {};
   }));
 }
+
+// Atas das reuniões para quem entrou pelo DASHBOARD (senha mestra). O link sem senha das visitas nunca as recebe.
+app.get('/api/dashboard/:linkDash/projetos/:projetoId/reunioes', exigirSessaoDashboard, rotaDash(async (req) => {
+  const lista = reunioesLib.listar(CAMINHO_DADOS, req.params.projetoId, req.licencaConta);
+  return { reunioes: await Promise.all(lista.map(async (r) => ({
+    id: r.id, titulo: r.titulo, apresentado: r.apresentado, notas: r.notas, quando: r.encerrouEm || r.criadaEm,
+    prints: await Promise.all((r.prints || []).map(async (p) => ({ rotulo: p.rotulo, url: await storage.urlTemporaria(p.r2Key) })))
+  }))) };
+}));
+const limparLixeiraDasVisitas = () => acompLib.limparVencidas(CAMINHO_DADOS, apagarDoArmazenamento).catch((e) => console.error('Limpeza da lixeira das visitas falhou:', e.message));
+setTimeout(limparLixeiraDasVisitas, 20000).unref();
+setInterval(limparLixeiraDasVisitas, 6 * 60 * 60 * 1000).unref();
 
 // Lado do APP (sessão do arquiteto): o link, a lista completa (pra copiar pra pasta do projeto e gerar PDF) e excluir registro
 {
@@ -1772,9 +1822,14 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
   app.get(`${P}/acompanhamento`, ...portasDoApp, rotaEnvio(async (req) => ({
     registros: await acompLib.registrosCompletos(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, urlDaFotoDeAcomp)
   })));
-  app.delete(`${P}/acompanhamento/:registroId`, ...portasDoApp, rotaEnvio(async (req) => {
-    for (const chave of acompLib.chavesDoRegistro(CAMINHO_DADOS, req.params.projetoId, req.params.registroId, req.licencaUsuario)) await apagarDoArmazenamento(chave);
-    acompLib.removerRegistro(CAMINHO_DADOS, req.params.projetoId, req.params.registroId, req.licencaUsuario);
+  app.delete(`${P}/acompanhamento/:registroId`, ...portasDoApp, rotaEnvio((req) => {
+    acompLib.paraLixeira(CAMINHO_DADOS, req.params.projetoId, req.params.registroId, req.licencaUsuario, 'app');
+    return { lixeira: true };
+  }));
+  app.get(`${P}/acompanhamento-lixeira`, ...portasDoApp, rotaEnvio((req) => ({ itens: acompLib.listarLixeira(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario), dias: acompLib.DIAS_NA_LIXEIRA })));
+  app.post(`${P}/acompanhamento-lixeira/:registroId/restaurar`, ...portasDoApp, rotaEnvio((req) => { acompLib.restaurarDaLixeira(CAMINHO_DADOS, req.params.projetoId, req.params.registroId, req.licencaUsuario); return {}; }));
+  app.delete(`${P}/acompanhamento-lixeira/:registroId`, ...portasDoApp, rotaEnvio(async (req) => {
+    for (const chave of acompLib.apagarDaLixeira(CAMINHO_DADOS, req.params.projetoId, req.params.registroId, req.licencaUsuario)) await apagarDoArmazenamento(chave);
     return {};
   }));
 }

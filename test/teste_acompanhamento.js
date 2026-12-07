@@ -156,7 +156,16 @@ const arquivos = () => { const saida = []; const andar = (d) => { if (fs.existsS
 
     // ---------- excluir o registro (app) e o projeto ----------
     assert.strictEqual((await api('DELETE', `/api/app/galeria/p1/acompanhamento/${id}`, { arq: true })).status, 200);
-    assert.strictEqual(arquivos().length, 0, 'excluir o registro apaga as fotos da nuvem');
+    assert.ok(arquivos().length > 0, 'excluir manda para a lixeira: as fotos continuam');
+    assert.strictEqual((await api('GET', '/api/app/galeria/p1/acompanhamento-lixeira', { arq: true })).json.itens.length, 1);
+    assert.strictEqual((await api('POST', '/api/app/galeria/p1/acompanhamento-lixeira/' + id + '/restaurar', { arq: true })).status, 200);
+    assert.strictEqual((await api('GET', '/api/app/galeria/p1/acompanhamento', { arq: true })).json.registros.length, 1, 'restaurou');
+    const lk = (await api('POST', '/api/app/galeria/p1/link-acompanhamento', { arq: true, corpo: {} })).json.link.split('=')[1];
+    assert.strictEqual((await api('DELETE', '/api/acomp/' + lk + '/registros/' + id)).status, 200, 'o celular exclui');
+    assert.strictEqual((await api('GET', '/api/app/galeria/p1/acompanhamento-lixeira', { arq: true })).json.itens[0].origem, 'celular');
+    assert.strictEqual((await api('GET', '/api/dashboard/qualquer/projetos/p1/reunioes')).status, 401, 'atas pedem a sessão do dashboard');
+    assert.strictEqual((await api('DELETE', '/api/app/galeria/p1/acompanhamento-lixeira/' + id, { arq: true })).status, 200);
+    assert.strictEqual(arquivos().length, 0, 'apagar de vez tira as fotos da nuvem');
     r = await api('POST', '/api/app/galeria/p1/link-acompanhamento', { arq: true, corpo: {} });
     const L3 = `/api/acomp/${r.json.link.split('=')[1]}`;
     const novo = (await api('POST', `${L3}/registros`, { corpo: { data: '2026-12-04', loja: '' } })).json.registro;

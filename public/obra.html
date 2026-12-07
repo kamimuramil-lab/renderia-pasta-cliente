@@ -44,6 +44,16 @@
   <!-- RELATÓRIOS: lista -->
   <section id="telaLista" class="escondido">
     <button type="button" class="botao botao-principal" id="btnNovoRelatorio">＋ Novo relatório de visita</button>
+    <button type="button" class="botao" id="btnSelRel">Escolher vários para um PDF</button>
+    <div class="caixa escondido" id="painelSelRel">
+      <p class="dica">Toque nos relatórios que vão no PDF, ou escolha um período (ex.: a semana).</p>
+      <div class="pdf-periodo"><label>De<input type="date" id="selRelDe"></label><label>Até<input type="date" id="selRelAte"></label></div>
+      <div class="nota-acoes">
+        <button type="button" class="botao" id="btnSelRelTodos">Marcar todos</button>
+        <button type="button" class="botao" id="btnSelRelCancelar">Cancelar</button>
+        <button type="button" class="botao botao-principal largo" id="btnSelRelGerar">Gerar PDF</button>
+      </div>
+    </div>
     <p class="estado" id="avisoLista" role="status"></p>
     <ul class="registros" id="listaRelatorios"></ul>
     <p class="dica escondido" id="listaVazia">Nenhum relatório ainda. Toque em "Novo relatório de visita" quando chegar na obra.</p>
@@ -98,6 +108,23 @@
         <option value="status">Status</option>
       </select>
     </label>
+    <button type="button" class="botao" id="btnSelCtl">Escolher vários para um PDF</button>
+    <div class="caixa escondido" id="painelSelCtl">
+      <p class="dica">Toque nos itens que vão no PDF. O período vale pela data em que o item foi criado.</p>
+      <div class="pdf-periodo"><label>De<input type="date" id="selCtlDe"></label><label>Até<input type="date" id="selCtlAte"></label></div>
+      <div class="nota-acoes">
+        <button type="button" class="botao" id="btnSelCtlTodos">Marcar todos</button>
+        <button type="button" class="botao" id="btnSelCtlCancelar">Cancelar</button>
+        <button type="button" class="botao botao-principal largo" id="btnSelCtlGerar">Gerar PDF</button>
+      </div>
+    </div>
+    <div class="caixa escondido" id="ctlPdfPronto">
+      <p id="ctlPdfNome"></p>
+      <div class="nota-acoes">
+        <button type="button" class="botao botao-principal escondido" id="btnCtlPdfEnviar">Enviar o PDF</button>
+        <button type="button" class="botao escondido" id="btnCtlPdfBaixar">Baixar o PDF</button>
+      </div>
+    </div>
     <p class="estado" id="avisoControle" role="status"></p>
     <ul class="obra-itens" id="listaControle"></ul>
     <p class="dica escondido" id="controleVazio"></p>

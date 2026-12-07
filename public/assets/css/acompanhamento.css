@@ -50,3 +50,11 @@
 .foto-com-legenda{ display:flex; flex-direction:column; gap:4px; min-width:0; }
 .legenda-foto{ width:100%; min-width:0; font:inherit; font-size:13px; padding:7px 9px; border-radius:8px; border:1px solid var(--linha); background:var(--fundo); color:var(--texto); }
 .obra-pdf-lista{ width:auto; margin-top:8px; }
+
+.acomp-excluir{ display:block; margin:18px auto 90px; background:none; border:0; color:#d2544a; font:inherit; font-size:14px; text-decoration:underline; padding:10px; }
+.atas-titulo{ font-size:16px; margin:22px 0 4px; }
+.atas{ list-style:none; margin:0; padding:0; }
+.atas li{ border:1px solid rgba(127,127,127,.35); border-radius:10px; padding:10px 12px; margin:8px 0; }
+.atas summary{ cursor:pointer; font-weight:600; }
+.atas .ata-texto{ white-space:pre-wrap; overflow-wrap:anywhere; }
+.atas img{ display:block; width:100%; border-radius:8px; margin-top:8px; }

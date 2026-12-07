@@ -179,6 +179,14 @@ function aplicarModoEscritorio(galeria) {
   let conta = null; try { conta = localStorage.getItem('renderia_dash_conta'); } catch (e) { conta = null; }
   $('linkVoltarDashboard').style.display = conta ? '' : 'none';
   if (conta) $('linkVoltarDashboard').href = '/dashboard?c=' + encodeURIComponent(conta);
+  // O que o cliente pediu nas imagens, em PDF (só o escritório vê este botão).
+  if (!$('btnPdfObservacoes') && window.ObservacoesPdf.fotosComObservacoes(galeria).length) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.id = 'btnPdfObservacoes'; b.className = 'btn-pdf-observacoes';
+    b.textContent = 'PDF das observações do cliente';
+    b.addEventListener('click', () => window.ObservacoesPdf.abrir({ galeria: estado.galeria, nomeProjeto: estado.galeria.nomeProjeto, nomeEscritorio: estado.galeria.nomeEscritorio, avisarVazio: () => avisar('Nenhuma observação\n\nO cliente ainda não comentou nenhuma imagem.') }));
+    $('wrapGaleria').appendChild(b);
+  }
   // Fotos, Acompanhamento, Obra e Notas: botões menores embaixo (paginas-projeto.js). Na tela do projeto quem os coloca é o hub.js.
   if (window.PaginasDoProjeto) window.PaginasDoProjeto.colocarAtalhos($('wrapGaleria'), galeria);
 }
@@ -493,6 +501,16 @@ function renderizarFotoAtualNoVisualizador() {
     $('capaAmbienteContagem').textContent = n ? `${n} ${n === 1 ? 'imagem' : 'imagens'}` : '';
   }
 
+  // Revisões: selo "REV.02" ao lado do nome e o botão de comparar com a anterior.
+  const temVersao = !foto.__ehMood && (foto.versoes || []).length > 0;
+  if (temVersao) {
+    const selo = document.createElement('span');
+    selo.className = 'selo-revisao';
+    selo.textContent = window.RevisoesFoto.rotulo(foto.revisao);
+    $('nomeFotoVisualizador').appendChild(selo);
+  }
+  $('btnCompararVersao').style.display = temVersao ? '' : 'none';
+
   $('modalHistoricoComentarios').classList.add('hidden');
   if (!foto.__ehMood) renderizarAprovacaoEComentarios(foto);
   if (window.PlantaMini) window.PlantaMini.atualizar(foto); // miniatura da planta (some se a imagem não tem ícone)
@@ -566,6 +584,7 @@ function montarListaComentarios(foto) {
   } else {
     lista.innerHTML = foto.comentarios.map((c) => `
       <div class="comentario-item">
+        ${foto.revisao > 1 ? `<span class="comentario-revisao">Sobre a ${window.RevisoesFoto.rotulo(c.revisao)}</span>` : ''}
         ${c.desenhoUrl ? `<img src="${c.desenhoUrl}" class="miniatura-desenho-comentario">` : ''}
         ${c.texto ? window.TextoComLinks.htmlSite(c.texto) : (c.desenhoUrl ? '(alteração desenhada na imagem)' : '')}
       </div>
@@ -573,6 +592,7 @@ function montarListaComentarios(foto) {
   }
 }
 
+$('btnCompararVersao').addEventListener('click', () => window.RevisoesFoto.abrir(estado.fotosCategoriaAtual[estado.indiceAtual]));
 $('btnVerHistorico').addEventListener('click', () => $('modalHistoricoComentarios').classList.remove('hidden'));
 $('btnFecharHistorico').addEventListener('click', () => $('modalHistoricoComentarios').classList.add('hidden'));
 
@@ -617,7 +637,7 @@ async function enviarComentario() {
     await chamarAPI(`/api/cliente/${LINK_TOKEN}/fotos/${foto.id}/comentar`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpo)
     });
-    foto.comentarios.push({ texto, criadoEm: new Date().toISOString() });
+    foto.comentarios.push({ texto, criadoEm: new Date().toISOString(), revisao: foto.revisao || 1 });
     renderizarAprovacaoEComentarios(foto);
     desativarModoDesenho();
   } catch (e) {

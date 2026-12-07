@@ -45,6 +45,11 @@
     <p class="estado" id="avisoLista" role="status"></p>
     <ul class="registros" id="listaRegistros"></ul>
     <p class="dica escondido" id="listaVazia">Nenhum registro ainda. Toque em "Novo registro" para começar.</p>
+    <div id="areaAtas" class="escondido">
+      <h2 class="atas-titulo">Reuniões de apresentação</h2>
+      <p class="dica">Só você vê (entrou pelo dashboard). Quem usa o link não recebe as atas.</p>
+      <ul class="atas" id="listaAtas"></ul>
+    </div>
   </section>
 
   <!-- EDITOR DE UM REGISTRO -->
@@ -66,6 +71,7 @@
     <div class="barra-enviar">
       <button type="button" class="botao botao-principal" id="btnConcluir">✓ Concluir registro</button>
     </div>
+    <button type="button" class="acomp-excluir" id="btnExcluirRegistro">Excluir este registro</button>
   </section>
 
   <div class="caixa pdf-pronto escondido" id="pdfPronto">

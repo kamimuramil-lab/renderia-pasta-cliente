@@ -1294,3 +1294,31 @@ i[data-ico]{ font-style:normal; display:contents; }
 /* entrada com sessão guardada (entrando.js): nada de tela de login piscando */
 html.entrando .tela-login{ visibility:hidden; }
 html.entrando body::after{ content:"Abrindo…"; position:fixed; inset:0; display:flex; align-items:center; justify-content:center; font:500 14px Inter, sans-serif; opacity:.6; pointer-events:none; }
+
+/* ===== Revisões de imagem: selo REV.02 e a tela de comparar (sempre escura, como o visualizador) ===== */
+.selo-revisao{ display:inline-block; margin-left:8px; padding:1px 8px; border-radius:999px; background:var(--destaque); color:var(--on-destaque); font-size:11px; font-weight:700; vertical-align:middle; }
+.btn-comparar-versao{ background:transparent; border:1px solid var(--destaque); color:var(--text); font-size:14px; font-weight:700; padding:9px 16px; border-radius:999px; cursor:pointer; align-self:center; white-space:nowrap; flex-shrink:0; }
+.comentario-revisao{ display:block; font-size:11px; opacity:.7; }
+.comparar-versoes{ position:fixed; inset:0; z-index:80; background:#0d0f11; color:#fff; display:flex; flex-direction:column; }
+.cv-topo{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; }
+.cv-chips{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.cv-dica{ font-size:13px; opacity:.8; }
+.cv-chip, .cv-fechar{ border:1px solid rgba(255,255,255,.35); background:transparent; color:#fff; border-radius:999px; padding:8px 14px; font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+.cv-chip.ativo, .cv-fechar{ background:var(--destaque); border-color:var(--destaque); color:var(--on-destaque); }
+.cv-fechar{ flex-shrink:0; }
+.cv-palco{ flex:1; min-height:0; position:relative; margin:0 12px 16px; }
+.cv-panorama, .cv-quadro{ position:absolute; inset:0; }
+.cv-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; user-select:none; }
+.cv-linha{ position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:#fff; box-shadow:0 0 6px rgba(0,0,0,.8); pointer-events:none; }
+.cv-selo{ position:absolute; top:8px; padding:3px 10px; border-radius:999px; background:rgba(0,0,0,.7); font-size:12px; font-weight:700; pointer-events:none; }
+.cv-selo.esq{ left:8px; } .cv-selo.dir{ right:8px; }
+.cv-barra{ position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:ew-resize; touch-action:none; }
+.cv-barra::-webkit-slider-thumb{ -webkit-appearance:none; width:44px; height:2000px; }
+.btn-pdf-observacoes{ display:block; margin:18px auto 0; background:transparent; border:1px solid var(--destaque); color:var(--text); border-radius:999px; padding:10px 18px; font:inherit; font-size:13px; font-weight:700; cursor:pointer; }
+.hub-doc{ flex-wrap:wrap; }
+.hub-doc-anotacoes{ flex-basis:100%; display:flex; flex-direction:column; align-items:flex-start; gap:8px; }
+.hub-doc-anotacoes .comentario-item{ align-self:stretch; }
+.hub-doc-anotar{ background:transparent; border:1px solid var(--line); color:var(--text); border-radius:999px; padding:6px 14px; font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+.hub-doc-escrever{ align-self:stretch; display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; }
+.hub-doc-escrever textarea{ flex:1 1 220px; min-width:0; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:9px 12px; font:inherit; font-size:14px; resize:vertical; }
+.linha-acoes-visualizador{ flex-wrap:wrap; } .linha-acoes-visualizador .area-comentario{ min-width:260px; }

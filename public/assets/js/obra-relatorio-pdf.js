@@ -110,15 +110,28 @@ body{ margin:0; font-family:Arial,Helvetica,sans-serif; color:#1b1f24; font-size
     return { css: CSS, corpo, html, fotos: entraram };
   }
 
+  // Vários relatórios num arquivo só (relatório semanal): cada um começa numa folha, do mais antigo ao mais novo.
+  function montarVarios(ops) {
+    const partes = ops.slice().sort((a, b) => (a.relatorio.numero || 0) - (b.relatorio.numero || 0)).map(montar);
+    const corpo = partes.map((m, i) => (i ? `<div style="break-before:page;page-break-before:always">${m.corpo}</div>` : m.corpo)).join('');
+    const nome = (ops[0] && ops[0].nomeProjeto) || '';
+    const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Relatórios de obra — ${esc(nome)}</title><style>${CSS}</style></head><body>${corpo}</body></html>`;
+    return { css: CSS, corpo, html, fotos: partes.reduce((s, m) => s + m.fotos, 0) };
+  }
+  function nomeDeVarios(nomeProjeto, relatorios) {
+    const datas = relatorios.map((r) => r.data).filter(Boolean).sort();
+    return `${nomeProjeto || 'Projeto'} - Relatórios de obra - ${dataBR(datas[0]).replace(/\//g, '-')} a ${dataBR(datas[datas.length - 1]).replace(/\//g, '-')}`
+      .replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
   function nomeDoArquivo(nomeProjeto, relatorio) {
     return `${nomeProjeto || 'Projeto'} - Relatório de obra ${numero3(relatorio && relatorio.numero)} - ${String((relatorio && relatorio.data) || '')}`
       .replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
   }
   function rodape(nomeProjeto, relatorio) {
-    return `<div style="font-size:7.5px;color:#666;width:100%;padding:0 12mm;font-family:Arial,sans-serif"><div style="display:flex;justify-content:space-between"><span>${esc(nomeProjeto || '')} — Relatório de visita de obra nº ${numero3(relatorio && relatorio.numero)}</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div></div>`;
+    return `<div style="font-size:7.5px;color:#666;width:100%;padding:0 12mm;font-family:Arial,sans-serif"><div style="display:flex;justify-content:space-between"><span>${esc(nomeProjeto || '')} — ${relatorio ? `Relatório de visita de obra nº ${numero3(relatorio.numero)}` : 'Relatórios de visita de obra'}</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div></div>`;
   }
 
-  const api = { montar, nomeDoArquivo, rodape, notasDe, srcSeguro, CLIMA };
+  const api = { montar, montarVarios, nomeDeVarios, nomeDoArquivo, rodape, notasDe, srcSeguro, CLIMA };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else raiz.ObraRelatorioPdf = api;
 })(typeof window !== 'undefined' ? window : this);
