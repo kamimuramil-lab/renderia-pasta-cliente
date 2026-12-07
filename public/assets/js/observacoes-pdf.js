@@ -104,7 +104,8 @@
     let semImagem = 0;
     await nova();
     await escrever([nomeEscritorio, nomeProjeto].filter(Boolean).join(' · '), { pt: 9, cor: '#6b737d', depois: 1 });
-    await escrever('Observações do cliente', { pt: 17, peso: 700, depois: 4 });
+    await escrever('Observações do cliente', { pt: 17, peso: 700, depois: 1 });
+    await escrever('PDF gerado em ' + new Date().toLocaleDateString('pt-BR'), { pt: 9, cor: '#6b737d', depois: 4 });
     let primeira = true;
     for (const { foto, ambiente } of itens) {
       const urlDaRevisao = (n) => {
@@ -126,7 +127,8 @@
       for (const c of foto.comentarios) {
         n++;
         const quando = new Date(c.criadoEm);
-        const cabecalho = [`${n}.`, Number.isNaN(quando.getTime()) ? '' : quando.toLocaleDateString('pt-BR'), foto.revisao > 1 ? `sobre a ${rotulo(c.revisao)}` : ''].filter(Boolean).join('  ');
+        const comHora = (d) => (Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ''));
+        const cabecalho = [`${n}.`, comHora(quando), c.editadoEm ? `(editada em ${comHora(new Date(c.editadoEm))})` : '', foto.revisao > 1 ? `sobre a ${rotulo(c.revisao)}` : ''].filter(Boolean).join('  ');
         await caber(14);
         await escrever(cabecalho, { pt: 8.5, peso: 700, cor: '#4a525c' });
         const texto = semLinks(c.texto);

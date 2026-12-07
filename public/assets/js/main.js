@@ -578,8 +578,10 @@ function montarListaComentarios(foto) {
   if (!foto.comentarios.length) {
     lista.innerHTML = '<div class="comentario-item">Nenhuma anotação ainda.</div>';
   } else {
+    const podeMudar = !(estado.galeria && estado.galeria.modoEscritorio);
     lista.innerHTML = foto.comentarios.map((c) => `
       <div class="comentario-item">
+        <span class="comentario-revisao">${quandoObs(c.criadoEm)}${c.editadoEm ? ` · editada em ${quandoObs(c.editadoEm)}` : ''}${podeMudar ? `<button type="button" class="hub-doc-apagar" data-obs="editar" data-com="${c.id}">Editar</button><button type="button" class="hub-doc-apagar" data-obs="apagar" data-com="${c.id}">Apagar</button>` : ''}</span>
         ${foto.revisao > 1 ? `<span class="comentario-revisao">Sobre a ${window.RevisoesFoto.rotulo(c.revisao)}</span>` : ''}
         ${c.desenhoUrl ? `<img src="${c.desenhoUrl}" class="miniatura-desenho-comentario">` : ''}
         ${c.texto ? window.TextoComLinks.htmlSite(c.texto) : (c.desenhoUrl ? '(alteração desenhada na imagem)' : '')}
@@ -587,6 +589,28 @@ function montarListaComentarios(foto) {
     `).join('');
   }
 }
+
+const quandoObs = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ''); };
+$('listaComentariosFoto').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-obs]');
+  const foto = estado.fotosCategoriaAtual[estado.indiceAtual];
+  const c = b && foto && foto.comentarios.find((x) => x.id === b.dataset.com);
+  if (!c) return;
+  const endereco = `/api/cliente/${LINK_TOKEN}/fotos/${foto.id}/comentarios/${c.id}`;
+  try {
+    if (b.dataset.obs === 'apagar') {
+      if (!await confirmar('Apagar esta observação?\n\nEla some para você e para o escritório.', { sim: 'Apagar', perigo: true })) return;
+      await chamarAPI(endereco, { method: 'DELETE' });
+      foto.comentarios.splice(foto.comentarios.indexOf(c), 1);
+    } else {
+      const texto = await perguntar('Editar a observação', c.texto || '', { linhas: true, sim: 'Salvar' });
+      if (texto === null) return;
+      const r = await chamarAPI(endereco, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto }) });
+      c.texto = r.comentario.texto; c.editadoEm = r.comentario.editadoEm;
+    }
+    renderizarAprovacaoEComentarios(foto);
+  } catch (err) { avisar('Não consegui salvar\n\n' + err.message); }
+});
 
 $('btnCompararVersao').addEventListener('click', () => window.RevisoesFoto.abrir(estado.fotosCategoriaAtual[estado.indiceAtual]));
 $('btnVerHistorico').addEventListener('click', () => $('modalHistoricoComentarios').classList.remove('hidden'));
@@ -796,8 +820,9 @@ async function entrarSemLogin() {
 (async function iniciarEntrada() {
   const informacoes = aplicarIconePersonalizadoNaTelaDeLogin();
   const entrou = await tentarEntrarComTokenSalvo();
-  if (window.fimDaEntrada) window.fimDaEntrada();
-  if (entrou) return;
-  const info = await informacoes;
-  if (info && info.semLogin && !info.indisponivel) await entrarSemLogin();
+  if (!entrou) {
+    const info = await informacoes;
+    if (info && info.semLogin && !info.indisponivel) await entrarSemLogin();
+  }
+  if (window.fimDaEntrada) window.fimDaEntrada(); // só agora: se a tela de login ainda está lá, é porque precisa entrar
 })();

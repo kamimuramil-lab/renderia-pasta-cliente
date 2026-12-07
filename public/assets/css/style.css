@@ -1323,3 +1323,10 @@ html.entrando body::after{ content:"Abrindo…"; position:fixed; inset:0; displa
 .pin-360 .pin-revisao{ bottom:8px; left:-6px; }
 .planta-aviso-revisao{ display:inline-block; margin-left:8px; padding:1px 9px; border-radius:999px; border:1px solid #2563eb; font-weight:700; }
 .hub-doc-apagar{ background:none; border:0; padding:0; margin-left:10px; color:var(--text); opacity:.65; font:inherit; font-size:11px; text-decoration:underline; cursor:pointer; }
+
+/* orçamentos: opções 01 a 04 */
+.orc-opcoes{ display:flex; flex-wrap:wrap; gap:10px; align-items:stretch; margin:0 0 14px; }
+.orc-opcoes small{ flex-basis:100%; opacity:.7; font-size:11px; }
+.orc-opcao-card{ display:flex; flex-direction:column; gap:2px; padding:10px 16px; border:1px solid var(--line); border-radius:12px; font-size:12px; }
+.orc-opcao-card strong{ font-size:16px; }
+.orc-opcao-tag{ display:inline-block; margin-left:8px; padding:1px 8px; border-radius:999px; border:1px solid var(--destaque); font-size:11px; font-weight:700; vertical-align:middle; }

@@ -977,9 +977,9 @@ app.put('/api/app/galeria/:projetoId/documentos/:docId', exigirSessaoArquiteto, 
 });
 
 // Ordem manual dos documentos (▲▼ no app): recebe os ids na ordem desejada.
-app.delete('/api/app/galeria/:projetoId/documentos/:docId/comentarios/:comId', exigirSessaoArquiteto, (req, res) => {
+app.delete('/api/app/galeria/:projetoId/fotos/:fotoId/versoes/:numero', exigirSessaoArquiteto, async (req, res) => {
   try {
-    galeria.apagarComentarioDoDocumentoPeloArquiteto(CAMINHO_DADOS, req.params.projetoId, req.params.docId, req.params.comId, req.licencaUsuario);
+    await apagarDoArmazenamento(galeria.apagarVersaoAntiga(CAMINHO_DADOS, req.params.projetoId, req.params.fotoId, req.params.numero, req.licencaUsuario));
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ erro: e.message }); }
 });
@@ -1016,6 +1016,7 @@ const rotaOrcAsync = (fn) => async (req, res) => {
 };
 app.get('/api/app/galeria/:projetoId/orcamentos', exigirSessaoArquiteto, exigirRecurso('orcamentos'), rotaOrcAsync(async (req) => { const r = orcLib.lerParaArquiteto(...baseOrc(req), req.licencaUsuario); return Object.assign(r, { itens: await Promise.all(r.itens.map(comUrlDaFoto)) }); }));
 app.put('/api/app/galeria/:projetoId/orcamentos/acesso', exigirSessaoArquiteto, exigirRecurso('orcamentos'), rotaOrc((req) => ({ acesso: orcLib.definirAcesso(...baseOrc(req), req.body || {}, req.licencaUsuario) })));
+app.put('/api/app/galeria/:projetoId/orcamentos/meta', exigirSessaoArquiteto, exigirRecurso('orcamentos'), rotaOrc((req) => ({ meta: orcLib.definirMeta(...baseOrc(req), req.body || {}, req.licencaUsuario) })));
 app.put('/api/app/galeria/:projetoId/orcamentos/ordem', exigirSessaoArquiteto, exigirRecurso('orcamentos'), rotaOrc((req) => { orcLib.reordenarItens(...baseOrc(req), (req.body || {}).ids, req.licencaUsuario); return {}; }));
 // Categorias (separadores): os orçamentos ficam dentro delas
 app.post('/api/app/galeria/:projetoId/orcamentos/categorias', exigirSessaoArquiteto, exigirRecurso('orcamentos'), rotaOrc((req) => ({ categoria: orcLib.adicionarCategoria(...baseOrc(req), req.body || {}, req.licencaUsuario) })));
@@ -1483,12 +1484,21 @@ app.post('/api/cliente/:linkToken/documentos/:docId/comentar', exigirSessaoClien
   } catch (e) { res.status(400).json({ erro: e.message }); }
 });
 
-app.delete('/api/cliente/:linkToken/documentos/:docId/comentarios/:comId', exigirSessaoCliente, exigirQueNaoSejaLeitura, (req, res) => {
+// Editar (PUT) e apagar (DELETE) observações: o cliente nas próprias, pelo link.
+async function mudarObservacao(res, fazer) {
   try {
-    galeria.apagarComentarioDoDocumentoPeloCliente(CAMINHO_DADOS, req.params.linkToken, req.params.docId, req.params.comId);
-    res.json({ ok: true });
+    const r = fazer();
+    if (r.desenhoR2Key) await apagarDoArmazenamento(r.desenhoR2Key);
+    res.json({ ok: true, comentario: r.comentario });
   } catch (e) { res.status(400).json({ erro: e.message }); }
-});
+}
+const textoDoPedido = (req) => (req.method === 'DELETE' ? null : String((req.body || {}).texto || ''));
+['fotos', 'documentos'].forEach((tipo) => ['put', 'delete'].forEach((metodo) => {
+  app[metodo](`/api/cliente/:linkToken/${tipo}/:alvoId/comentarios/:comId`, exigirSessaoCliente, exigirQueNaoSejaLeitura, (req, res) =>
+    mudarObservacao(res, () => galeria.comentarioPeloCliente(CAMINHO_DADOS, req.params.linkToken, { tipo, alvoId: req.params.alvoId, comentarioId: req.params.comId, texto: textoDoPedido(req) })));
+  app[metodo](`/api/app/galeria/:projetoId/${tipo}/:alvoId/comentarios/:comId`, exigirSessaoArquiteto, (req, res) =>
+    mudarObservacao(res, () => galeria.comentarioPeloArquiteto(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario, { tipo, alvoId: req.params.alvoId, comentarioId: req.params.comId, texto: textoDoPedido(req) })));
+}));
 
 app.post('/api/cliente/:linkToken/fotos/:fotoId/aprovar', exigirSessaoCliente, exigirQueNaoSejaLeitura, (req, res) => {
   try {

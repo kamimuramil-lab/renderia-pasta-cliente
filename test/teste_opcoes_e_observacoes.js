@@ -1,0 +1,50 @@
+// Opções/meta dos orçamentos, editar/apagar observações e apagar uma versão antiga (camada de dados).
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const galeria = require('../lib/galeria');
+const orc = require('../lib/orcamentos');
+const { OrcOpcoes } = require('../public/assets/js/orcamentos-opcoes');
+const arq = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'teste-op-')), 'd.json');
+
+galeria.criarOuAtualizarGaleria(arq, { projetoId: 'p1', licencaUsuario: 'arqA', nomeProjeto: 'P', clienteUsuario: 'c', clienteSenha: 'senha1234' }, 'arqA');
+const novo = (item, valor, opcao, categoriaId) => orc.adicionarItem(arq, 'p1', { item, valor, opcao, categoriaId }, 'arqA');
+const a = novo('Marcenaria A', '1000', '1');
+novo('Marcenaria B', '1500', 2, a.categoriaId);
+novo('Pintura', '200', '', null);
+assert.throws(() => novo('x', '1', 7), /Opção inválida/);
+let d = orc.lerParaArquiteto(arq, 'p1', 'arqA');
+assert.deepStrictEqual([OrcOpcoes.usadas(d.itens), OrcOpcoes.total(d.itens, 1), OrcOpcoes.total(d.itens, 2), OrcOpcoes.repetidos(d.itens).length], [[1, 2], 1200, 1700, 0]);
+novo('Marcenaria C', '900', 1, a.categoriaId);
+assert.strictEqual(OrcOpcoes.repetidos(orc.lerParaArquiteto(arq, 'p1', 'arqA').itens).length, 1);
+orc.editarItem(arq, 'p1', a.id, { observacao: 'x' }, 'arqA');
+assert.strictEqual(orc.lerParaArquiteto(arq, 'p1', 'arqA').itens.find((i) => i.id === a.id).opcao, 1, 'editar outro campo mantém a opção');
+assert.strictEqual(orc.definirMeta(arq, 'p1', { meta: '80.000,00' }, 'arqA'), 80000);
+assert.throws(() => orc.definirMeta(arq, 'p1', { meta: '1' }, 'arqB'));
+orc.definirAcesso(arq, 'p1', { usuario: 'o', senha: '1234' }, 'arqA');
+const visao = orc.listarParaCliente(arq, orc.lerParaArquiteto(arq, 'p1', 'arqA').acesso.linkToken);
+assert.ok(!JSON.stringify(visao).includes('80000') && visao.itens.some((i) => i.opcao === 2), 'o cliente vê a opção, nunca a meta');
+console.log('OK - opções, totais, repetidos e meta só do escritório');
+
+const foto = galeria.adicionarFoto(arq, 'p1', { r2Key: 'k1', nomeExibicao: 'Sala', tipo: 'fixa' });
+const link = galeria.lerEstado(arq).galerias[0].linkToken;
+galeria.comentarFoto(arq, link, foto.id, { texto: 'um' });
+const com = () => galeria.lerEstado(arq).galerias[0].fotos[0].comentarios;
+const alvo = { tipo: 'fotos', alvoId: foto.id, comentarioId: com()[0].id };
+galeria.comentarioPeloCliente(arq, link, Object.assign({ texto: 'um editado' }, alvo));
+assert.deepStrictEqual([com()[0].texto, !!com()[0].editadoEm, com()[0].lido], ['um editado', true, false]);
+assert.throws(() => galeria.comentarioPeloCliente(arq, link, Object.assign({ texto: '  ' }, alvo)));
+assert.throws(() => galeria.comentarioPeloArquiteto(arq, 'p1', 'arqB', Object.assign({ texto: null }, alvo)));
+galeria.comentarioPeloArquiteto(arq, 'p1', 'arqA', Object.assign({ texto: null }, alvo));
+assert.strictEqual(com().length, 0);
+assert.ok(!(galeria.lerEstado(arq).galerias[0].avisos || []).some((x) => x.comentarioId === alvo.comentarioId));
+console.log('OK - editar e apagar observação, com posse');
+
+galeria.novaVersaoDaFoto(arq, 'p1', foto.id, { r2Key: 'k2' }, 'arqA');
+galeria.novaVersaoDaFoto(arq, 'p1', foto.id, { r2Key: 'k3' }, 'arqA');
+assert.throws(() => galeria.apagarVersaoAntiga(arq, 'p1', foto.id, 3, 'arqA'), /não encontrada/);
+assert.strictEqual(galeria.apagarVersaoAntiga(arq, 'p1', foto.id, 1, 'arqA'), 'k1');
+const f = galeria.lerEstado(arq).galerias[0].fotos[0];
+assert.deepStrictEqual([f.revisao, f.versoes.map((v) => v.numero), f.r2Key], [3, [2], 'k3']);
+console.log('OK - apagar uma versão antiga');

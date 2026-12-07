@@ -181,7 +181,7 @@
       <div class="orc-c-item ${(item.fotos || []).length ? 'com-foto' : ''}">
         ${miniaturaDoItem(item)}
         <div class="orc-c-texto">
-        <h3>${esc(item.item)}${tagNovidade(item.id)}</h3>
+        <h3>${esc(item.item)}${item.opcao ? `<span class="orc-opcao-tag">${window.OrcOpcoes.rotulo(item.opcao)}</span>` : ''}${tagNovidade(item.id)}</h3>
         ${quem ? `<div class="orc-linha">${quem}</div>` : ''}
         ${fichaDoProduto(item)}
         </div>
@@ -254,6 +254,13 @@
     return `<div class="orc-filtro-barra"><div class="orc-filtro" role="group" aria-label="Filtrar orçamentos">${FILTROS.map((f) => `<button type="button" data-filtro="${f.id}" class="${f.id === filtro ? 'ativo' : ''}" aria-pressed="${f.id === filtro}">${f.nome}</button>`).join('')}</div>${escondidos ? `<span class="orc-filtro-nota">${escondidos} ${escondidos === 1 ? 'orçamento escondido' : 'orçamentos escondidos'} pelo filtro</span>` : ''}</div>`;
   }
 
+  // Quanto fica cada opção (o que não tem opção entra em todas).
+  function resumoDasOpcoes() {
+    const usadas = window.OrcOpcoes.usadas(dados.itens);
+    if (!usadas.length) return '';
+    return `<div class="orc-opcoes">${usadas.map((n) => `<div class="orc-opcao-card"><span>${window.OrcOpcoes.rotulo(n)}</span><strong>${moeda(window.OrcOpcoes.total(dados.itens, n))}</strong></div>`).join('')}<small>Itens sem opção entram em todas. Recusados ficam de fora.</small></div>`;
+  }
+
   function renderizar() {
     const itens = dados.itens;
     const visiveis = itensVisiveis();
@@ -272,7 +279,7 @@
       return `<section class="orc-bloco"><div class="orc-grupo-cab orc-grupo-clicavel" data-cat="${esc(c.id)}" role="button" tabindex="0" aria-expanded="${!fechada}" title="${fechada ? 'Mostrar' : 'Esconder'} os orçamentos desta categoria"><span class="orc-grupo-seta" aria-hidden="true">${fechada ? '▸' : '▾'}</span><span class="orc-grupo-nome">${esc(c.nome)}</span> <span>${doGrupo.length}</span>${temNovo ? '<span class="hub-novo">NOVO</span>' : ''}${sub > 0 ? `<span class="orc-grupo-soma">${moeda(sub)}</span>` : ''}</div>${fechada ? '' : doGrupo.map(linha).join('')}</section>`;
     }).join('');
     const semNada = visiveis.length ? '' : `<div class="orc-filtro-vazio">${filtro === 'so_aprovados' ? 'Ainda não há orçamento aprovado.' : 'Todos os orçamentos já estão aprovados.'} Escolha “Todos” para ver a lista completa.</div>`;
-    $('orcLista').innerHTML = `${avisoDeNovidades()}${barraDoFiltro()}<div class="orc-tabela">
+    $('orcLista').innerHTML = `${avisoDeNovidades()}${resumoDasOpcoes()}${barraDoFiltro()}<div class="orc-tabela">
       <div class="orc-cab"><span>Somar</span><span>Orçamento</span><span class="orc-c-valor">Valor</span><span>Observação</span><span>Decisão</span></div>
       ${grupos}${semNada}
       <div class="orc-totais" id="orcTotais">${totaisHtml()}</div>
@@ -395,5 +402,6 @@
     } catch (e) { /* a tela de login continua com o título genérico */ }
     try { token = localStorage.getItem(CHAVE_TOKEN); } catch (e) { token = null; }
     if (token || semLogin) { try { await carregar(); } catch (e) { sairParaLogin(); } }
+    if (window.fimDaEntrada) window.fimDaEntrada();
   })();
 })();

@@ -29,7 +29,8 @@
     return b;
   }
 
-  function abrir(foto) {
+  // `aoApagar(numero, ehAtual)`: só o programa passa (o cliente não apaga versão).
+  function abrir(foto, { aoApagar } = {}) {
     const versoes = (foto && foto.versoes) || [];
     if (!versoes.length) return;
     fechar();
@@ -40,7 +41,10 @@
     caixa = el('div', 'comparar-versoes');
     const topo = el('div', 'cv-topo');
     const chips = el('div', 'cv-chips');
-    topo.append(chips, botao('cv-fechar', '✕ Fechar', fechar));
+    const direita = el('div', 'cv-chips');
+    if (aoApagar) direita.append(botao('cv-chip', 'Apagar esta versão', () => aoApagar(vendo.numero, vendo === atual)));
+    direita.append(botao('cv-fechar', '✕ Fechar', fechar));
+    topo.append(chips, direita);
     const palco = el('div', 'cv-palco');
     caixa.append(topo, palco);
     document.body.appendChild(caixa);

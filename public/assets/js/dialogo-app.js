@@ -55,8 +55,9 @@
       // "perguntar": campo de texto; devolve o texto (OK/Enter) ou null (Cancelar/Esc/clique fora)
       let campo = null;
       if (tipo === 'perguntar') {
-        campo = doc.createElement('input');
-        campo.type = 'text'; campo.className = 'dlg-app-campo'; campo.value = opcoes.valor == null ? '' : String(opcoes.valor);
+        campo = doc.createElement(opcoes && opcoes.linhas ? 'textarea' : 'input');
+        if (opcoes && opcoes.linhas) { campo.rows = 5; campo.style.resize = 'vertical'; }
+        if (campo.tagName !== 'TEXTAREA') campo.type = 'text'; campo.className = 'dlg-app-campo'; campo.value = opcoes.valor == null ? '' : String(opcoes.valor);
         if (opcoes.maxLength) campo.maxLength = opcoes.maxLength;
         caixa.insertBefore(campo, botoes);
       }
@@ -78,7 +79,7 @@
         if (campo && e.target === campo && !['Escape', 'Enter', 'Tab'].includes(e.key)) return; // digitando no campo
         e.stopImmediatePropagation();
         if (e.key === 'Escape') { e.preventDefault(); cancelar(); }
-        else if (e.key === 'Enter') { e.preventDefault(); const alvo = doc.activeElement && botoes.contains(doc.activeElement) ? doc.activeElement : bSim; alvo.click(); }
+        else if (e.key === 'Enter') { if (campo && campo.tagName === 'TEXTAREA' && e.target === campo) return; e.preventDefault(); const alvo = doc.activeElement && botoes.contains(doc.activeElement) ? doc.activeElement : bSim; alvo.click(); }
         else if (e.key === 'Tab') { const lista = [...(campo ? [campo] : []), ...botoes.querySelectorAll('button')]; const i = lista.indexOf(doc.activeElement); e.preventDefault(); lista[(i + (e.shiftKey ? -1 : 1) + lista.length) % lista.length].focus(); }
       }
       bSim.addEventListener('click', () => fechar(tipo === 'confirmar' ? true : (tipo === 'perguntar' ? campo.value : undefined)));
@@ -86,7 +87,7 @@
       fundo.addEventListener('mousedown', (e) => { if (e.target === fundo) cancelar(); });
       raiz.addEventListener('keydown', teclas, true);
       doc.body.appendChild(fundo);
-      if (campo) { campo.focus(); campo.select(); } else (perigo && bNao ? bNao : bSim).focus();
+      if (campo) { campo.focus(); if (campo.tagName === 'TEXTAREA') campo.setSelectionRange(campo.value.length, campo.value.length); else campo.select(); } else (perigo && bNao ? bNao : bSim).focus();
     }));
     fila = vez.catch(() => {});
     return vez;

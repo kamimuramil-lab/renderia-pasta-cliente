@@ -221,6 +221,7 @@
 
   // Anotações do cliente na planta original e no projeto conceitual. No modo escritório (só leitura) aparece a lista, sem o campo de escrever.
   const anotacoesAbertas = new Set();
+  const quando = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ''); };
   function anotacoesDoDocumento(d) {
     const lista = d.comentarios || [];
     const soLeitura = !!(galeriaAtual && galeriaAtual.modoEscritorio);
@@ -228,7 +229,7 @@
     const aberta = anotacoesAbertas.has(d.id);
     const botao = `<button type="button" class="hub-doc-anotar" data-anotar="${esc(d.id)}" aria-expanded="${aberta}">${lista.length ? `Anotações (${lista.length})` : 'Escrever uma anotação'}</button>`;
     if (!aberta) return `<div class="hub-doc-anotacoes">${botao}</div>`;
-    const itens = lista.map((c) => `<div class="comentario-item"><span class="comentario-revisao">${esc(new Date(c.criadoEm).toLocaleDateString('pt-BR'))}${soLeitura ? '' : `<button type="button" class="hub-doc-apagar" data-apagar-anotacao="${esc(c.id)}" data-doc="${esc(d.id)}">Apagar</button>`}</span>${window.TextoComLinks.htmlSite(c.texto)}</div>`).join('');
+    const itens = lista.map((c) => `<div class="comentario-item"><span class="comentario-revisao">${esc(quando(c.criadoEm))}${c.editadoEm ? ` · editada em ${esc(quando(c.editadoEm))}` : ''}${soLeitura ? '' : `<button type="button" class="hub-doc-apagar" data-editar-anotacao="${esc(c.id)}" data-doc="${esc(d.id)}">Editar</button><button type="button" class="hub-doc-apagar" data-apagar-anotacao="${esc(c.id)}" data-doc="${esc(d.id)}">Apagar</button>`}</span>${window.TextoComLinks.htmlSite(c.texto)}</div>`).join('');
     const campo = soLeitura ? '' : `<div class="hub-doc-escrever"><textarea rows="2" maxlength="2000" placeholder="O que você quer comentar ou mudar neste projeto?" aria-label="Sua anotação"></textarea><button type="button" class="hub-doc-abrir" data-enviar-anotacao="${esc(d.id)}">Enviar</button></div>`;
     return `<div class="hub-doc-anotacoes">${botao}${itens}${campo}</div>`;
   }
@@ -508,6 +509,19 @@
       const id = abrirLista.dataset.anotar;
       if (anotacoesAbertas.has(id)) anotacoesAbertas.delete(id); else anotacoesAbertas.add(id);
       renderizarSecao();
+      return;
+    }
+    const editarMsg = e.target.closest('[data-editar-anotacao]');
+    if (editarMsg) {
+      const d = hubDe(galeriaAtual).documentos.find((x) => x.id === editarMsg.dataset.doc);
+      const c = (d.comentarios || []).find((x) => x.id === editarMsg.dataset.editarAnotacao);
+      const texto = await perguntar('Editar a anotação', c.texto, { linhas: true, sim: 'Salvar' });
+      if (texto === null) return;
+      try {
+        const r = await chamarAPI(`/api/cliente/${LINK_TOKEN}/documentos/${d.id}/comentarios/${c.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto }) });
+        c.texto = r.comentario.texto; c.editadoEm = r.comentario.editadoEm;
+        renderizarSecao();
+      } catch (err) { avisar('Não consegui salvar a anotação' + '\n\n' + err.message); }
       return;
     }
     const apagar = e.target.closest('[data-apagar-anotacao]');
