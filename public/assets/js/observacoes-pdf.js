@@ -24,6 +24,13 @@
       .map((f) => ({ foto: f, ambiente: (cats[posicao(f)] || {}).nome || '' }));
   }
 
+  // Dias em que o cliente escreveu, para mostrar na lista de escolha: um, vários ou o intervalo.
+  function diasDasObservacoes(comentarios) {
+    const dias = [...new Set([...(comentarios || [])].map((c) => new Date(c.criadoEm)).filter((d) => !Number.isNaN(d.getTime())).sort((a, b) => a - b).map((d) => d.toLocaleDateString('pt-BR')))];
+    if (dias.length > 3) return `de ${dias[0]} a ${dias[dias.length - 1]}`;
+    return dias.join(', ');
+  }
+
   const nomeDoArquivo = (projeto) => `${projeto || 'Projeto'} - Observações do cliente`.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) + '.pdf';
 
   async function carregarImagem(url) {
@@ -174,7 +181,9 @@
       const marca = el('input', 'width:18px;height:18px;flex-shrink:0;');
       marca.type = 'checkbox'; marca.checked = true;
       const n = item.foto.comentarios.length;
-      rotuloLinha.append(marca, el('span', '', `${[item.ambiente, item.foto.nomeExibicao || 'Imagem'].filter(Boolean).join(' — ')} · ${n} ${n === 1 ? 'observação' : 'observações'}`));
+      const textos = el('span', '', `${[item.ambiente, item.foto.nomeExibicao || 'Imagem'].filter(Boolean).join(' — ')} · ${n} ${n === 1 ? 'observação' : 'observações'}`);
+      textos.append(el('small', 'display:block;opacity:.7;font-size:12px;', diasDasObservacoes(item.foto.comentarios)));
+      rotuloLinha.append(marca, textos);
       lista.append(rotuloLinha);
       return marca;
     });
@@ -213,5 +222,5 @@
     document.body.appendChild(fundo);
   }
 
-  raiz.ObservacoesPdf = { abrir, gerar, semLinks, fotosComObservacoes, nomeDoArquivo };
+  raiz.ObservacoesPdf = { diasDasObservacoes, abrir, gerar, semLinks, fotosComObservacoes, nomeDoArquivo };
 })(typeof window !== 'undefined' ? window : module.exports);
