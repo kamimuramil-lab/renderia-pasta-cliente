@@ -5,9 +5,9 @@
 .pp-chips{ display:flex; flex-wrap:wrap; gap:8px; }
 .pp-chip{ min-height:42px; padding:8px 14px; font:inherit; font-size:14px; font-weight:600; color:var(--texto); background:transparent; border:1px solid var(--linha); border-radius:22px; }
 .pp-chip.on{ background:var(--destaque); border-color:var(--destaque); color:var(--sobre-destaque); }
-.pp-fotos{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; max-height:360px; overflow:auto; }
-.pp-foto{ position:relative; aspect-ratio:1; padding:0; border:2px solid transparent; border-radius:10px; overflow:hidden; background:var(--fundo); }
-.pp-foto img{ width:100%; height:100%; object-fit:cover; display:block; }
+.pp-fotos{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; max-height:360px; overflow:auto; grid-auto-rows:max-content; align-content:start; }
+.pp-foto{ position:relative; display:block; width:100%; height:0; padding:0 0 100% 0; border:2px solid transparent; border-radius:10px; overflow:hidden; background:var(--fundo); }
+.pp-foto img{ position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; display:block; }
 .pp-foto.on{ border-color:var(--destaque); }
 .pp-foto b{ position:absolute; top:4px; right:4px; width:24px; height:24px; line-height:24px; border-radius:50%; background:var(--destaque); color:var(--sobre-destaque); font-size:13px; }
 .pp-check{ display:flex; align-items:center; gap:8px; margin:12px 0; font-size:14px; color:var(--texto); }
@@ -21,5 +21,10 @@ select{ display:block; width:100%; margin:4px 0 10px; min-height:48px; padding:1
 .pp-imagens figure{ flex:0 0 78%; margin:0; scroll-snap-align:start; }
 .pp-imagens img{ width:100%; display:block; border-radius:10px; }
 .pp-imagens figcaption{ font-size:13px; color:var(--apagado); margin-top:4px; }
+.pp-andando{ display:flex; align-items:center; gap:10px; margin-top:12px; padding:12px; border:1px solid var(--linha); border-radius:12px; font-size:14px; }
+.pp-andando.escondido{ display:none; }
+.pp-roda{ flex:none; width:20px; height:20px; border:3px solid var(--linha); border-top-color:var(--texto); border-radius:50%; animation:pp-gira .9s linear infinite; }
+@keyframes pp-gira{ to{ transform:rotate(360deg); } }
+.pp-andando button{ margin-left:auto; min-height:38px; padding:6px 12px; font:inherit; font-size:13px; font-weight:600; color:var(--texto); background:transparent; border:1px solid var(--linha); border-radius:10px; }
 .pp-legenda{ width:100%; min-height:130px; }
 .pp-acoes{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }

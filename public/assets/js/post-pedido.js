@@ -68,7 +68,20 @@
     if (modelos().some((m) => m.id === atualM)) $('selModelo').value = atualM;
     desenharPreco();
     $('btnPedir').disabled = ui.enviando || !ui.fotos.length || !provedores.length;
+    $('btnPedir').textContent = ui.enviando ? 'Enviando o pedido…' : 'Pedir post';
+    mostrarAndamento();
   }
+  function mostrarAndamento() {
+    const meu = ui.dados.pedidos.find((p) => p.id === ui.meuPedido);
+    const aberto = ui.dados.pedidos.find((p) => p.estado === 'fazendo' || p.estado === 'esperando');
+    const p = aberto || meu;
+    $('andando').classList.toggle('escondido', !p);
+    if (!p) return;
+    $('textoAndando').textContent = p.estado === 'fazendo' ? p.andamento || 'Gerando…'
+      : (p.estado === 'esperando' ? 'Pedido enviado. Esperando o computador pegar (até 1 minuto)…' : (p.estado === 'pronto' ? 'Seu post está pronto.' : 'O pedido não deu certo.'));
+    $('andando').querySelector('.pp-roda').classList.toggle('escondido', !aberto);
+  }
+  const verPedido = () => { const c = $('pedidos').querySelector('[data-id]'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   function desenharFotos() {
     $('fotos').innerHTML = ui.dados.fotos.length
       ? ui.dados.fotos.map((f) => `<button type="button" class="pp-foto" data-foto="${esc(f.id)}" aria-label="${esc(f.nome || 'Foto')}"><img src="${esc(f.url)}" alt="" loading="lazy" crossorigin="anonymous"><b class="escondido"></b></button>`).join('')
@@ -80,14 +93,14 @@
     const r = p.resultado;
     const texto = r ? [r.legenda, (r.hashtags || []).join(' ')].filter(Boolean).join('\n\n') : '';
     return `<article class="caixa pp-pedido" data-id="${esc(p.id)}">
-      <h2>${ESTADOS[p.estado] || p.estado} <small>${quando}</small></h2>
+      <h2>${p.estado === 'fazendo' || p.estado === 'esperando' ? '<span class="pp-roda" aria-hidden="true"></span> ' : ''}${ESTADOS[p.estado] || p.estado} <small>${quando}</small></h2>
       ${p.estado === 'fazendo' ? `<p class="pp-aviso">${esc(p.andamento)} (${esc(p.computador)})</p>` : ''}
       ${p.estado === 'esperando' ? `<p class="pp-aviso">${esc(p.andamento || 'Será feito assim que um computador com o RENDERIA aberto pegar o pedido (até 1 minuto).')}</p>` : ''}
       ${p.estado === 'erro' ? `<p class="pp-erro">${esc(p.erro)}</p>` : ''}
       ${p.imagens.length ? `<div class="pp-imagens">${p.imagens.map((i, n) => `<figure><img src="${esc(i.url)}" alt="Imagem ${n + 1} do post" crossorigin="anonymous">${i.frase ? `<figcaption>${esc(i.frase)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
       ${r ? `<textarea class="pp-legenda" aria-label="Legenda">${esc(texto)}</textarea>
         ${(r.avisos || []).map((a) => `<p class="pp-aviso">${esc(a)}</p>`).join('')}
-        ${r.custoBRL ? `<p class="pp-aviso">Gasto: R$ ${r.custoBRL.toFixed(2).replace('.', ',')} em imagens</p>` : ''}` : ''}
+        ${r.custoBRL ? `<p class="pp-aviso">Custo deste post no Google: R$ ${r.custoBRL.toFixed(2).replace('.', ',')}</p>` : ''}` : ''}
       <div class="pp-acoes">
         ${r ? '<button type="button" class="botao botao-principal" data-acao="compartilhar">Compartilhar imagens</button><button type="button" class="botao" data-acao="copiar">Copiar legenda</button>' : ''}
         ${p.estado === 'erro' ? '<button type="button" class="botao botao-principal" data-acao="repetir">Tentar de novo</button>' : ''}
@@ -147,6 +160,7 @@
     else window.avisar(`Este post leva no máximo ${maximo()} fotos. Desmarque uma ou aumente a quantidade.`);
     desenharFormulario();
   });
+  $('btnVerPedido').addEventListener('click', verPedido);
   $('selProvedor').addEventListener('change', desenharFormulario);
   $('selModelo').addEventListener('change', desenharPreco);
   $('btnPedir').addEventListener('click', async () => {
@@ -154,13 +168,13 @@
     if (!(await window.confirmar(`Pedir este post?\n\n${aviso}`, { sim: 'Pedir' }))) return;
     ui.enviando = true; desenharFormulario();
     try {
-      await chamar('POST', '', {
+      const novo = await chamar('POST', '', {
         chave: ui.chave, fotoIds: ui.fotos, formato: ui.formato, quantidade: maximo(), proporcao: ui.proporcao,
         capa: $('chkCapa').checked, provedor: $('selProvedor').value, modelo: $('selModelo').value, observacoes: $('observacoes').value
       });
+      ui.meuPedido = novo.id;
       ui.chave = novaChave(); ui.fotos = []; $('observacoes').value = '';
       await atualizar(true);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) { window.avisar(e.message); }
     finally { ui.enviando = false; if (ui.dados) desenharFormulario(); }
   });
