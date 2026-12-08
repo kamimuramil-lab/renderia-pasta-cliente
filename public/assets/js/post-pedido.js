@@ -11,7 +11,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const novaChave = () => 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
-  const ui = { dados: null, formato: 'carrossel', quantidade: 3, proporcao: '4:5', fotos: [], chave: novaChave(), retrato: '', enviando: false, arquivos: new Map(), timer: null };
+  const ui = { dados: null, formato: 'carrossel', quantidade: 3, proporcao: '4:5', fotos: [], chave: novaChave(), retrato: '', enviando: false, arquivos: new Map(), timer: null, aba: null };
 
   function erroGeral(texto, entrar) {
     $('tela').classList.add('escondido');
@@ -81,29 +81,44 @@
       : (p.estado === 'esperando' ? 'Pedido enviado. Esperando o computador pegar (até 1 minuto)…' : (p.estado === 'pronto' ? 'Seu post está pronto.' : 'O pedido não deu certo.'));
     $('andando').querySelector('.pp-roda').classList.toggle('escondido', !aberto);
   }
-  const verPedido = () => { const c = $('pedidos').querySelector('[data-id]'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  function mostrarAba(aba) {
+    ui.aba = aba;
+    $('abaProntos').classList.toggle('escondido', aba !== 'prontos');
+    $('abaNovo').classList.toggle('escondido', aba !== 'novo');
+    document.querySelectorAll('[data-aba]').forEach((b) => { b.classList.toggle('on', b.dataset.aba === aba); b.setAttribute('aria-pressed', b.dataset.aba === aba); });
+  }
+  const verPedido = () => { mostrarAba('prontos'); const c = $('pedidos').querySelector('[data-id]'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   function desenharFotos() {
     $('fotos').innerHTML = ui.dados.fotos.length
       ? ui.dados.fotos.map((f) => `<button type="button" class="pp-foto" data-foto="${esc(f.id)}" aria-label="${esc(f.nome || 'Foto')}"><img src="${esc(f.url)}" alt="" loading="lazy" crossorigin="anonymous"><b class="escondido"></b></button>`).join('')
       : '<p class="dica">Ainda não há fotos na Pasta do Cliente deste projeto. Envie pelo RENDERIA no computador.</p>';
   }
 
+  const doPostPronto = (p) => ({
+    id: p.id, estado: 'pronto', criadoEm: p.criadoEm, naNuvem: true, andamento: '', erro: '',
+    imagens: p.itens,
+    resultado: { legenda: p.legenda, hashtags: p.hashtags, custoBRL: p.custoBRL, avisos: [] }
+  });
+  const cartoes = () => ui.dados.pedidos.concat((ui.dados.posts || []).map(doPostPronto)).sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+
   function cartaoDoPedido(p) {
     const quando = new Date(p.criadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     const r = p.resultado;
     const texto = r ? [r.legenda, (r.hashtags || []).join(' ')].filter(Boolean).join('\n\n') : '';
-    return `<article class="caixa pp-pedido" data-id="${esc(p.id)}">
-      <h2>${p.estado === 'fazendo' || p.estado === 'esperando' ? '<span class="pp-roda" aria-hidden="true"></span> ' : ''}${ESTADOS[p.estado] || p.estado} <small>${quando}</small></h2>
+    const refazer = p.tipo === 'refazer';
+    const nomeDoEstado = refazer ? (p.estado === 'erro' ? `Não refez a imagem ${p.numero}` : `Refazendo a imagem ${p.numero}`) : (ESTADOS[p.estado] || p.estado);
+    return `<article class="caixa pp-pedido" data-id="${esc(p.id)}"${p.naNuvem ? ' data-nuvem="1"' : ''}>
+      <h2>${p.estado === 'fazendo' || p.estado === 'esperando' ? '<span class="pp-roda" aria-hidden="true"></span> ' : ''}${nomeDoEstado} <small>${quando}</small></h2>
       ${p.estado === 'fazendo' ? `<p class="pp-aviso">${esc(p.andamento)} (${esc(p.computador)})</p>` : ''}
       ${p.estado === 'esperando' ? `<p class="pp-aviso">${esc(p.andamento || 'Será feito assim que um computador com o RENDERIA aberto pegar o pedido (até 1 minuto).')}</p>` : ''}
       ${p.estado === 'erro' ? `<p class="pp-erro">${esc(p.erro)}</p>` : ''}
-      ${p.imagens.length ? `<div class="pp-imagens">${p.imagens.map((i, n) => `<figure><img src="${esc(i.url)}" alt="Imagem ${n + 1} do post" crossorigin="anonymous">${i.frase ? `<figcaption>${esc(i.frase)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
+      ${p.imagens.length ? `<div class="pp-imagens">${p.imagens.map((i, n) => `<figure>${i.tipo === 'video' ? `<video src="${esc(i.url)}" controls playsinline preload="metadata"></video>` : `<img src="${esc(i.url)}" alt="Imagem ${n + 1} do post" crossorigin="anonymous">`}${i.frase ? `<figcaption>${esc(i.frase)}</figcaption>` : ''}<div class="pp-por-foto">${i.frase ? `<button type="button" data-acao="copiar-frase" data-n="${n}">Copiar frase</button>` : ''}${p.naNuvem && i.refazivel ? `<button type="button" data-acao="refazer" data-n="${n}">Refazer imagem</button>` : ''}</div></figure>`).join('')}</div>` : ''}
       ${r ? `<textarea class="pp-legenda" aria-label="Legenda">${esc(texto)}</textarea>
         ${(r.avisos || []).map((a) => `<p class="pp-aviso">${esc(a)}</p>`).join('')}
         ${r.custoBRL ? `<p class="pp-aviso">Custo deste post no Google: R$ ${r.custoBRL.toFixed(2).replace('.', ',')}</p>` : ''}` : ''}
       <div class="pp-acoes">
-        ${r ? '<button type="button" class="botao botao-principal" data-acao="compartilhar">Compartilhar imagens</button><button type="button" class="botao" data-acao="copiar">Copiar legenda</button>' : ''}
-        ${p.estado === 'erro' ? '<button type="button" class="botao botao-principal" data-acao="repetir">Tentar de novo</button>' : ''}
+        ${r ? `<button type="button" class="botao botao-principal" data-acao="compartilhar">${p.imagens.some((i) => i.tipo === 'video') ? 'Compartilhar vídeos' : 'Compartilhar imagens'}</button><button type="button" class="botao" data-acao="copiar">Copiar legenda</button>` : ''}
+        ${p.estado === 'erro' && !refazer ? '<button type="button" class="botao botao-principal" data-acao="repetir">Tentar de novo</button>' : ''}
         <button type="button" class="botao" data-acao="excluir">${p.estado === 'esperando' || p.estado === 'fazendo' ? 'Cancelar pedido' : 'Excluir'}</button>
       </div>
     </article>`;
@@ -115,7 +130,8 @@
     Promise.all(p.imagens.map(async (i, n) => {
       const r = await fetch(i.url, { cache: 'no-store' });
       if (!r.ok) throw new Error('falhou');
-      return new File([await r.blob()], `post-${n + 1}.jpg`, { type: 'image/jpeg' });
+      const video = i.tipo === 'video';
+      return new File([await r.blob()], `post-${n + 1}.${video ? 'mp4' : 'jpg'}`, { type: video ? 'video/mp4' : 'image/jpeg' });
     })).then((a) => ui.arquivos.set(p.id, a)).catch(() => ui.arquivos.delete(p.id));
   }
 
@@ -131,14 +147,19 @@
         : (dados.computadores.online ? 'Há computador no ar, mas sem a pasta deste projeto.' : 'Nenhum computador com o RENDERIA aberto agora. O pedido fica esperando.');
       $('computador').classList.toggle('ok', !!aptos.length);
       // só redesenha o que mudou (os endereços temporários mudam a cada pergunta e não contam)
-      const retrato = JSON.stringify([dados.pedidos.map((p) => [p.id, p.estado, p.andamento, p.erro, p.imagens.length]), dados.fotos.map((f) => f.id)]);
+      const versoes = JSON.stringify(dados.posts || [], (k, v) => (k === 'url' ? undefined : v));
+      if (versoes !== ui.versoes) { ui.versoes = versoes; (dados.posts || []).forEach((p) => ui.arquivos.delete(p.id)); }
+      const retrato = JSON.stringify([cartoes().map((p) => [p.id, p.estado, p.andamento, p.erro, p.imagens.length, p.imagens.map((i) => i.nome), p.resultado && p.resultado.legenda]), dados.fotos.map((f) => f.id)]);
       if (forcar || retrato !== ui.retrato) {
         const fotosMudaram = !ui.retrato || JSON.stringify(JSON.parse(ui.retrato)[1]) !== JSON.stringify(dados.fotos.map((f) => f.id));
         ui.retrato = retrato;
-        $('pedidos').innerHTML = dados.pedidos.map(cartaoDoPedido).join('');
+        $('pedidos').innerHTML = cartoes().map(cartaoDoPedido).join('');
+        $('semPosts').classList.toggle('escondido', !!cartoes().length);
         if (fotosMudaram) desenharFotos();
       }
-      dados.pedidos.forEach(prepararArquivos);
+      // os arquivos baixam só dos mais novos (os outros, quando a pessoa tocar em compartilhar)
+      cartoes().slice(0, 3).forEach(prepararArquivos);
+      if (!ui.aba) mostrarAba(cartoes().length ? 'prontos' : 'novo');
       desenharFormulario();
     } catch (e) {
       if (e.status === 401) erroGeral('Entre no dashboard para pedir um post.', true);
@@ -161,6 +182,7 @@
     desenharFormulario();
   });
   $('btnVerPedido').addEventListener('click', verPedido);
+  document.querySelector('.pp-abas').addEventListener('click', (e) => { const b = e.target.closest('[data-aba]'); if (b) mostrarAba(b.dataset.aba); });
   $('selProvedor').addEventListener('change', desenharFormulario);
   $('selModelo').addEventListener('change', desenharPreco);
   $('btnPedir').addEventListener('click', async () => {
@@ -188,15 +210,34 @@
       if (acao === 'copiar') {
         await navigator.clipboard.writeText(cartao.querySelector('.pp-legenda').value);
         b.textContent = 'Copiada';
+      } else if (acao === 'copiar-frase') {
+        await navigator.clipboard.writeText(cartoes().find((p) => p.id === id).imagens[Number(b.dataset.n)].frase);
+        b.textContent = 'Frase copiada';
+      } else if (acao === 'refazer') {
+        const item = cartoes().find((p) => p.id === id).imagens[Number(b.dataset.n)];
+        const m = modelos().find((x) => x.id === $('selModelo').value);
+        if (!m) { window.avisar('Nenhum computador com o RENDERIA aberto agora para refazer.'); return; }
+        const custo = $('selProvedor').value === 'magnific' ? 'Gasta créditos da Magnific.' : (m.brl === null ? 'Gasta créditos do Google.' : `Custa até R$ ${m.brl.toFixed(2).replace('.', ',')}.`);
+        if (!(await window.confirmar(`Refazer a imagem ${Number(b.dataset.n) + 1}?\n\nCom ${m.nome}. ${custo} A imagem atual é substituída.`, { sim: 'Refazer' }))) return;
+        await chamar('POST', `/pronto/${encodeURIComponent(id)}/refazer`, { nome: item.nome, provedor: $('selProvedor').value, modelo: m.id });
+        await atualizar(true);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (acao === 'compartilhar') {
         const arquivos = ui.arquivos.get(id);
-        if (!arquivos) { window.avisar('As imagens ainda estão baixando. Toque de novo em alguns segundos.'); return; }
+        if (!arquivos) { prepararArquivos(cartoes().find((p) => p.id === id)); window.avisar('As imagens ainda estão baixando. Toque de novo em alguns segundos.'); return; }
         if (navigator.canShare && navigator.canShare({ files: arquivos })) await navigator.share({ files: arquivos });
         else arquivos.forEach((f) => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); URL.revokeObjectURL(a.href); });
       } else if (acao === 'repetir') {
         await chamar('POST', `/${encodeURIComponent(id)}/repetir`, {});
         await atualizar(true);
       } else if (acao === 'excluir') {
+        if (cartao.dataset.nuvem) {
+          if (!(await window.confirmar('Excluir este post?\n\nEle sai da nuvem. Continua guardado no computador.', { sim: 'Excluir', perigo: true }))) return;
+          await chamar('DELETE', `/pronto/${encodeURIComponent(id)}`);
+          ui.arquivos.delete(id);
+          await atualizar(true);
+          return;
+        }
         if (!(await window.confirmar('Excluir este pedido?\n\nAs imagens saem da nuvem. O post continua guardado no computador que o fez.', { sim: 'Excluir', perigo: true }))) return;
         await chamar('DELETE', `/${encodeURIComponent(id)}`);
         ui.arquivos.delete(id);

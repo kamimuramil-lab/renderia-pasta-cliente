@@ -29,9 +29,13 @@
 
   <div id="tela" class="escondido">
     <p class="pp-computador" id="computador" role="status"></p>
-    <section id="pedidos"></section>
+    <nav class="pp-abas" aria-label="Posts"><button type="button" data-aba="prontos">Posts prontos</button><button type="button" data-aba="novo">Novo post</button></nav>
+    <div id="abaProntos">
+      <section id="pedidos"></section>
+      <p class="dica escondido" id="semPosts">Nenhum post pronto ainda. Os posts feitos no computador aparecem aqui.</p>
+    </div>
 
-    <section class="caixa">
+    <section class="caixa escondido" id="abaNovo">
       <h2>Novo post</h2>
       <div class="pp-chips" id="chipsFormato"></div>
       <div id="blocoQuantidade"><p class="pp-rotulo">Imagens no carrossel</p><div class="pp-chips" id="chipsQuantidade"></div></div>

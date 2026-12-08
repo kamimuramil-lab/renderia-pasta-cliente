@@ -28,3 +28,11 @@ select{ display:block; width:100%; margin:4px 0 10px; min-height:48px; padding:1
 .pp-andando button{ margin-left:auto; min-height:38px; padding:6px 12px; font:inherit; font-size:13px; font-weight:600; color:var(--texto); background:transparent; border:1px solid var(--linha); border-radius:10px; }
 .pp-legenda{ width:100%; min-height:130px; }
 .pp-acoes{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }
+
+.pp-abas{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:0 0 12px; }
+.pp-abas button{ font:inherit; font-size:14px; font-weight:600; padding:11px 8px; border-radius:10px; border:1px solid rgba(127,127,127,.35); background:transparent; color:inherit; }
+.pp-abas button.on{ background:rgba(127,127,127,.28); border-color:currentColor; }
+.pp-imagens video{ width:100%; border-radius:8px; display:block; }
+.pp-por-foto{ display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+.pp-por-foto button{ flex:1; font:inherit; font-size:13px; font-weight:600; padding:10px 8px; border-radius:9px; border:1px solid rgba(127,127,127,.4); background:transparent; color:inherit; white-space:nowrap; }
+.pp-imagens{ padding-bottom:10px; }

@@ -13,6 +13,7 @@ const orcLib = require('./lib/orcamentos');
 const memLib = require('./lib/memorial');
 const dashLib = require('./lib/dashboard');
 const pedidosLib = require('./lib/pedidos-post');
+const postsNuvem = require('./lib/posts-nuvem');
 const enviosLib = require('./lib/envios-obra');
 const acompLib = require('./lib/acompanhamento');
 const obraLib = require('./lib/obra');
@@ -1495,6 +1496,7 @@ app.get('/api/cliente/:linkToken/galeria', exigirSessaoCliente, async (req, res)
     resultado.fotos = resultado.fotos.filter((f) => !f.arquivada); // cliente nunca vê arquivadas
     delete resultado.meta; // etiquetas do dashboard (arquitetos etc.) são do escritório
     delete resultado.pedidosPost; // posts do escritório
+    delete resultado.postsNuvem; delete resultado.postsNuvemExcluidos;
     delete resultado.clienteUsuario; // a página não usa; com o login desligado quem só tem o link não deve ficar sabendo o usuário
     delete resultado.exigirLogin;
     if (req.semLogin) resultado.semLogin = true;
@@ -2163,11 +2165,19 @@ app.get('/post', (req, res) => res.sendFile(path.join(__dirname, 'public', 'post
 app.get(BASE_PEDIDO, ...portasDoPedido, rotaEnvio(async (req) => {
   const r = pedidosLib.ler(CAMINHO_DADOS, req.licencaConta, req.params.projetoId);
   r.fotos = await Promise.all(r.fotos.map(async ({ r2Key, ...f }) => ({ ...f, url: await storage.urlTemporaria(r2Key) })));
+  r.posts = await Promise.all(postsNuvem.listar(CAMINHO_DADOS, req.licencaConta, req.params.projetoId).map(async ({ arquivos, publicado, ...p }) => ({
+    ...p, itens: await Promise.all(arquivos.map(async ({ r2Key, ...a }) => ({ ...a, url: await storage.urlTemporaria(r2Key) })))
+  })));
   r.pedidos = await Promise.all(r.pedidos.map(async (p) => ({ ...p, imagens: await Promise.all(p.imagens.map(async ({ r2Key, ...i }) => ({ ...i, url: await storage.urlTemporaria(r2Key) }))) })));
   return r;
 }));
 app.post(BASE_PEDIDO, ...portasDoPedido, rotaEnvio((req) => ({ id: pedidosLib.criar(CAMINHO_DADOS, req.params.projetoId, req.body, req.licencaConta).id })));
 app.post(`${BASE_PEDIDO}/:pedidoId/repetir`, ...portasDoPedido, rotaEnvio((req) => ({ id: pedidosLib.repetir(CAMINHO_DADOS, req.licencaConta, req.params.projetoId, req.params.pedidoId).id })));
+app.post(`${BASE_PEDIDO}/pronto/:postId/refazer`, ...portasDoPedido, rotaEnvio((req) => ({ id: pedidosLib.criarRefazer(CAMINHO_DADOS, req.params.projetoId, req.params.postId, req.body, req.licencaConta).id })));
+app.delete(`${BASE_PEDIDO}/pronto/:postId`, ...portasDoPedido, rotaEnvio(async (req) => {
+  for (const k of postsNuvem.excluir(CAMINHO_DADOS, req.licencaConta, req.params.projetoId, req.params.postId)) await apagarDoArmazenamento(k);
+  return {};
+}));
 app.delete(`${BASE_PEDIDO}/:pedidoId`, ...portasDoPedido, rotaEnvio(async (req) => {
   for (const k of pedidosLib.excluir(CAMINHO_DADOS, req.licencaConta, req.params.projetoId, req.params.pedidoId)) await apagarDoArmazenamento(k);
   return {};
@@ -2193,8 +2203,35 @@ app.post(`${BASE_ATENDER}/:projetoId/:pedidoId/imagens`, ...portasDoComputador, 
 }));
 ['concluir', 'falhar'].forEach((acao) => app.post(`${BASE_ATENDER}/:projetoId/:pedidoId/${acao}`, ...portasDoComputador, rotaEnvio(async (req) => {
   const r = pedidosLib[acao](CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, req.params.pedidoId, req.body);
+  if (acao === 'concluir') r.apagar.push(...postsNuvem.limparPedidoJaPublicado(CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, r.pedido.postId));
   for (const k of r.apagar) await apagarDoArmazenamento(k);
   return {};
 })));
+
+// posts prontos enviados pelo computador
+const BASE_NUVEM = '/api/app/galeria/:projetoId/posts-nuvem/:postId';
+const uploadDoPost = multer({ storage: multer.memoryStorage(), limits: { fileSize: postsNuvem.LIMITE_BYTES_ARQUIVO } });
+app.post(`${BASE_NUVEM}/arquivos`, ...portasDoComputador, uploadDoPost.single('arquivo'), exigirEspacoDoArquiteto, rotaEnvio(async (req) => {
+  const buf = req.file && req.file.buffer;
+  const video = !!buf && buf.length > 12 && buf.toString('ascii', 4, 8) === 'ftyp';
+  if (!buf || !(video || ehJpeg(buf))) throw new postsNuvem.ErroPostNuvem('O arquivo do post precisa ser JPEG ou MP4.');
+  const { projetoId, postId } = req.params;
+  galeria.exigirGaleriaDaLicenca(galeria.lerEstado(CAMINHO_DADOS), projetoId, req.licencaUsuario); // posse antes de gravar
+  const chave = `posts-nuvem/${crypto.randomBytes(16).toString('hex')}.${video ? 'mp4' : 'jpg'}`;
+  await storage.salvarArquivo(chave, buf, video ? 'video/mp4' : 'image/jpeg');
+  let antiga;
+  try { antiga = postsNuvem.guardarArquivo(CAMINHO_DADOS, req.licencaUsuario, projetoId, postId, { nome: req.body.nome, tipo: video ? 'video' : 'imagem', r2Key: chave }); }
+  catch (e) { await apagarDoArmazenamento(chave); throw e; }
+  await apagarDoArmazenamento(antiga);
+  return {};
+}));
+app.put(BASE_NUVEM, ...portasDoComputador, rotaEnvio(async (req) => {
+  for (const k of postsNuvem.publicar(CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, req.params.postId, req.body)) await apagarDoArmazenamento(k);
+  return {};
+}));
+app.delete(BASE_NUVEM, ...portasDoComputador, rotaEnvio(async (req) => {
+  for (const k of postsNuvem.excluir(CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, req.params.postId)) await apagarDoArmazenamento(k);
+  return {};
+}));
 
 app.listen(PORTA, () => console.log(`Servidor da Pasta do Cliente rodando na porta ${PORTA}`));
