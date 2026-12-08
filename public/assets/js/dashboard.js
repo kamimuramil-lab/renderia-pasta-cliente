@@ -106,7 +106,18 @@
   }
   // ---------- dados e filtros ----------
   let carregadoEm = 0;
+  // Botão "Posts" no topo, com quantos ainda não foram postados (sem o plano ou sem posts: não aparece)
+  async function mostrarBotaoPosts() {
+    try {
+      const d = await chamar(`/api/dashboard/${LINK}/posts`);
+      const posts = d.projetos.flatMap((p) => p.posts);
+      $('btnPosts').href = `/posts?c=${encodeURIComponent(LINK)}`;
+      $('btnPosts').style.display = posts.length ? '' : 'none';
+      $('numPosts').textContent = posts.filter((p) => !p.postadoEm).length || '';
+    } catch (e) { $('btnPosts').style.display = 'none'; }
+  }
   async function carregar() {
+    mostrarBotaoPosts();
     const r = await chamar(`/api/dashboard/${LINK}/projetos`);
     carregadoEm = Date.now();
     projetos = r.projetos;

@@ -36,3 +36,18 @@ select{ display:block; width:100%; margin:4px 0 10px; min-height:48px; padding:1
 .pp-por-foto{ display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
 .pp-por-foto button{ flex:1; font:inherit; font-size:13px; font-weight:600; padding:10px 8px; border-radius:9px; border:1px solid rgba(127,127,127,.4); background:transparent; color:inherit; white-space:nowrap; }
 .pp-imagens{ padding-bottom:10px; }
+
+/* Tela Posts (todos os projetos) */
+.pp-geral{ max-width:960px; }
+.pp-projeto{ font-size:16px; margin:18px 0 8px; }
+.pp-grade{ display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+.pp-cartao{ border:1px solid var(--linha); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
+.pp-cartao a{ position:relative; display:block; height:0; padding-bottom:125%; background:var(--fundo); }
+.pp-cartao img,.pp-cartao video{ position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; }
+.pp-selo{ position:absolute; top:6px; left:6px; padding:3px 8px; border-radius:7px; background:#1f7a46; color:#fff; font-size:12px; font-weight:600; }
+.pp-cartao p{ margin:8px 8px 0; font-size:13px; color:var(--texto); }
+.pp-cartao small{ display:block; color:var(--apagado); font-size:12px; }
+.pp-cartao button{ margin:8px; margin-top:auto; min-height:40px; font:inherit; font-size:13px; font-weight:600; color:var(--texto); background:transparent; border:1px solid var(--linha); border-radius:9px; }
+.pp-cartao p + button{ margin-top:8px; }
+.pp-postado{ color:var(--ok); font-size:13px; font-weight:600; margin:4px 0; }
+.pp-acoes .pp-marcar{ grid-column:1 / -1; }

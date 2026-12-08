@@ -2183,8 +2183,21 @@ app.delete(`${BASE_PEDIDO}/:pedidoId`, ...portasDoPedido, rotaEnvio(async (req) 
   return {};
 }));
 
+// TELA POSTS: todos os posts da conta, com a marca de "postado".
+const postsDaConta = async (conta) => ({ projetos: await Promise.all(postsNuvem.listarDaConta(CAMINHO_DADOS, conta).map(async (pr) => ({
+  ...pr, posts: await Promise.all(pr.posts.map(async ({ arquivos, publicado, ...p }) => ({
+    ...p, itens: await Promise.all(arquivos.map(async ({ r2Key, ...a }) => ({ ...a, url: await storage.urlTemporaria(r2Key) })))
+  })))
+}))) });
+const marcarPostado = (conta, req) => ({ postadoEm: postsNuvem.marcarPostado(CAMINHO_DADOS, conta, req.params.projetoId, req.params.postId, (req.body || {}).postado) });
+app.get('/posts', (req, res) => res.set('Referrer-Policy', 'no-referrer').sendFile(path.join(__dirname, 'public', 'posts.html')));
+app.get('/api/dashboard/:linkDash/posts', ...portasDoPedido, rotaEnvio((req) => postsDaConta(req.licencaConta)));
+app.put(`${BASE_PEDIDO}/pronto/:postId/postado`, ...portasDoPedido, rotaEnvio((req) => marcarPostado(req.licencaConta, req)));
+
 // lado do computador
 const portasDoComputador = [exigirSessaoArquiteto, exigirRecurso('instagram')];
+app.get('/api/app/posts-nuvem', ...portasDoComputador, rotaEnvio((req) => postsDaConta(req.licencaUsuario)));
+app.put('/api/app/galeria/:projetoId/posts-nuvem/:postId/postado', ...portasDoComputador, rotaEnvio((req) => marcarPostado(req.licencaUsuario, req)));
 const BASE_ATENDER = '/api/app/pedidos-post';
 app.post(`${BASE_ATENDER}/proximo`, ...portasDoComputador, rotaEnvio((req) => ({ pedido: pedidosLib.proximo(CAMINHO_DADOS, req.licencaUsuario, req.body) })));
 app.post(`${BASE_ATENDER}/:projetoId/:pedidoId/andamento`, ...portasDoComputador, rotaEnvio((req) => { pedidosLib.andamento(CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, req.params.pedidoId, req.body); return {}; }));

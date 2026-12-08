@@ -95,7 +95,7 @@
   }
 
   const doPostPronto = (p) => ({
-    id: p.id, estado: 'pronto', criadoEm: p.criadoEm, naNuvem: true, andamento: '', erro: '',
+    id: p.id, estado: 'pronto', criadoEm: p.criadoEm, naNuvem: true, postadoEm: p.postadoEm || '', andamento: '', erro: '',
     imagens: p.itens,
     resultado: { legenda: p.legenda, hashtags: p.hashtags, custoBRL: p.custoBRL, avisos: [] }
   });
@@ -109,6 +109,7 @@
     const nomeDoEstado = refazer ? (p.estado === 'erro' ? `Não refez a imagem ${p.numero}` : `Refazendo a imagem ${p.numero}`) : (ESTADOS[p.estado] || p.estado);
     return `<article class="caixa pp-pedido" data-id="${esc(p.id)}"${p.naNuvem ? ' data-nuvem="1"' : ''}>
       <h2>${p.estado === 'fazendo' || p.estado === 'esperando' ? '<span class="pp-roda" aria-hidden="true"></span> ' : ''}${nomeDoEstado} <small>${quando}</small></h2>
+      ${p.postadoEm ? `<p class="pp-postado">Postado em ${new Date(p.postadoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</p>` : ''}
       ${p.estado === 'fazendo' ? `<p class="pp-aviso">${esc(p.andamento)} (${esc(p.computador)})</p>` : ''}
       ${p.estado === 'esperando' ? `<p class="pp-aviso">${esc(p.andamento || 'Será feito assim que um computador com o RENDERIA aberto pegar o pedido (até 1 minuto).')}</p>` : ''}
       ${p.estado === 'erro' ? `<p class="pp-erro">${esc(p.erro)}</p>` : ''}
@@ -118,6 +119,7 @@
         ${r.custoBRL ? `<p class="pp-aviso">Custo deste post no Google: R$ ${r.custoBRL.toFixed(2).replace('.', ',')}</p>` : ''}` : ''}
       <div class="pp-acoes">
         ${r ? `<button type="button" class="botao botao-principal" data-acao="compartilhar">${p.imagens.some((i) => i.tipo === 'video') ? 'Compartilhar vídeos' : 'Compartilhar imagens'}</button><button type="button" class="botao" data-acao="copiar">Copiar legenda</button>` : ''}
+        ${p.naNuvem ? `<button type="button" class="botao pp-marcar" data-acao="postado">${p.postadoEm ? 'Desfazer "postado"' : 'Marcar como postado'}</button>` : ''}
         ${p.estado === 'erro' && !refazer ? '<button type="button" class="botao botao-principal" data-acao="repetir">Tentar de novo</button>' : ''}
         <button type="button" class="botao" data-acao="excluir">${p.estado === 'esperando' || p.estado === 'fazendo' ? 'Cancelar pedido' : 'Excluir'}</button>
       </div>
@@ -149,7 +151,7 @@
       // só redesenha o que mudou (os endereços temporários mudam a cada pergunta e não contam)
       const versoes = JSON.stringify(dados.posts || [], (k, v) => (k === 'url' ? undefined : v));
       if (versoes !== ui.versoes) { ui.versoes = versoes; (dados.posts || []).forEach((p) => ui.arquivos.delete(p.id)); }
-      const retrato = JSON.stringify([cartoes().map((p) => [p.id, p.estado, p.andamento, p.erro, p.imagens.length, p.imagens.map((i) => i.nome), p.resultado && p.resultado.legenda]), dados.fotos.map((f) => f.id)]);
+      const retrato = JSON.stringify([cartoes().map((p) => [p.id, p.estado, p.andamento, p.erro, p.imagens.length, p.imagens.map((i) => i.nome), p.resultado && p.resultado.legenda, p.postadoEm]), dados.fotos.map((f) => f.id)]);
       if (forcar || retrato !== ui.retrato) {
         const fotosMudaram = !ui.retrato || JSON.stringify(JSON.parse(ui.retrato)[1]) !== JSON.stringify(dados.fotos.map((f) => f.id));
         ui.retrato = retrato;
@@ -161,6 +163,11 @@
       cartoes().slice(0, 3).forEach(prepararArquivos);
       if (!ui.aba) mostrarAba(cartoes().length ? 'prontos' : 'novo');
       desenharFormulario();
+      if (ui.irPara) {
+        const alvo = [...$('pedidos').querySelectorAll('[data-id]')].find((c) => c.dataset.id === ui.irPara);
+        ui.irPara = null;
+        if (alvo) { mostrarAba('prontos'); prepararArquivos(cartoes().find((p) => p.id === alvo.dataset.id)); alvo.scrollIntoView({ block: 'start' }); }
+      }
     } catch (e) {
       if (e.status === 401) erroGeral('Entre no dashboard para pedir um post.', true);
       else if (!ui.dados || e.status === 403) erroGeral(e.message);
@@ -227,6 +234,9 @@
         if (!arquivos) { prepararArquivos(cartoes().find((p) => p.id === id)); window.avisar('As imagens ainda estão baixando. Toque de novo em alguns segundos.'); return; }
         if (navigator.canShare && navigator.canShare({ files: arquivos })) await navigator.share({ files: arquivos });
         else arquivos.forEach((f) => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); URL.revokeObjectURL(a.href); });
+      } else if (acao === 'postado') {
+        await chamar('PUT', `/pronto/${encodeURIComponent(id)}/postado`, { postado: !cartoes().find((p) => p.id === id).postadoEm });
+        await atualizar(true);
       } else if (acao === 'repetir') {
         await chamar('POST', `/${encodeURIComponent(id)}/repetir`, {});
         await atualizar(true);
@@ -250,5 +260,7 @@
   $('linkVoltar').href = `/dashboard?c=${encodeURIComponent(LINK)}`;
   const volta = params.get('volta');
   if (volta && /^[A-Za-z0-9_-]{6,200}$/.test(volta)) { $('linkVoltar').href = `/?g=${volta}&e=1`; $('linkVoltar').textContent = '‹ Projeto'; }
+  ui.irPara = params.get('post');
+  if (ui.irPara) { $('linkVoltar').href = `/posts?c=${encodeURIComponent(LINK)}`; $('linkVoltar').textContent = '‹ Posts'; }
   if (!LINK || !PROJETO) erroGeral('Abra esta página pelo dashboard.'); else atualizar();
 })();

@@ -36,3 +36,15 @@ assert.strictEqual(pedidos.proximo(base, 'ana', Object.assign({ sabeRefazer: tru
 pedidos.concluir(base, 'ana', 'p1', ped.id, { computador: 'pc-teste-0001' });
 assert(!galeria.lerEstado(base).galerias[0].pedidosPost.some((p) => p.id === ped.id));
 console.log('REFAZER PELO CELULAR: OK');
+
+// marca de "postado" e lista da conta
+assert.throws(() => nuvem.marcarPostado(base, 'outro', 'p1', 'post_2_2', true), 'outra conta não marca');
+assert.throws(() => nuvem.marcarPostado(base, 'ana', 'p1', 'post_9_9', true), (e) => e.status === 404);
+const quando = nuvem.marcarPostado(base, 'ana', 'p1', 'post_2_2', true);
+assert(quando && nuvem.listarDaConta(base, 'ana')[0].posts[0].postadoEm === quando);
+nuvem.publicar(base, 'ana', 'p1', 'post_2_2', { itens: [{ nome: 'a.jpg@1' }] });
+assert.strictEqual(nuvem.listar(base, 'ana', 'p1')[0].postadoEm, quando, 'reenviar o post não apaga a marca');
+assert.strictEqual(nuvem.marcarPostado(base, 'ana', 'p1', 'post_2_2', false), null);
+assert(!('postadoEm' in nuvem.listar(base, 'ana', 'p1')[0]));
+assert.deepStrictEqual(nuvem.listarDaConta(base, 'outro'), []);
+console.log('MARCA DE POSTADO: OK');
