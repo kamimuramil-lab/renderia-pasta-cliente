@@ -11,7 +11,8 @@
     { tipo: 'acomp', ico: 'clipboard-list', nome: 'Reuniões e Visitas', curto: 'Reuniões' },
     { tipo: 'obra', ico: 'hard-hat', nome: 'Obra' },
     { tipo: 'notas', ico: 'notebook-pen', nome: 'Notas' },
-    { tipo: 'orcamentos', ico: 'file-text', nome: 'PDF orçamentos', curto: 'Orçamentos' }
+    { tipo: 'orcamentos', ico: 'file-text', nome: 'PDF orçamentos', curto: 'Orçamentos' },
+    { tipo: 'post', ico: 'sparkles', nome: 'Post do Instagram', curto: 'Post' }
   ];
   const q = encodeURIComponent;
   const ler = (armazem, chave) => { try { return raiz[armazem].getItem(chave); } catch (e) { return null; } };
@@ -31,6 +32,7 @@
     const v = VOLTA_OK.test(volta || '') ? volta : null;
     const ir = (url) => { if (substituir) raiz.location.replace(url); else raiz.location.href = url; };
     const fim = v ? '&volta=' + q(v) : '';
+    if (tipo === 'post') { ir(`/post?c=${q(conta)}&p=${q(projetoId)}${fim}`); return; }
     if (tipo === 'notas') { ir(`/notas?c=${q(conta)}&p=${q(projetoId)}${fim}`); return; }
     if (tipo === 'orcamentos') { ir(`/orcamentos-pdf?c=${q(conta)}&p=${q(projetoId)}${fim}`); return; }
     if (tipo === 'fotos') { ir(`/enviar-fotos?c=${q(conta)}&p=${q(projetoId)}${fim}`); return; }

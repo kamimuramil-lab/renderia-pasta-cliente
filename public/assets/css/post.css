@@ -1,0 +1,25 @@
+/* Post pedido pelo celular. Usa as cores e os botões de enviar-fotos.css. */
+.pp-computador{ margin:0 0 12px; font-size:13px; color:var(--apagado); }
+.pp-computador.ok{ color:var(--ok); }
+.pp-rotulo{ margin:12px 0 6px; font-size:13px; color:var(--apagado); }
+.pp-chips{ display:flex; flex-wrap:wrap; gap:8px; }
+.pp-chip{ min-height:42px; padding:8px 14px; font:inherit; font-size:14px; font-weight:600; color:var(--texto); background:transparent; border:1px solid var(--linha); border-radius:22px; }
+.pp-chip.on{ background:var(--destaque); border-color:var(--destaque); color:var(--sobre-destaque); }
+.pp-fotos{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; max-height:360px; overflow:auto; }
+.pp-foto{ position:relative; aspect-ratio:1; padding:0; border:2px solid transparent; border-radius:10px; overflow:hidden; background:var(--fundo); }
+.pp-foto img{ width:100%; height:100%; object-fit:cover; display:block; }
+.pp-foto.on{ border-color:var(--destaque); }
+.pp-foto b{ position:absolute; top:4px; right:4px; width:24px; height:24px; line-height:24px; border-radius:50%; background:var(--destaque); color:var(--sobre-destaque); font-size:13px; }
+.pp-check{ display:flex; align-items:center; gap:8px; margin:12px 0; font-size:14px; color:var(--texto); }
+.pp-check input{ width:20px; height:20px; }
+select{ display:block; width:100%; margin:4px 0 10px; min-height:48px; padding:10px 12px; font:inherit; font-size:16px; color:var(--texto); background:var(--fundo); border:1px solid var(--linha); border-radius:10px; }
+.pp-pedido h2{ display:flex; justify-content:space-between; gap:8px; }
+.pp-pedido h2 small{ font-weight:500; font-size:13px; color:var(--apagado); }
+.pp-erro{ color:var(--erro); font-size:14px; }
+.pp-aviso{ color:var(--apagado); font-size:13px; margin:4px 0; }
+.pp-imagens{ display:flex; gap:8px; overflow-x:auto; scroll-snap-type:x mandatory; margin:10px 0; }
+.pp-imagens figure{ flex:0 0 78%; margin:0; scroll-snap-align:start; }
+.pp-imagens img{ width:100%; display:block; border-radius:10px; }
+.pp-imagens figcaption{ font-size:13px; color:var(--apagado); margin-top:4px; }
+.pp-legenda{ width:100%; min-height:130px; }
+.pp-acoes{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; }

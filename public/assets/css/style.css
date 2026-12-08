@@ -1259,7 +1259,7 @@ tr.mem-destaque td, .mem-card.mem-destaque{ animation:memDestaque 2.1s ease; }
 .dash-fotos{ display:block; width:100%; margin-top:12px; padding:10px 12px; font:inherit; font-size:14px; font-weight:600; color:var(--text); background:transparent; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
 .dash-fotos:hover, .dash-fotos:focus-visible{ border-color:var(--steel-500); }
 /* atalhos do cartão (dez/2026): Fotos | Acompanhamento | Notas */
-.dash-atalhos{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.35fr); gap:4px; margin-top:12px; }
+.dash-atalhos{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin-top:12px; }
 .dash-atalhos .dash-fotos{ display:flex; flex-direction:column; align-items:center; gap:4px; width:auto; min-width:0; margin-top:0; padding:8px 0; font-size:10px; letter-spacing:-.02em; text-align:center; }
 .dash-atalhos .dash-fotos .ico{ width:18px; height:18px; }
 .dash-atalhos .dash-fotos span{ max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -1285,7 +1285,7 @@ i[data-ico]{ font-style:normal; display:contents; }
 @media (max-width:480px){ .dlg-app-botoes .btn{ flex:1 1 auto; } }
 
 /* Páginas do escritório (Fotos, Acompanhamento, Obra, Notas): menores que os cartões do projeto, só no modo escritório. */
-.atalhos-escritorio{ display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; margin-top:14px; }
+.atalhos-escritorio{ display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; margin-top:14px; }
 #wrapGaleria + .atalhos-escritorio{ max-width:900px; margin:14px auto 24px; padding:0 16px; }
 .atalhos-escritorio button{ display:flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:10px; font:inherit; font-size:14px; font-weight:600; color:var(--text); background:var(--bg-elev); border:1px solid var(--line); border-radius:12px; cursor:pointer; min-width:0; }
 .atalhos-escritorio button:hover, .atalhos-escritorio button:focus-visible{ border-color:var(--steel-500); }

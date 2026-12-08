@@ -12,6 +12,7 @@ const reunioesLib = require('./lib/reunioes');
 const orcLib = require('./lib/orcamentos');
 const memLib = require('./lib/memorial');
 const dashLib = require('./lib/dashboard');
+const pedidosLib = require('./lib/pedidos-post');
 const enviosLib = require('./lib/envios-obra');
 const acompLib = require('./lib/acompanhamento');
 const obraLib = require('./lib/obra');
@@ -381,7 +382,7 @@ setTimeout(varrerContasVencidas, 2 * 60 * 1000).unref();
 setInterval(varrerContasVencidas, 24 * 60 * 60 * 1000).unref();
 
 // Trava por recurso da licença: o arquiteto sem o recurso recebe 403 (o app já esconde a tela; isto vale pra quem chamar a API direto).
-const NOME_RECURSO = { paginaProjeto: 'Página do projeto', orcamentos: 'Pasta de Orçamentos', memorial: 'Memorial de itens', obra: 'Obra (relatórios de visita, fotos pelo celular e registro de fotos)' };
+const NOME_RECURSO = { paginaProjeto: 'Página do projeto', orcamentos: 'Pasta de Orçamentos', memorial: 'Memorial de itens', obra: 'Obra (relatórios de visita, fotos pelo celular e registro de fotos)', instagram: 'Assistente de posts do Instagram' };
 function exigirRecurso(recurso) {
   return (req, res, next) => {
     if (req.recursos && req.recursos[recurso] === true) return next();
@@ -1493,6 +1494,7 @@ app.get('/api/cliente/:linkToken/galeria', exigirSessaoCliente, async (req, res)
     const resultado = await galeriaComUrls(g);
     resultado.fotos = resultado.fotos.filter((f) => !f.arquivada); // cliente nunca vê arquivadas
     delete resultado.meta; // etiquetas do dashboard (arquitetos etc.) são do escritório
+    delete resultado.pedidosPost; // posts do escritório
     delete resultado.clienteUsuario; // a página não usa; com o login desligado quem só tem o link não deve ficar sabendo o usuário
     delete resultado.exigirLogin;
     if (req.semLogin) resultado.semLogin = true;
@@ -2143,5 +2145,56 @@ const NOTAS_HTML_BRUTO = fs.existsSync(CAMINHO_NOTAS_HTML) ? fs.readFileSync(CAM
 app.get('/notas', (req, res) => {
   res.set('Referrer-Policy', 'no-referrer').send(comVersaoNosAssets(storage.MODO_LOCAL ? fs.readFileSync(CAMINHO_NOTAS_HTML, 'utf8') : NOTAS_HTML_BRUTO));
 });
+
+// ====================================================================
+// PEDIDO DE POST PELO CELULAR (lib/pedidos-post.js): o dashboard pede, um computador com o RENDERIA faz e devolve as imagens.
+// ====================================================================
+async function exigirInstagramDaConta(req, res, next) {
+  try {
+    const estado = await recursosDono.obterEstado(req.licencaConta, null, true);
+    // Sem como confirmar aqui (recursos null), segue: quem GASTA é o computador, e as rotas dele já exigem o recurso na sessão.
+    if (estado.recursos && estado.recursos.instagram !== true) return res.status(403).json({ erro: 'O assistente de Instagram faz parte do plano Black.', semRecurso: 'instagram' });
+    next();
+  } catch (e) { res.status(500).json({ erro: 'Erro conferindo a licença do escritório.' }); }
+}
+const portasDoPedido = [limitarEnvios, exigirSessaoDashboard, exigirInstagramDaConta];
+const BASE_PEDIDO = '/api/dashboard/:linkDash/projetos/:projetoId/post';
+app.get('/post', (req, res) => res.sendFile(path.join(__dirname, 'public', 'post.html')));
+app.get(BASE_PEDIDO, ...portasDoPedido, rotaEnvio(async (req) => {
+  const r = pedidosLib.ler(CAMINHO_DADOS, req.licencaConta, req.params.projetoId);
+  r.fotos = await Promise.all(r.fotos.map(async ({ r2Key, ...f }) => ({ ...f, url: await storage.urlTemporaria(r2Key) })));
+  r.pedidos = await Promise.all(r.pedidos.map(async (p) => ({ ...p, imagens: await Promise.all(p.imagens.map(async ({ r2Key, ...i }) => ({ ...i, url: await storage.urlTemporaria(r2Key) }))) })));
+  return r;
+}));
+app.post(BASE_PEDIDO, ...portasDoPedido, rotaEnvio((req) => ({ id: pedidosLib.criar(CAMINHO_DADOS, req.params.projetoId, req.body, req.licencaConta).id })));
+app.post(`${BASE_PEDIDO}/:pedidoId/repetir`, ...portasDoPedido, rotaEnvio((req) => ({ id: pedidosLib.repetir(CAMINHO_DADOS, req.licencaConta, req.params.projetoId, req.params.pedidoId).id })));
+app.delete(`${BASE_PEDIDO}/:pedidoId`, ...portasDoPedido, rotaEnvio(async (req) => {
+  for (const k of pedidosLib.excluir(CAMINHO_DADOS, req.licencaConta, req.params.projetoId, req.params.pedidoId)) await apagarDoArmazenamento(k);
+  return {};
+}));
+
+// lado do computador
+const portasDoComputador = [exigirSessaoArquiteto, exigirRecurso('instagram')];
+const BASE_ATENDER = '/api/app/pedidos-post';
+app.post(`${BASE_ATENDER}/proximo`, ...portasDoComputador, rotaEnvio((req) => ({ pedido: pedidosLib.proximo(CAMINHO_DADOS, req.licencaUsuario, req.body) })));
+app.post(`${BASE_ATENDER}/:projetoId/:pedidoId/andamento`, ...portasDoComputador, rotaEnvio((req) => { pedidosLib.andamento(CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, req.params.pedidoId, req.body); return {}; }));
+const uploadDoPedido = multer({ storage: multer.memoryStorage(), limits: { fileSize: pedidosLib.LIMITE_BYTES_IMAGEM } });
+app.post(`${BASE_ATENDER}/:projetoId/:pedidoId/imagens`, ...portasDoComputador, uploadDoPedido.single('arquivo'), exigirEspacoDoArquiteto, rotaEnvio(async (req) => {
+  if (!req.file || !ehJpeg(req.file.buffer)) throw new pedidosLib.ErroPedido('A imagem do post precisa ser JPEG.');
+  const { projetoId, pedidoId } = req.params;
+  galeria.exigirGaleriaDaLicenca(galeria.lerEstado(CAMINHO_DADOS), projetoId, req.licencaUsuario); // posse antes de gravar
+  const chave = `pedidos-post/${crypto.randomBytes(16).toString('hex')}.jpg`;
+  await storage.salvarArquivo(chave, req.file.buffer, 'image/jpeg');
+  let antiga;
+  try { antiga = pedidosLib.guardarImagem(CAMINHO_DADOS, req.licencaUsuario, projetoId, pedidoId, Object.assign({}, req.body, { r2Key: chave })); }
+  catch (e) { await apagarDoArmazenamento(chave); throw e; }
+  await apagarDoArmazenamento(antiga);
+  return {};
+}));
+['concluir', 'falhar'].forEach((acao) => app.post(`${BASE_ATENDER}/:projetoId/:pedidoId/${acao}`, ...portasDoComputador, rotaEnvio(async (req) => {
+  const r = pedidosLib[acao](CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, req.params.pedidoId, req.body);
+  for (const k of r.apagar) await apagarDoArmazenamento(k);
+  return {};
+})));
 
 app.listen(PORTA, () => console.log(`Servidor da Pasta do Cliente rodando na porta ${PORTA}`));

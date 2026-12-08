@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Post do Instagram — RENDERIA</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="assets/img/logo.jpg">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="assets/js/tema-pagina.js"></script>
+<link rel="stylesheet" href="assets/css/enviar-fotos.css">
+<link rel="stylesheet" href="assets/css/post.css">
+</head>
+<body>
+<!-- Post do Instagram pedido pelo celular (dez/2026). Só pelo DASHBOARD: ?c=<link do dashboard>&p=<projetoId>.
+     Quem gera é um computador com o RENDERIA aberto; esta página só pede e mostra o resultado. -->
+<main class="envio">
+  <header class="topo">
+    <a class="voltar" id="linkVoltar" href="#">‹ Dashboard</a>
+    <h1 id="nomeProjeto">Carregando…</h1>
+    <p class="sub">Post do Instagram</p>
+  </header>
+
+  <section class="caixa erro-geral escondido" id="erroGeral">
+    <p id="textoErroGeral"></p>
+    <a class="botao botao-principal escondido" id="linkEntrar" href="#">Entrar no dashboard</a>
+  </section>
+
+  <div id="tela" class="escondido">
+    <p class="pp-computador" id="computador" role="status"></p>
+    <section id="pedidos"></section>
+
+    <section class="caixa">
+      <h2>Novo post</h2>
+      <div class="pp-chips" id="chipsFormato"></div>
+      <div id="blocoQuantidade"><p class="pp-rotulo">Imagens no carrossel</p><div class="pp-chips" id="chipsQuantidade"></div></div>
+      <p class="pp-rotulo">Formato da imagem</p>
+      <div class="pp-chips" id="chipsProporcao"></div>
+      <p class="pp-rotulo">Fotos da Pasta do Cliente (<span id="contagem">0</span> marcadas)</p>
+      <div class="pp-fotos" id="fotos"></div>
+      <label class="pp-check"><input type="checkbox" id="chkCapa"> Fazer capa com título</label>
+      <label>Gerador<select id="selProvedor"></select></label>
+      <label>Modelo<select id="selModelo"></select></label>
+      <label>Observações (opcional)<textarea id="observacoes" rows="2" maxlength="1500"></textarea></label>
+      <p class="dica" id="preco"></p>
+      <button type="button" class="botao botao-principal" id="btnPedir">Pedir post</button>
+    </section>
+  </div>
+</main>
+<script src="assets/js/icones.js"></script>
+<script src="assets/js/dialogo-app.js"></script>
+<script src="assets/js/post-pedido.js"></script>
+</body>
+</html>

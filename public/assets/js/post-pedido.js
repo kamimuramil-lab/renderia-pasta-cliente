@@ -1,0 +1,199 @@
+// Post do Instagram pedido pelo celular. /post?c=<link do dashboard>&p=<projetoId> (sessão do dashboard).
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(window.location.search);
+  const LINK = params.get('c');
+  const PROJETO = params.get('p');
+  const BASE = `/api/dashboard/${encodeURIComponent(LINK)}/projetos/${encodeURIComponent(PROJETO)}/post`;
+  const NOMES_PROVEDOR = { google: 'Nano Banana (Google)', magnific: 'Magnific' };
+  const ESTADOS = { esperando: 'Esperando um computador', fazendo: 'Fazendo', pronto: 'Pronto', erro: 'Não deu certo' };
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const novaChave = () => 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+
+  const ui = { dados: null, formato: 'carrossel', quantidade: 3, proporcao: '4:5', fotos: [], chave: novaChave(), retrato: '', enviando: false, arquivos: new Map(), timer: null };
+
+  function erroGeral(texto, entrar) {
+    $('tela').classList.add('escondido');
+    $('erroGeral').classList.remove('escondido');
+    $('textoErroGeral').textContent = texto;
+    $('linkEntrar').classList.toggle('escondido', !entrar);
+    $('linkEntrar').href = `/dashboard?c=${encodeURIComponent(LINK)}&abrir=post&p=${encodeURIComponent(PROJETO)}`;
+  }
+  async function chamar(metodo, caminho, corpo) {
+    let token = ''; try { token = localStorage.getItem('renderia_dash_token_' + LINK) || ''; } catch (e) { /* sem armazenamento */ }
+    const r = await fetch(BASE + (caminho || ''), { method: metodo, headers: { 'Content-Type': 'application/json', 'x-dashboard-token': token }, body: corpo ? JSON.stringify(corpo) : undefined });
+    const json = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(json.erro || 'Não consegui falar com o servidor.'); e.status = r.status; throw e; }
+    return json;
+  }
+
+  const chips = (id, opcoes, atual, aoEscolher) => {
+    $(id).innerHTML = opcoes.map(([v, nome]) => `<button type="button" class="pp-chip${v === atual ? ' on' : ''}" data-v="${v}" aria-pressed="${v === atual}">${nome}</button>`).join('');
+    $(id).onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { aoEscolher(opcoes.find((o) => String(o[0]) === b.dataset.v)[0]); desenharFormulario(); } };
+  };
+  const maximo = () => (ui.formato === 'foto' ? 1 : ui.quantidade);
+
+  function modelos() { const p = ui.dados.provedores[$('selProvedor').value]; return p ? p.modelos : []; }
+  function desenharPreco() {
+    const m = modelos().find((x) => x.id === $('selModelo').value);
+    const n = maximo();
+    // com menos fotos que imagens, a I.A. completa com closes: dizer quantos antes de pagar
+    const closes = ui.fotos.length ? n - ui.fotos.length : 0;
+    const mistura = closes > 0 ? ` Serão ${ui.fotos.length} foto(s) sua(s) e ${closes} close(s) criado(s) pela I.A.` : '';
+    $('preco').textContent = !m ? '' : ($('selProvedor').value === 'magnific'
+      ? 'Gasta créditos da Magnific, mais um pequeno custo do Google no plano e na legenda.'
+      : (m.brl === null ? 'Gasta créditos do Google.' : `Custo previsto: até R$ ${(m.brl * n).toFixed(2).replace('.', ',')} (${n} imagem(ns); foto que já está no formato não gasta).`)) + mistura;
+  }
+  function desenharFormulario() {
+    chips('chipsFormato', [['foto', 'Foto única'], ['carrossel', 'Carrossel']], ui.formato, (v) => { ui.formato = v; });
+    $('blocoQuantidade').classList.toggle('escondido', ui.formato === 'foto');
+    chips('chipsQuantidade', [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, String(n)]), ui.quantidade, (v) => { ui.quantidade = v; });
+    chips('chipsProporcao', [['4:5', 'Retrato 4:5'], ['1:1', 'Quadrado'], ['3:4', '3:4']], ui.proporcao, (v) => { ui.proporcao = v; });
+    ui.fotos = ui.fotos.filter((id) => ui.dados.fotos.some((f) => f.id === id)).slice(0, maximo());
+    $('contagem').textContent = ui.fotos.length;
+    [...$('fotos').querySelectorAll('[data-foto]')].forEach((b) => {
+      const n = ui.fotos.indexOf(b.dataset.foto);
+      b.classList.toggle('on', n >= 0);
+      b.setAttribute('aria-pressed', n >= 0);
+      b.querySelector('b').textContent = n >= 0 ? n + 1 : '';
+      b.querySelector('b').classList.toggle('escondido', n < 0);
+    });
+    const provedores = Object.keys(ui.dados.provedores);
+    const atualP = provedores.includes($('selProvedor').value) ? $('selProvedor').value : provedores[0];
+    $('selProvedor').innerHTML = provedores.length ? provedores.map((p) => `<option value="${p}">${NOMES_PROVEDOR[p] || p}</option>`).join('') : '<option value="">Abra o RENDERIA num computador</option>';
+    if (atualP) $('selProvedor').value = atualP;
+    const atualM = $('selModelo').value;
+    $('selModelo').innerHTML = modelos().map((m) => `<option value="${esc(m.id)}">${esc(m.nome)}</option>`).join('');
+    if (modelos().some((m) => m.id === atualM)) $('selModelo').value = atualM;
+    desenharPreco();
+    $('btnPedir').disabled = ui.enviando || !ui.fotos.length || !provedores.length;
+  }
+  function desenharFotos() {
+    $('fotos').innerHTML = ui.dados.fotos.length
+      ? ui.dados.fotos.map((f) => `<button type="button" class="pp-foto" data-foto="${esc(f.id)}" aria-label="${esc(f.nome || 'Foto')}"><img src="${esc(f.url)}" alt="" loading="lazy" crossorigin="anonymous"><b class="escondido"></b></button>`).join('')
+      : '<p class="dica">Ainda não há fotos na Pasta do Cliente deste projeto. Envie pelo RENDERIA no computador.</p>';
+  }
+
+  function cartaoDoPedido(p) {
+    const quando = new Date(p.criadoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const r = p.resultado;
+    const texto = r ? [r.legenda, (r.hashtags || []).join(' ')].filter(Boolean).join('\n\n') : '';
+    return `<article class="caixa pp-pedido" data-id="${esc(p.id)}">
+      <h2>${ESTADOS[p.estado] || p.estado} <small>${quando}</small></h2>
+      ${p.estado === 'fazendo' ? `<p class="pp-aviso">${esc(p.andamento)} (${esc(p.computador)})</p>` : ''}
+      ${p.estado === 'esperando' ? `<p class="pp-aviso">${esc(p.andamento || 'Será feito assim que um computador com o RENDERIA aberto pegar o pedido (até 1 minuto).')}</p>` : ''}
+      ${p.estado === 'erro' ? `<p class="pp-erro">${esc(p.erro)}</p>` : ''}
+      ${p.imagens.length ? `<div class="pp-imagens">${p.imagens.map((i, n) => `<figure><img src="${esc(i.url)}" alt="Imagem ${n + 1} do post" crossorigin="anonymous">${i.frase ? `<figcaption>${esc(i.frase)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
+      ${r ? `<textarea class="pp-legenda" aria-label="Legenda">${esc(texto)}</textarea>
+        ${(r.avisos || []).map((a) => `<p class="pp-aviso">${esc(a)}</p>`).join('')}
+        ${r.custoBRL ? `<p class="pp-aviso">Gasto: R$ ${r.custoBRL.toFixed(2).replace('.', ',')} em imagens</p>` : ''}` : ''}
+      <div class="pp-acoes">
+        ${r ? '<button type="button" class="botao botao-principal" data-acao="compartilhar">Compartilhar imagens</button><button type="button" class="botao" data-acao="copiar">Copiar legenda</button>' : ''}
+        ${p.estado === 'erro' ? '<button type="button" class="botao botao-principal" data-acao="repetir">Tentar de novo</button>' : ''}
+        <button type="button" class="botao" data-acao="excluir">${p.estado === 'esperando' || p.estado === 'fazendo' ? 'Cancelar pedido' : 'Excluir'}</button>
+      </div>
+    </article>`;
+  }
+  // As imagens são baixadas assim que o post aparece: o "Compartilhar" do celular só aceita se for na hora do toque.
+  function prepararArquivos(p) {
+    if (p.estado !== 'pronto' || ui.arquivos.has(p.id)) return;
+    ui.arquivos.set(p.id, null);
+    Promise.all(p.imagens.map(async (i, n) => {
+      const r = await fetch(i.url, { cache: 'no-store' });
+      if (!r.ok) throw new Error('falhou');
+      return new File([await r.blob()], `post-${n + 1}.jpg`, { type: 'image/jpeg' });
+    })).then((a) => ui.arquivos.set(p.id, a)).catch(() => ui.arquivos.delete(p.id));
+  }
+
+  async function atualizar(forcar) {
+    try {
+      const dados = await chamar('GET');
+      ui.dados = dados;
+      $('erroGeral').classList.add('escondido');
+      $('tela').classList.remove('escondido');
+      $('nomeProjeto').textContent = dados.nomeProjeto;
+      const aptos = dados.computadores.comEsteProjeto;
+      $('computador').textContent = aptos.length ? `Computador no ar: ${aptos.join(', ')}`
+        : (dados.computadores.online ? 'Há computador no ar, mas sem a pasta deste projeto.' : 'Nenhum computador com o RENDERIA aberto agora. O pedido fica esperando.');
+      $('computador').classList.toggle('ok', !!aptos.length);
+      // só redesenha o que mudou (os endereços temporários mudam a cada pergunta e não contam)
+      const retrato = JSON.stringify([dados.pedidos.map((p) => [p.id, p.estado, p.andamento, p.erro, p.imagens.length]), dados.fotos.map((f) => f.id)]);
+      if (forcar || retrato !== ui.retrato) {
+        const fotosMudaram = !ui.retrato || JSON.stringify(JSON.parse(ui.retrato)[1]) !== JSON.stringify(dados.fotos.map((f) => f.id));
+        ui.retrato = retrato;
+        $('pedidos').innerHTML = dados.pedidos.map(cartaoDoPedido).join('');
+        if (fotosMudaram) desenharFotos();
+      }
+      dados.pedidos.forEach(prepararArquivos);
+      desenharFormulario();
+    } catch (e) {
+      if (e.status === 401) erroGeral('Entre no dashboard para pedir um post.', true);
+      else if (!ui.dados || e.status === 403) erroGeral(e.message);
+    } finally {
+      clearTimeout(ui.timer);
+      const emAberto = ui.dados && ui.dados.pedidos.some((p) => p.estado === 'esperando' || p.estado === 'fazendo');
+      ui.timer = setTimeout(() => { if (!document.hidden) atualizar(); }, emAberto ? 8000 : 30000);
+    }
+  }
+
+  $('fotos').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-foto]');
+    if (!b) return;
+    const i = ui.fotos.indexOf(b.dataset.foto);
+    if (i >= 0) ui.fotos.splice(i, 1);
+    else if (maximo() === 1) ui.fotos = [b.dataset.foto];
+    else if (ui.fotos.length < maximo()) ui.fotos.push(b.dataset.foto);
+    else window.avisar(`Este post leva no máximo ${maximo()} fotos. Desmarque uma ou aumente a quantidade.`);
+    desenharFormulario();
+  });
+  $('selProvedor').addEventListener('change', desenharFormulario);
+  $('selModelo').addEventListener('change', desenharPreco);
+  $('btnPedir').addEventListener('click', async () => {
+    const aviso = $('preco').textContent;
+    if (!(await window.confirmar(`Pedir este post?\n\n${aviso}`, { sim: 'Pedir' }))) return;
+    ui.enviando = true; desenharFormulario();
+    try {
+      await chamar('POST', '', {
+        chave: ui.chave, fotoIds: ui.fotos, formato: ui.formato, quantidade: maximo(), proporcao: ui.proporcao,
+        capa: $('chkCapa').checked, provedor: $('selProvedor').value, modelo: $('selModelo').value, observacoes: $('observacoes').value
+      });
+      ui.chave = novaChave(); ui.fotos = []; $('observacoes').value = '';
+      await atualizar(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) { window.avisar(e.message); }
+    finally { ui.enviando = false; if (ui.dados) desenharFormulario(); }
+  });
+  $('pedidos').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-acao]');
+    if (!b) return;
+    const cartao = b.closest('[data-id]');
+    const id = cartao.dataset.id;
+    const acao = b.dataset.acao;
+    try {
+      if (acao === 'copiar') {
+        await navigator.clipboard.writeText(cartao.querySelector('.pp-legenda').value);
+        b.textContent = 'Copiada';
+      } else if (acao === 'compartilhar') {
+        const arquivos = ui.arquivos.get(id);
+        if (!arquivos) { window.avisar('As imagens ainda estão baixando. Toque de novo em alguns segundos.'); return; }
+        if (navigator.canShare && navigator.canShare({ files: arquivos })) await navigator.share({ files: arquivos });
+        else arquivos.forEach((f) => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); URL.revokeObjectURL(a.href); });
+      } else if (acao === 'repetir') {
+        await chamar('POST', `/${encodeURIComponent(id)}/repetir`, {});
+        await atualizar(true);
+      } else if (acao === 'excluir') {
+        if (!(await window.confirmar('Excluir este pedido?\n\nAs imagens saem da nuvem. O post continua guardado no computador que o fez.', { sim: 'Excluir', perigo: true }))) return;
+        await chamar('DELETE', `/${encodeURIComponent(id)}`);
+        ui.arquivos.delete(id);
+        await atualizar(true);
+      }
+    } catch (err) { if (err.name !== 'AbortError') window.avisar(err.message); }
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizar(); });
+
+  $('linkVoltar').href = `/dashboard?c=${encodeURIComponent(LINK)}`;
+  const volta = params.get('volta');
+  if (volta && /^[A-Za-z0-9_-]{6,200}$/.test(volta)) { $('linkVoltar').href = `/?g=${volta}&e=1`; $('linkVoltar').textContent = '‹ Projeto'; }
+  if (!LINK || !PROJETO) erroGeral('Abra esta página pelo dashboard.'); else atualizar();
+})();
