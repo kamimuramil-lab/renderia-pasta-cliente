@@ -934,7 +934,7 @@
     await mostrarControle();
   }
 
-  // "Enviar item": o item já se salva sozinho; este botão confirma o envio (e leva junto um comentário que ficou na caixa).
+  // "Salvar": o item já se salva sozinho; este botão grava o que falta (inclusive o comentário na caixa) e volta para a lista.
   async function enviarItem() {
     if (!item) return;
     const meu = item;
@@ -947,7 +947,7 @@
       if (meu !== item || itemSujo) return; // sem sinal: o aviso de cima explica e envia sozinho depois
       const nome = item.titulo || 'sem título';
       await fecharItem();
-      $('avisoControle').textContent = `✓ "${nome}" enviado ao escritório.`;
+      $('avisoControle').textContent = `✓ "${nome}" salvo.`;
     } finally { $('btnEnviarItem').disabled = false; }
   }
   // PDF do item: gera primeiro e só então mostra Enviar/Baixar (o celular só deixa compartilhar logo depois de um toque).
@@ -1004,6 +1004,13 @@
       clienteDaObra = r.cliente || null;
       limites = Object.assign(limites, r.limites || {});
       hojeServidor = r.hoje || hojeServidor;
+      // "Novo relatório" / "Novo item" vindos do programa: cria uma vez só (o endereço perde o pedido antes, para o recarregar não repetir)
+      const novo = params.get('novo');
+      if (novo === 'r' || novo === 'i') {
+        history.replaceState(null, '', `${location.pathname}?l=${encodeURIComponent(LINK)}`);
+        if (novo === 'r') return novoRelatorio();
+        await mostrarControle(); return await novoItem();
+      }
       if (PEDIDO_RELATORIO && r.relatorios.some((x) => x.id === PEDIDO_RELATORIO)) return await abrirRelatorio(PEDIDO_RELATORIO);
       if (PEDIDO_ITEM) { await mostrarControle(); if (itens.some((i) => i.id === PEDIDO_ITEM)) abrirItem(PEDIDO_ITEM); return; }
       esconderTudo(); mostrar('abas', true); mostrar('telaLista', true);

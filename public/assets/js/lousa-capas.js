@@ -11,16 +11,17 @@
   const dataPorExtenso = (d) => `${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
 
   // ---------- roteiro (puro, testável) ----------
-  // Ordem: capa do projeto, plantas, e cada ambiente com a sua capa seguida das imagens (360° não entra). `grupo` é o título na coluna de miniaturas.
+  // Ordem: capa do projeto, plantas, e cada ambiente com a sua capa seguida das imagens (360° entra como página que gira). `grupo` é o título na coluna de miniaturas.
   function montarRoteiro({ nomeProjeto, escritorio, logoUrl, plantas, ambientes, nomeDaFoto, quando }) {
     const nome = nomeDaFoto || ((f) => f.nomeExibicao);
-    const comFotos = (ambientes || []).map((a) => ({ ...a, fotos: (a.fotos || []).filter((f) => f.tipo !== '360') })).filter((a) => a.fotos.length);
+    const comFotos = (ambientes || []).map((a) => ({ ...a, fotos: a.fotos || [] })).filter((a) => a.fotos.length);
     const daPlanta = (plantas || []).map((p) => ({ chave: 'planta_' + p.id, rotulo: 'Planta - ' + (p.nome || 'baixa'), tipo: 'imagem', url: p.url, grupo: 'Plantas' }));
     const temAmbienteDeVerdade = comFotos.some((a) => a.id);
     const itens = [];
     const totalImagens = comFotos.reduce((s, a) => s + a.fotos.length, 0);
     if (totalImagens) {
-      const primeira = comFotos[0].fotos[0];
+      const todas = comFotos.flatMap((a) => a.fotos);
+      const primeira = todas.find((f) => f.tipo !== '360') || todas[0];
       itens.push({
         chave: 'capa_projeto', rotulo: 'Capa do projeto', tipo: 'capa', grupo: 'Início',
         capa: {
@@ -42,7 +43,7 @@
           logo: null
         });
       }
-      a.fotos.forEach((f) => itens.push({ chave: 'foto_' + f.id, rotulo: a.nome + ' - ' + nome(f), tipo: 'imagem', url: f.url, grupo: temAmbienteDeVerdade ? a.nome : 'Imagens' }));
+      a.fotos.forEach((f) => itens.push({ chave: 'foto_' + f.id, rotulo: a.nome + ' - ' + nome(f), tipo: f.tipo === '360' ? '360' : 'imagem', url: f.url, grupo: temAmbienteDeVerdade ? a.nome : 'Imagens' }));
     });
     return itens;
   }

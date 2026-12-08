@@ -15,7 +15,7 @@ const imagemSegura = (s) => (typeof s === 'string' && /^data:image\/(png|jpeg|we
 // Categorias com o que entra na opção: a escolhida + o que vale em todas, sem os recusados.
 function categoriasDoRelatorio(categorias, itens, opcao) {
   return (categorias || []).map((c) => {
-    const dela = (itens || []).filter((i) => i.categoriaId === c.id && OrcOpcoes.entra(i, opcao));
+    const dela = (itens || []).filter((i) => i.categoriaId === c.id && OrcOpcoes.entra(i, opcao, itens));
     return { nome: c.nome, itens: dela, total: soma(dela) };
   }).filter((c) => c.itens.length);
 }
@@ -51,7 +51,8 @@ function montar(o) {
     <tr class="colunas"><th>Orçamento</th><th>Observação</th><th>Status</th><th class="n">Valor</th></tr></thead>
     <tbody>${c.itens.map((i) => {
     const apoio = [i.empresa, (i.ambientes || []).join(', ')].filter(Boolean).map(esc).join(' · ');
-    return `<tr><td><strong>${esc(i.item)}</strong>${apoio ? `<small>${apoio}</small>` : ''}</td><td class="obs">${esc(i.observacao)}</td><td>${esc(ROTULOS[i.status] || '')}</td><td class="n">${moeda(i.valor)}</td></tr>`;
+    const marca = opcao ? `<em class="op ${OrcOpcoes.classe(i)}">${OrcOpcoes.opcaoDe(i) ? OrcOpcoes.rotulo(OrcOpcoes.opcaoDe(i)) : 'Todas as opções'}</em>` : '';
+    return `<tr><td>${marca}<strong>${esc(i.item)}</strong>${apoio ? `<small>${apoio}</small>` : ''}</td><td class="obs">${esc(i.observacao)}</td><td>${esc(ROTULOS[i.status] || '')}</td><td class="n">${moeda(i.valor)}</td></tr>`;
   }).join('')}</tbody></table>`).join('');
 
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>
@@ -86,6 +87,9 @@ table { width: 100%; border-collapse: collapse; }
 .colunas th.n { text-align: right; }
 .cat td { padding: 2mm 3mm; vertical-align: top; border-bottom: .4pt solid #e1e5ea; overflow-wrap: anywhere; }
 .cat td small { display: block; color: #5b6573; font-size: 8pt; }
+.cat em.op { display: inline-block; margin: 0 0 1mm; padding: .2mm 2mm; border-radius: 3mm; font-style: normal; font-size: 7pt; font-weight: 600; color: #fff; background: #6b7480; }
+.cat em.op + strong { display: block; }
+.cat em.op.op-1 { background: #2f6fd0; } .cat em.op.op-2 { background: #2e8b4f; } .cat em.op.op-3 { background: #b85c00; } .cat em.op.op-4 { background: #7a4bb5; }
 .obs { white-space: pre-line; color: #3d4550; font-size: 8.5pt; }
 .total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1.2pt solid #2b3340; padding-top: 3mm; font-size: 12pt; break-inside: avoid; }
 .total strong { font-size: 15pt; }

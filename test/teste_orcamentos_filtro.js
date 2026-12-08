@@ -7,7 +7,7 @@ const ok = (m) => console.log('OK  ' + m);
 const js = ler('js', 'orcamentos.js');
 const css = ler('css', 'style.css');
 
-const m = js.match(/const passaNoFiltro = \(i\) => (.*);\n/);
+const m = js.match(/const passaNoStatus = \(i\) => (.*);\n/);
 assert.ok(m, 'regra do filtro');
 const passa = (filtro) => new Function('filtro', 'i', 'return ' + m[1]).bind(null, filtro);
 const itens = ['a_fazer', 'evf', 'em_andamento', 'analise_cliente', 'fechado', 'recusado'].map((status) => ({ status }));

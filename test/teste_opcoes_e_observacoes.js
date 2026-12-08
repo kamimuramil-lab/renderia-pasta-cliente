@@ -16,7 +16,9 @@ novo('Pintura', '200', '', null);
 assert.strictEqual(orc.lerParaArquiteto(arq, 'p1', 'arqA').itens.find((i) => i.item === 'Pintura').opcao, null, 'sem escolha = Opção 01');
 assert.throws(() => novo('x', '1', 7), /Opção inválida/);
 let d = orc.lerParaArquiteto(arq, 'p1', 'arqA');
-assert.deepStrictEqual([OrcOpcoes.usadas(d.itens), OrcOpcoes.total(d.itens, 1), OrcOpcoes.total(d.itens, 2), OrcOpcoes.repetidos(d.itens).length], [[1, 2], 1200, 1500, 0]);
+assert.deepStrictEqual([OrcOpcoes.usadas(d.itens), OrcOpcoes.total(d.itens, 1), OrcOpcoes.total(d.itens, 2), OrcOpcoes.repetidos(d.itens).length], [[1, 2], 1200, 1700, 0], 'a categoria sem Opção 02 entra com a 01 (Pintura)');
+assert.deepStrictEqual(d.itens.filter((i) => OrcOpcoes.mostra(i, 2, d.itens)).map((i) => i.item), ['Marcenaria B', 'Pintura']);
+assert.deepStrictEqual(d.itens.filter((i) => OrcOpcoes.mostra(i, 2, d.itens, true)).map((i) => i.item), ['Marcenaria B'], 'somente opção 02');
 novo('Marcenaria C', '900', 1, a.categoriaId);
 assert.strictEqual(OrcOpcoes.repetidos(orc.lerParaArquiteto(arq, 'p1', 'arqA').itens).length, 1);
 orc.editarItem(arq, 'p1', a.id, { observacao: 'x' }, 'arqA');
@@ -29,7 +31,7 @@ assert.ok(!JSON.stringify(visao).includes('80000') && visao.itens.some((i) => i.
 const todas = novo('Frete', '10', '0');
 assert.strictEqual(todas.opcao, 0);
 const d3 = orc.lerParaArquiteto(arq, 'p1', 'arqA');
-assert.deepStrictEqual([OrcOpcoes.total(d3.itens, 1), OrcOpcoes.total(d3.itens, 2)], [2110, 1510]);
+assert.deepStrictEqual([OrcOpcoes.total(d3.itens, 1), OrcOpcoes.total(d3.itens, 2)], [2110, 1710]);
 console.log('OK - opções, totais, repetidos e meta só do escritório');
 
 const foto = galeria.adicionarFoto(arq, 'p1', { r2Key: 'k1', nomeExibicao: 'Sala', tipo: 'fixa' });

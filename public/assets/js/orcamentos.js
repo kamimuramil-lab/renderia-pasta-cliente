@@ -176,12 +176,13 @@
     const quem = [esc(item.empresa || ''), esc(item.representante || ''), telefone ? `<a href="tel:${esc(telefone)}">${esc(item.telefone)}</a>` : ''].filter(Boolean).join(' · ');
     const aberto = abertos.has(item.id);
     const comentarios = item.comentarios.map((c) => `<div class="orc-msg ${c.autor === 'cliente' ? 'minha' : 'escritorio'}"><span class="orc-msg-autor">${c.autor === 'cliente' ? 'Você' : 'Escritório'}</span>${window.TextoComLinks.htmlSite(c.texto)}</div>`).join('');
-    return `<article class="orc-row status-${esc(item.status)}" data-id="${esc(item.id)}">
+    const variasOpcoes = window.OrcOpcoes.usadas(dados.itens).length > 1;
+    return `<article class="orc-row ${variasOpcoes ? `com-opcao ${window.OrcOpcoes.classe(item)}` : ''} status-${esc(item.status)}" data-id="${esc(item.id)}">
       <label class="orc-c-somar" title="${temValor(item) ? 'Incluir este valor na soma' : 'Sem valor ainda'}"><input type="checkbox" data-somar ${somar.has(item.id) && temValor(item) ? 'checked' : ''} ${temValor(item) ? '' : 'disabled'} aria-label="Somar ${esc(item.item)}"></label>
       <div class="orc-c-item ${(item.fotos || []).length ? 'com-foto' : ''}">
         ${miniaturaDoItem(item)}
         <div class="orc-c-texto">
-        <h3>${esc(item.item)}${window.OrcOpcoes.usadas(dados.itens).length > 1 && window.OrcOpcoes.opcaoDe(item) ? `<span class="orc-opcao-tag">${window.OrcOpcoes.rotulo(window.OrcOpcoes.opcaoDe(item))}</span>` : ''}${tagNovidade(item.id)}</h3>
+        <h3>${esc(item.item)}${variasOpcoes ? `<span class="orc-opcao-tag">${window.OrcOpcoes.opcaoDe(item) ? window.OrcOpcoes.rotulo(window.OrcOpcoes.opcaoDe(item)) : 'Todas as opções'}</span>` : ''}${tagNovidade(item.id)}</h3>
         ${quem ? `<div class="orc-linha">${quem}</div>` : ''}
         ${fichaDoProduto(item)}
         </div>
@@ -213,7 +214,7 @@
     const naTela = itens.filter(passaNoFiltro);
     const comValor = naTela.filter(temValor).length;
     const marcadosFora = marcados.filter((i) => !passaNoFiltro(i)).length;
-    const linhaDaTela = filtro === 'todos' ? '' : `<div class="orc-total-linha"><span>Total do que está aparecendo <small>(${naTela.length} ${naTela.length === 1 ? 'orçamento' : 'orçamentos'}, sem os recusados)</small></span><strong>${moeda(soma(naTela.filter((i) => i.status !== 'recusado')))}</strong></div>`;
+    const linhaDaTela = !filtrando() ? '' : `<div class="orc-total-linha"><span>${opcaoVista() ? `Total ${so ? 'somente da' : 'da'} ${window.OrcOpcoes.rotulo(opcaoVista())}` : 'Total do que está aparecendo'} <small>(${naTela.length} ${naTela.length === 1 ? 'orçamento' : 'orçamentos'}, sem os recusados)</small></span><strong>${moeda(soma(naTela.filter((i) => i.status !== 'recusado')))}</strong></div>`;
     return `<div class="orc-total-acoes"><button type="button" class="orc-botao" data-acao-somar="todos" ${comValor ? '' : 'disabled'}>${icone('square-check-big')} Somar todos</button><button type="button" class="orc-botao" data-acao-somar="nenhum" ${marcados.length ? '' : 'disabled'}>Limpar seleção</button></div>
       <div class="orc-total-linha"><span>Total de todos os orçamentos <small>(sem os recusados)</small></span><strong>${moeda(soma(itens.filter((i) => i.status !== 'recusado')))}</strong></div>
       ${linhaDaTela}
@@ -247,7 +248,20 @@
   const CHAVE_FILTRO = `renderia_orc_filtro_${LINK}`;
   let filtro = 'todos';
   try { const f = localStorage.getItem(CHAVE_FILTRO); if (FILTROS.some((x) => x.id === f)) filtro = f; } catch (e) { /* sem armazenamento: começa em Todos */ }
-  const passaNoFiltro = (i) => (filtro === 'so_aprovados' ? i.status === 'fechado' : (filtro === 'sem_aprovados' ? i.status !== 'fechado' : true));
+  // "Ver opção": a escolhida completa (o que falta vem da 01) ou "Somente" ela. Vale só nesta visita.
+  let ver = 0;
+  let so = false;
+  const opcaoVista = () => { const u = window.OrcOpcoes.usadas(dados.itens); return u.length > 1 && u.includes(ver) ? ver : 0; };
+  const filtrando = () => filtro !== 'todos' || !!opcaoVista();
+  const passaNoStatus = (i) => (filtro === 'so_aprovados' ? i.status === 'fechado' : (filtro === 'sem_aprovados' ? i.status !== 'fechado' : true));
+  const passaNoFiltro = (i) => passaNoStatus(i) && window.OrcOpcoes.mostra(i, opcaoVista(), dados.itens, so);
+  function barraDasOpcoes() {
+    const usadas = window.OrcOpcoes.usadas(dados.itens);
+    if (usadas.length < 2) return '';
+    const atual = opcaoVista();
+    const botao = (n, texto) => `<button type="button" data-ver-opcao="${n}" class="op-${n || 't'} ${atual === n ? 'ativa' : ''}" aria-pressed="${atual === n}">${texto}</button>`;
+    return `<div class="orc-ver"><span>Ver:</span>${botao(0, 'Tudo')}${usadas.map((n) => botao(n, window.OrcOpcoes.rotulo(n))).join('')}${atual ? `<label><input type="checkbox" data-ver-so ${so ? 'checked' : ''}> Somente ${window.OrcOpcoes.rotulo(atual).toLowerCase()}</label>` : ''}</div>`;
+  }
   const itensVisiveis = () => dados.itens.filter(passaNoFiltro);
   function barraDoFiltro() {
     const escondidos = dados.itens.length - itensVisiveis().length;
@@ -279,7 +293,7 @@
       return `<section class="orc-bloco"><div class="orc-grupo-cab orc-grupo-clicavel" data-cat="${esc(c.id)}" role="button" tabindex="0" aria-expanded="${!fechada}" title="${fechada ? 'Mostrar' : 'Esconder'} os orçamentos desta categoria"><span class="orc-grupo-seta" aria-hidden="true">${fechada ? '▸' : '▾'}</span><span class="orc-grupo-nome">${esc(c.nome)}</span> <span>${doGrupo.length}</span>${temNovo ? '<span class="hub-novo">NOVO</span>' : ''}${sub > 0 ? `<span class="orc-grupo-soma">${moeda(sub)}</span>` : ''}</div>${fechada ? '' : doGrupo.map(linha).join('')}</section>`;
     }).join('');
     const semNada = visiveis.length ? '' : `<div class="orc-filtro-vazio">${filtro === 'so_aprovados' ? 'Ainda não há orçamento aprovado.' : 'Todos os orçamentos já estão aprovados.'} Escolha “Todos” para ver a lista completa.</div>`;
-    $('orcLista').innerHTML = `${avisoDeNovidades()}${resumoDasOpcoes()}${barraDoFiltro()}<div class="orc-tabela">
+    $('orcLista').innerHTML = `${avisoDeNovidades()}${resumoDasOpcoes()}${barraDasOpcoes()}${barraDoFiltro()}<div class="orc-tabela">
       <div class="orc-cab"><span>Somar</span><span>Orçamento</span><span class="orc-c-valor">Valor</span><span>Observação</span><span>Decisão</span></div>
       ${grupos}${semNada}
       <div class="orc-totais" id="orcTotais">${totaisHtml()}</div>
@@ -324,6 +338,14 @@
     if (caixa.checked) somar.add(linhaEl.dataset.id); else somar.delete(linhaEl.dataset.id);
     gravarSomar(); atualizarTotais(); // só o rodapé muda: não refaz a lista (não perde o que está sendo digitado)
   });
+  $('orcLista').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ver-opcao]');
+    if (!b || !dados) return;
+    ver = Number(b.dataset.verOpcao);
+    if (!ver) so = false;
+    renderizar();
+  });
+  $('orcLista').addEventListener('change', (e) => { if (e.target.matches('[data-ver-so]')) { so = e.target.checked; renderizar(); } });
   $('orcLista').addEventListener('click', (e) => { const cab = e.target.closest('[data-cat]'); if (cab) alternarCategoria(cab.dataset.cat); });
   $('orcLista').addEventListener('click', (e) => {
     const b = e.target.closest('[data-filtro]');

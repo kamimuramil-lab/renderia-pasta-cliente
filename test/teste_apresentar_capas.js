@@ -21,30 +21,32 @@ const base = {
   ]
 };
 const r = C.montarRoteiro(base);
-assert.deepStrictEqual(r.map((i) => i.chave), ['capa_projeto', 'planta_p1', 'capa_c1', 'foto_a', 'foto_c', 'capa_c3', 'foto_e', 'capa_soltas', 'foto_f']);
+assert.deepStrictEqual(r.map((i) => i.chave), ['capa_projeto', 'planta_p1', 'capa_c1', 'foto_a', 'foto_b', 'foto_c', 'capa_c2', 'foto_d', 'capa_c3', 'foto_e', 'capa_soltas', 'foto_f']);
 assert.deepStrictEqual(r.filter((i) => i.tipo === 'capa').map((i) => [i.capa.modelo, i.capa.titulo, i.capa.rotulo || '', i.capa.rodape]), [
-  ['projeto', 'CASA ESF', '', '30 de novembro de 2026 · 3 ambientes · 4 imagens'],
-  ['ambiente', 'Sala', 'Ambiente 01', '2 imagens'],
-  ['ambiente', 'Cozinha', 'Ambiente 02', '1 imagem'],
-  ['ambiente', 'Outras fotos', 'Ambiente 03', '1 imagem']
+  ['projeto', 'CASA ESF', '', '30 de novembro de 2026 · 4 ambientes · 6 imagens'],
+  ['ambiente', 'Sala', 'Ambiente 01', '3 imagens'],
+  ['ambiente', 'Só 360', 'Ambiente 02', '1 imagem'],
+  ['ambiente', 'Cozinha', 'Ambiente 03', '1 imagem'],
+  ['ambiente', 'Outras fotos', 'Ambiente 04', '1 imagem']
 ]);
-ok('roteiro: capa do projeto, plantas e cada ambiente com a sua capa; 360° e ambiente só com 360° ficam de fora');
+ok('roteiro: capa do projeto, plantas e cada ambiente com a sua capa; e o 360° como página própria');
+assert.deepStrictEqual(r.filter((i) => i.tipo === '360').map((i) => i.chave), ['foto_b', 'foto_d']);
 assert.deepStrictEqual(r[0].imagem, { chave: 'foto_a', url: 'u-a' }); assert.deepStrictEqual(r[0].logo, { chave: 'logo', url: 'u-logo' }); assert.strictEqual(r[0].capa.escritorio, 'Estúdio X');
-assert.deepStrictEqual(r[2].imagem, { chave: 'mood_c1', url: 'u-mood1' }); assert.strictEqual(r[5].imagem, null, 'ambiente sem foto de capa: só o nome');
-assert.deepStrictEqual(A.agrupar(r).map((g) => [g.grupo, g.indices]), [['Início', [0]], ['Plantas', [1]], ['Sala', [2, 3, 4]], ['Cozinha', [5, 6]], ['Outras fotos', [7, 8]]]);
+assert.deepStrictEqual(r[2].imagem, { chave: 'mood_c1', url: 'u-mood1' }); assert.strictEqual(r[8].imagem, null, 'ambiente sem foto de capa: só o nome');
+assert.deepStrictEqual(A.agrupar(r).map((g) => [g.grupo, g.indices]), [['Início', [0]], ['Plantas', [1]], ['Sala', [2, 3, 4, 5]], ['Só 360', [6, 7]], ['Cozinha', [8, 9]], ['Outras fotos', [10, 11]]]);
 ok('capas: foto do projeto, foto de capa do ambiente e logo; a coluna agrupa por ambiente');
 
 const soSoltas = C.montarRoteiro({ nomeProjeto: 'X', quando: new Date(2026, 0, 1), ambientes: [{ id: null, nome: 'Outras fotos', fotos: [foto('a'), foto('b')] }] });
 assert.deepStrictEqual(soSoltas.map((i) => i.chave), ['capa_projeto', 'foto_a', 'foto_b']);
 assert.strictEqual(soSoltas[0].capa.rodape, '1 de janeiro de 2026 · 2 imagens'); assert.strictEqual(soSoltas[1].grupo, 'Imagens'); assert.strictEqual(soSoltas[0].logo, null);
 assert.deepStrictEqual(C.montarRoteiro({ nomeProjeto: 'X', plantas: [{ id: 'p', url: 'u' }], ambientes: [] }).map((i) => i.chave), ['planta_p'], 'sem imagens não há capa');
-assert.deepStrictEqual(C.montarRoteiro({ nomeProjeto: 'X', plantas: [], ambientes: [{ id: 'c', nome: 'Só 360', fotos: [foto('z', { tipo: '360' })] }] }), []);
+assert.deepStrictEqual(C.montarRoteiro({ nomeProjeto: 'X', plantas: [], ambientes: [{ id: 'c', nome: 'Só 360', fotos: [foto('z', { tipo: '360' })] }] }).map((i) => i.chave), ['capa_projeto', 'capa_c', 'foto_z']);
 ok('sem ambientes criados não há capa "Outras fotos"; sem imagens não há capa do projeto');
 
 // links vencidos também nas capas
 A.trocarLinks(r, { foto_a: 'n-a', mood_c1: 'n-mood', logo: 'n-logo' });
-assert.deepStrictEqual([r[0].imagem.url, r[0].logo.url, r[2].imagem.url, r[3].url, r[4].url], ['n-a', 'n-logo', 'n-mood', 'n-a', 'u-c']);
-assert.strictEqual(A.refDaMiniatura(r[0]).url, 'n-a'); assert.strictEqual(A.refDaMiniatura(r[3]).url, 'n-a'); assert.strictEqual(A.refDaMiniatura(r[5]), null);
+assert.deepStrictEqual([r[0].imagem.url, r[0].logo.url, r[2].imagem.url, r[3].url, r[4].url], ['n-a', 'n-logo', 'n-mood', 'n-a', 'u-b']);
+assert.strictEqual(A.refDaMiniatura(r[0]).url, 'n-a'); assert.strictEqual(A.refDaMiniatura(r[3]).url, 'n-a'); assert.strictEqual(A.refDaMiniatura(r[8]), null);
 assert.strictEqual(A.refDaMiniatura({ tipo: 'doc', url: 'rota-do-drive' }), null, 'documento do Drive não vira <img>');
 ok('links vencidos: capas e miniaturas recebem o endereço novo');
 

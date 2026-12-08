@@ -41,7 +41,7 @@
   // Troca o endereço dos itens pelos novos (`mapa`: chave -> url). Nas capas, o endereço fica em `imagem` e `logo`.
   function trocarLinks(itens, mapa) { itens.forEach((i) => [i, i.imagem, i.logo].forEach((ref) => { if (ref && mapa && mapa[ref.chave]) ref.url = mapa[ref.chave]; })); }
   // Qual endereço vira a miniatura deste item (PDF e documento não têm: são desenhados).
-  const refDaMiniatura = (item) => (item.tipo === 'capa' ? item.imagem : (item.tipo === 'imagem' ? item : null));
+  const refDaMiniatura = (item) => (item.tipo === 'capa' ? item.imagem : (item.tipo === 'imagem' || item.tipo === '360' ? item : null));
   // Agrupa os itens seguidos que têm o mesmo `grupo`. -> [{ grupo, indices: [] }]
   function agrupar(itens) {
     const grupos = [];
@@ -131,6 +131,9 @@
         </div>
         <div class="lousa-palco" id="lousaPalco">
           <div class="lousa-caixa" id="lousaCaixa"><canvas id="lousaDoc" class="lousa-doc"></canvas><canvas id="lousaTinta" class="lousa-tinta"></canvas></div>
+          <div class="lousa-360" id="lousa360" hidden></div>
+          <div class="lousa-laser360" id="lousaLaser360" hidden></div>
+          <button type="button" class="lousa-btn-360" id="lousaCongelar" hidden></button>
           <div class="lousa-aviso" id="lousaAviso" hidden></div>
           <div class="lousa-flash" id="lousaFlash" hidden></div>
         </div>
@@ -225,6 +228,7 @@
       return `<span class="mini-capa ${modelo}">${img}<span class="mini-capa-texto"><b>${esc(item.capa.titulo)}</b></span></span>`;
     }
     if (item.tipo === 'pdfpag') return `<canvas data-pdf="${i}"></canvas>`;
+    if (item.tipo === '360') return `${img}<span class="mini-360">360°</span>`;
     return img || '<span class="mini-vazio">Abrindo…</span>';
   }
   function desenharMiniaturas() {
@@ -286,6 +290,7 @@
   // O deslocamento cai em pixel inteiro da tela: meio pixel deixa a imagem borrada.
   function aplicarTransformacao() { const p = S.pagina; if (!p) return; const d = densidadeDaTela(); $('lousaCaixa').style.transform = `translate(${Math.round(S.tx * d) / d}px, ${Math.round(S.ty * d) / d}px) scale(${S.zoom})`; }
   function ajustar() {
+    if (S.v360) { S.v360.v.setHfov(120); return; }
     const p = S.pagina; if (!p) return;
     const r = $('lousaPalco').getBoundingClientRect();
     S.zoom = 1; S.tx = (r.width - p.cw) / 2; S.ty = (r.height - p.ch) / 2;
@@ -335,26 +340,77 @@
     $('lousaAnt').disabled = S.idx <= 0; $('lousaProx').disabled = S.idx >= S.itens.length - 1;
     marcarMiniatura();
   }
+  // ---------- 360°: gira ao vivo; para riscar, a vista atual é "congelada" e vira uma página comum ----------
+  function fechar360() {
+    if (S && S.v360) { S.angulo = { de: S.v360.chave, pitch: S.v360.v.getPitch(), yaw: S.v360.v.getYaw(), hfov: S.v360.v.getHfov() }; try { S.v360.v.destroy(); } catch (e) { /* já saiu */ } S.v360 = null; }
+    $('lousa360').hidden = true; $('lousa360').innerHTML = ''; $('lousaLaser360').hidden = true; $('lousaCongelar').hidden = true;
+    $('lousaCaixa').hidden = false;
+  }
+  function abrir360(item, jaRenovou) {
+    limparCanvas(); $('lousaCaixa').hidden = true;
+    const caixa = $('lousa360'); caixa.hidden = false; caixa.innerHTML = '<div id="lousa360Vista"></div>';
+    const a = S.angulo && S.angulo.de === item.chave ? S.angulo : null;
+    const sessao = S, meu = S.token;
+    const v = raiz.pannellum.viewer('lousa360Vista', { type: 'equirectangular', panorama: item.url, autoLoad: true, showControls: false, disableKeyboardCtrl: true, crossOrigin: 'anonymous', pitch: a ? a.pitch : 0, yaw: a ? a.yaw : 0, hfov: a ? a.hfov : 120, minHfov: 30, maxHfov: 140 });
+    S.v360 = { v, chave: item.chave, rotulo: item.rotulo };
+    v.on('load', () => { if (S === sessao && meu === S.token) { aviso(''); const b = $('lousaCongelar'); b.hidden = false; b.textContent = 'Congelar a vista para riscar'; } });
+    v.on('error', async () => {
+      if (S !== sessao || meu !== S.token) return;
+      if (!jaRenovou && await renovarLinks() && S === sessao && meu === S.token) { fechar360(); abrir360(item, true); return; }
+      aviso('Não consegui carregar o 360°.', true);
+    });
+  }
+  // A vista que está na tela, como imagem (serve para congelar e para o print).
+  async function capturar360() {
+    const v = S.v360.v, rad = Math.PI / 180;
+    const dados = v.getRenderer().render(v.getPitch() * rad, v.getYaw() * rad, v.getHfov() * rad, { returnImage: true });
+    const bmp = await createImageBitmap(await (await fetch(dados)).blob());
+    return { tipo: 'bitmap', bmp, w: bmp.width, h: bmp.height };
+  }
+  async function congelar360() {
+    if (!S || !S.v360) return;
+    const sessao = S, item = S.itens[S.idx];
+    let vista;
+    try { vista = await capturar360(); } catch (e) { mostrarFlash('Não consegui congelar esta vista.'); return; }
+    if (S !== sessao || S.itens[S.idx] !== item) return;
+    S.congelamentos = (S.congelamentos || 0) + 1; // cada vista congelada é uma folha própria: o risco de uma não cai em outra
+    item.vista = { fonte: vista, chave: item.chave + '_v' + S.congelamentos };
+    if (S.ferr === 'ponteiro') escolherFerramenta('caneta');
+    mostrar(S.idx);
+  }
+  function descongelar360() { const item = S.itens[S.idx]; item.vista = null; escolherFerramenta('ponteiro'); mostrar(S.idx); }
+  function moverLaser360(e) {
+    const ponto = $('lousaLaser360');
+    if (!S || !S.v360 || S.ferr !== 'ponteiro') { ponto.hidden = true; return; }
+    const r = $('lousaPalco').getBoundingClientRect();
+    ponto.hidden = false; ponto.style.left = (e.clientX - r.left) + 'px'; ponto.style.top = (e.clientY - r.top) + 'px'; ponto.style.background = CORES[S.cor];
+  }
+
   async function mostrar(i) {
     if (!S || i < 0 || i >= S.itens.length) return;
     const meu = ++S.token;
+    if (i !== S.idx && S.itens[S.idx]) S.itens[S.idx].vista = null; // saiu da página: o 360° volta a girar na próxima vez
+    fechar360();
+    const alvo = S.itens[i];
+    if (alvo.tipo === '360' && !alvo.vista) { S.idx = i; S.temp = []; S.laser = null; S.pagina = null; atualizarTopo(); aviso('Carregando…'); abrir360(alvo); return; }
     S.idx = i; S.temp = []; S.laser = null; S.pagina = null;
     atualizarTopo(); aviso('Carregando…');
     let fonte;
-    try { fonte = await obterFonte(S.itens[i]); } catch (e) { if (meu === S.token) { aviso(e.message || 'Não consegui carregar.', true); limparCanvas(); } return; }
+    try { fonte = alvo.vista ? alvo.vista.fonte : await obterFonte(S.itens[i]); } catch (e) { if (meu === S.token) { aviso(e.message || 'Não consegui carregar.', true); limparCanvas(); } return; }
     if (meu !== S.token) return; // mudou de página no meio
     atualizarTopo(); // um PDF acabou de virar várias páginas
     const item = S.itens[S.idx];
     const area = $('lousaPalco').getBoundingClientRect();
     const f = Math.min((area.width - 24) / fonte.w, (area.height - 24) / fonte.h);
     const cw = Math.max(50, Math.round(fonte.w * f)), ch = Math.max(50, Math.round(fonte.h * f));
-    const pagina = { chave: item.chave, rotulo: item.rotulo, cw, ch, fonte };
+    const pagina = { chave: item.vista ? item.vista.chave : item.chave, rotulo: item.rotulo, cw, ch, fonte };
     let pronto;
     try { pronto = await redesenhar(pagina, 1); } catch (e) { if (S && meu === S.token && !(e && e.name === 'RenderingCancelledException')) aviso('Não consegui desenhar esta página.', true); return; }
     if (!pronto || !S || meu !== S.token) return;
     [$('lousaDoc'), $('lousaTinta'), $('lousaCaixa')].forEach((el) => { el.style.width = cw + 'px'; el.style.height = ch + 'px'; });
     S.pagina = pagina;
     aviso('');
+    if (item.vista) { const b = $('lousaCongelar'); b.hidden = false; b.textContent = 'Voltar a girar o 360°'; }
     ajustar(); S.sujo = true;
   }
   function limparCanvas() { const t = $('lousaTinta'); t.getContext('2d').clearRect(0, 0, t.width, t.height); const d = $('lousaDoc'); d.getContext('2d').clearRect(0, 0, d.width, d.height); d.dataset.chave = ''; }
@@ -442,13 +498,15 @@
     const v = zoomEm({ zoom: S.zoom, tx: S.tx, ty: S.ty }, e.clientX - r.left, e.clientY - r.top, S.zoom * Math.pow(1.0018, -e.deltaY));
     S.zoom = v.zoom; S.tx = v.tx; S.ty = v.ty; aplicarTransformacao(); S.sujo = true; afinarDepois();
   }
-  function zoomBotao(fator) { const r = $('lousaPalco').getBoundingClientRect(); const v = zoomEm({ zoom: S.zoom, tx: S.tx, ty: S.ty }, r.width / 2, r.height / 2, S.zoom * fator); S.zoom = v.zoom; S.tx = v.tx; S.ty = v.ty; aplicarTransformacao(); S.sujo = true; afinarDepois(); }
+  function zoomBotao(fator) { if (S.v360) { S.v360.v.setHfov(S.v360.v.getHfov() / fator); return; } const r = $('lousaPalco').getBoundingClientRect(); const v = zoomEm({ zoom: S.zoom, tx: S.tx, ty: S.ty }, r.width / 2, r.height / 2, S.zoom * fator); S.zoom = v.zoom; S.tx = v.tx; S.ty = v.ty; aplicarTransformacao(); S.sujo = true; afinarDepois(); }
   // a coluna muda a largura do palco: a página é ajustada de novo
-  function alternarMiniaturas() { $('lousa').classList.toggle('sem-miniaturas'); setTimeout(() => { if (S && S.pagina) mostrar(S.idx); }, 60); }
+  function alternarMiniaturas() { $('lousa').classList.toggle('sem-miniaturas'); setTimeout(() => { if (S && S.pagina) mostrar(S.idx); else if (S && S.v360) S.v360.v.resize(); }, 60); }
   function escolherFerramenta(f) {
     S.ferr = f; S.laser = null; S.sujo = true;
     document.querySelectorAll('#lousaFerr [data-ferr]').forEach((b) => b.classList.toggle('ativa', b.dataset.ferr === f));
     $('lousaPalco').dataset.ferr = f;
+    if (f !== 'ponteiro') $('lousaLaser360').hidden = true;
+    if (S.v360 && (f === 'caneta' || f === 'marcador')) congelar360(); // quem pega a caneta quer riscar
   }
   function escolherCor(c) {
     S.cor = c; document.querySelectorAll('#lousaFerr [data-cor]').forEach((b) => b.classList.toggle('ativa', b.dataset.cor === c));
@@ -458,10 +516,13 @@
   // ---------- print, anotações, ata ----------
   function mostrarFlash(texto) { const f = $('lousaFlash'); f.textContent = texto; f.hidden = false; clearTimeout(S.tFlash); S.tFlash = setTimeout(() => { f.hidden = true; }, 2200); }
   async function tirarPrint() {
-    if (!S.pagina) { mostrarFlash('Espere a página carregar para tirar o print.'); return; }
+    if (!S.pagina && !S.v360) { mostrarFlash('Espere a página carregar para tirar o print.'); return; }
     if (S.prints.length >= LIMITE_PRINTS) { mostrarFlash(`Limite de ${LIMITE_PRINTS} prints por reunião.`); return; }
     // O print é desenhado a partir do ORIGINAL (não do que está na tela, que muda com o zoom e o tamanho da janela).
-    const sessao = S, pagina = S.pagina, fonte = pagina.fonte;
+    const sessao = S;
+    let pagina = S.pagina;
+    if (!pagina) { try { pagina = { rotulo: S.v360.rotulo, fonte: await capturar360() }; } catch (e) { mostrarFlash('Não consegui fazer o print desta vista.'); return; } if (S !== sessao) return; }
+    const fonte = pagina.fonte;
     const riscos = riscosDaPagina().slice();
     let f = PRINT_LADO / Math.max(fonte.w, fonte.h);
     if (fonte.tipo === 'bitmap') f = Math.min(1, f);
@@ -555,6 +616,7 @@
     if (!S) return;
     clearInterval(S.relogio); clearTimeout(S.tAfinar); S.token++;
     if (S.olheiro) S.olheiro.disconnect();
+    fechar360();
     $('lousaMinis').innerHTML = '';
     $('lousa').hidden = true; document.body.classList.remove('lousa-aberta');
     const dep = S.opcoes.aoFechar; S = null;
@@ -563,6 +625,10 @@
 
   function ligarEventos() {
     const palco = $('lousaPalco');
+    palco.addEventListener('pointermove', moverLaser360);
+    palco.addEventListener('pointerleave', () => { $('lousaLaser360').hidden = true; });
+    $('lousaCongelar').addEventListener('pointerdown', (e) => e.stopPropagation());
+    $('lousaCongelar').addEventListener('click', () => { if (!S) return; if (S.v360) congelar360(); else descongelar360(); });
     palco.addEventListener('pointerdown', aoApertar);
     palco.addEventListener('pointermove', aoMover);
     palco.addEventListener('pointerup', aoSoltar); palco.addEventListener('pointercancel', aoSoltar);
