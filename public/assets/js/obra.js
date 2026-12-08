@@ -577,7 +577,7 @@
         try { const novo = (await chamar(`/controle/${encodeURIComponent(i.id)}`)).item; completos.push(Object.assign({}, i, { fotos: novo.fotos, comentarios: novo.comentarios })); }
         catch (e) { completos.push(i); }
       }
-      const pdf = await window.ObraItemPdf.gerar({ nomeProjeto: $('nomeProjeto').textContent, nomeEscritorio: $('nomeEscritorio').textContent, itens: completos, hoje: hojeServidor });
+      const pdf = await window.ObraItemPdf.gerar({ nomeProjeto: $('nomeProjeto').textContent, nomeEscritorio: $('nomeEscritorio').textContent, cliente: clienteDaObra, itens: completos, hoje: hojeServidor });
       pdfControle = pdf;
       mostrar('btnCtlPdfEnviar', !!(navigator.canShare && navigator.canShare({ files: [new File([pdf.blob], pdf.nome, { type: 'application/pdf' })] })));
       mostrar('btnCtlPdfBaixar', true);
@@ -961,7 +961,7 @@
     try {
       let completo = meu; // endereços novos das fotos (os temporários vencem)
       try { const novo = (await chamar(`/controle/${encodeURIComponent(meu.id)}`)).item; completo = Object.assign({}, meu, { fotos: novo.fotos, comentarios: novo.comentarios }); } catch (e) { completo = meu; }
-      const pdf = await window.ObraItemPdf.gerar({ nomeProjeto: $('nomeProjeto').textContent, nomeEscritorio: $('nomeEscritorio').textContent, item: completo, hoje: hojeServidor });
+      const pdf = await window.ObraItemPdf.gerar({ nomeProjeto: $('nomeProjeto').textContent, nomeEscritorio: $('nomeEscritorio').textContent, cliente: clienteDaObra, item: completo, hoje: hojeServidor });
       if (meu !== item) return;
       pdfDoItem = pdf;
       const arquivo = new File([pdf.blob], pdf.nome, { type: 'application/pdf' });
@@ -994,12 +994,14 @@
     esconderTudo(); mostrar('erroGeral', true);
     mostrar('btnRecarregar', !!recarregar);
   }
+  let clienteDaObra = null; // nome e endereço, para a nota de topo dos PDFs
   async function iniciar() {
     if (!BASE) return falhaGeral('Link incompleto. Confira se você copiou o endereço inteiro.');
     try {
       const r = await chamar('');
       $('nomeProjeto').textContent = r.nomeProjeto;
       $('nomeEscritorio').textContent = r.nomeEscritorio || '';
+      clienteDaObra = r.cliente || null;
       limites = Object.assign(limites, r.limites || {});
       hojeServidor = r.hoje || hojeServidor;
       if (PEDIDO_RELATORIO && r.relatorios.some((x) => x.id === PEDIDO_RELATORIO)) return await abrirRelatorio(PEDIDO_RELATORIO);

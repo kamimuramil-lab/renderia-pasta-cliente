@@ -45,7 +45,7 @@
     } catch (e) { return null; }
   }
 
-  async function gerar({ nomeProjeto, nomeEscritorio, itens, carregar }) {
+  async function gerar({ nomeProjeto, nomeEscritorio, cliente, itens, carregar }) {
     const buscar = carregar || carregarImagem;
     const folhas = [];
     let tela = null, ctx = null, y = 0;
@@ -112,7 +112,9 @@
     await nova();
     await escrever([nomeEscritorio, nomeProjeto].filter(Boolean).join(' · '), { pt: 9, cor: '#6b737d', depois: 1 });
     await escrever('Observações do cliente', { pt: 17, peso: 700, depois: 1 });
-    await escrever('PDF gerado em ' + new Date().toLocaleDateString('pt-BR'), { pt: 9, cor: '#6b737d', depois: 4 });
+    await escrever('PDF gerado em ' + new Date().toLocaleDateString('pt-BR'), { pt: 9, cor: '#6b737d', depois: 3 });
+    const alturaFicha = raiz.FichaCliente.desenhar(ctx, cliente, { x: MARGEM, y, largura: LARG - 2 * MARGEM, px });
+    if (alturaFicha) y += alturaFicha + 4;
     let primeira = true;
     for (const { foto, ambiente } of itens) {
       const urlDaRevisao = (n) => {
@@ -211,7 +213,8 @@
       if (!escolhidos.length) { status.textContent = 'Marque ao menos uma imagem.'; return; }
       ok.disabled = true; status.textContent = 'Montando o PDF…';
       try {
-        const pdf = await gerar({ nomeProjeto, nomeEscritorio, itens: escolhidos, carregar });
+        const cliente = raiz.DadosProjeto ? raiz.DadosProjeto.interpretar((galeria.hub && galeria.hub.dadosProjeto) || '') : null;
+        const pdf = await gerar({ nomeProjeto, nomeEscritorio, cliente, itens: escolhidos, carregar });
         pronto = pdf;
         if (navigator.canShare && navigator.canShare({ files: [arquivoDe(pdf)] })) enviar.style.display = '';
         baixar(pdf);

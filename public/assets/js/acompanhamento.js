@@ -640,7 +640,7 @@
       const cabecalho = await chamar('/cabecalho-pdf').catch(() => ({}));
       const pdf = await window.VisitasPdf.gerar({
         nomeProjeto: $('nomeProjeto').textContent, nomeEscritorio: $('nomeEscritorio').textContent, registros: completos,
-        cliente: cabecalho.cliente, logo: cabecalho.logo,
+        cliente: cabecalho.ficha || cabecalho.cliente, logo: cabecalho.logo,
         aoProgredir: (n, total) => { $('pdfNome').textContent = `Gerando o PDF… ${n} de ${total}`; }
       });
       pdfPronto = pdf;

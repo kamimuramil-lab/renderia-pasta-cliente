@@ -90,8 +90,6 @@ body{ margin:0; font-family:Arial,Helvetica,sans-serif; color:#1b1f24; font-size
     const linhas = [];
     const linha = (rotulo, valor) => { if (valor) linhas.push(`<tr><th>${rotulo}</th><td>${esc(valor)}</td></tr>`); };
     linha('Projeto', op.nomeProjeto);
-    linha('Cliente', cliente.nome);
-    linha('Endereço', cliente.endereco);
     linha('Data', [dataBR(r.data), r.hora].filter(Boolean).join(' · '));
     linha('Tempo', CLIMA[r.clima] || '');
     if (r.enviado) linha('Situação', `Enviado em ${dataHoraBR(r.enviadoEm)}${r.corrigidoEm ? ` · corrigido em ${dataHoraBR(r.corrigidoEm)}` : ''}`);
@@ -102,6 +100,7 @@ body{ margin:0; font-family:Arial,Helvetica,sans-serif; color:#1b1f24; font-size
         <div class="cab-esq">${logo ? `<img class="logo" src="${esc(logo)}" alt="">` : ''}${op.nomeEscritorio ? `<div class="escr">${esc(op.nomeEscritorio)}</div>` : ''}</div>
         <div class="cab-dir"><div class="tit">Relatório de visita de obra</div><div class="num">Nº ${numero3(r.numero)} · ${esc(dataBR(r.data))}</div></div>
       </div></td></tr></thead><tbody><tr><td>
+      ${(typeof module !== 'undefined' && module.exports ? (() => { try { return require('../renderer/ficha-cliente'); } catch (e) { return require('./ficha-cliente'); } })() : raiz.FichaCliente).html(cliente)}
       ${linhas.length ? `<table class="ident">${linhas.join('')}</table>` : ''}
       ${regs ? `<div class="secao"><h2>${tituloSecao}</h2>${regs}</div>` : '<p class="vazio">Relatório sem anotações nem fotos.</p>'}
       <div class="assin"><div>Responsável técnico</div><div>Ciente</div></div>

@@ -11,7 +11,7 @@
   let dados = null;
 
   function desenhar() {
-    const m = window.OrcRelatorioPdf.montar(Object.assign({}, dados, { opcao: Number($('opcao').value) || null, mostrarBarra: $('barra').checked, mostrarMeta: $('meta').checked }));
+    const m = window.OrcRelatorioPdf.montar(Object.assign({}, dados, { cliente: dados.ficha || dados.cliente, opcao: Number($('opcao').value) || null, mostrarBarra: $('barra').checked, mostrarMeta: $('meta').checked }));
     const doc = new DOMParser().parseFromString(m.html, 'text/html'); // os textos já vêm escapados pelo módulo
     $('estiloRelatorio').textContent = doc.querySelector('style').textContent;
     $('folha').innerHTML = doc.body.innerHTML;

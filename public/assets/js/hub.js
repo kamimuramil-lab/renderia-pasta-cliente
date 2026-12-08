@@ -501,9 +501,21 @@
     } else {
       corpo = `<section class="hub-grupo">${blocoDocumentos(docs)}</section>`;
     }
-    el('hubConteudo').innerHTML = `<div class="hub-corpo"><h2 class="hub-titulo-secao">${esc(TITULOS[secaoAberta] || '')}</h2>${corpo}</div>`;
+    const botaoPdfFotos = secaoAberta === 'visitas' && docs.length ? '<button type="button" class="hub-doc-abrir" data-pdf-fotos>Gerar PDF</button>' : '';
+    el('hubConteudo').innerHTML = `<div class="hub-corpo"><h2 class="hub-titulo-secao">${esc(TITULOS[secaoAberta] || '')}</h2>${botaoPdfFotos}${corpo}</div>`;
   }
   el('hubConteudo').addEventListener('click', async (e) => {
+    const pdfFotos = e.target.closest('[data-pdf-fotos]');
+    if (pdfFotos) {
+      const g = galeriaAtual;
+      pdfFotos.disabled = true;
+      try {
+        const cliente = window.DadosProjeto.interpretar(hubDe(g).dadosProjeto || '');
+        await window.ListasPdf.entregar(await window.ListasPdf.gerarFotos({ nomeProjeto: g.nomeProjeto, nomeEscritorio: g.nomeEscritorio, cliente }, documentosDaSecao(g, 'visitas')));
+      } catch (err) { avisar('Não consegui gerar o PDF\n\n' + err.message); }
+      pdfFotos.disabled = false;
+      return;
+    }
     const abrirLista = e.target.closest('[data-anotar]');
     if (abrirLista) {
       const id = abrirLista.dataset.anotar;

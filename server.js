@@ -1818,6 +1818,7 @@ async function receberFotoDeAcomp(req, { projetoId, licencaUsuario }) {
   // o cabeçalho do PDF das visitas: nome do cliente e logo (o link não tem senha: nada além disso)
   app.get(`${P}/cabecalho-pdf`, ...portas, rotaEnvio(async (req) => ({
     cliente: (await cabecalhoDaObra(alvo(req).projetoId, alvo(req).licencaUsuario)).cliente.nome,
+    ficha: (await cabecalhoDaObra(alvo(req).projetoId, alvo(req).licencaUsuario)).cliente, // só nome e endereço: o link não tem senha
     logo: await logoEmbutido(alvo(req).projetoId, alvo(req).licencaUsuario)
   })));
   app.delete(`${P}/registros/:registroId`, ...portas, rotaEnvio((req) => { acompLib.paraLixeira(CAMINHO_DADOS, alvo(req).projetoId, req.params.registroId, alvo(req).licencaUsuario, 'celular'); return {}; }));
@@ -1863,7 +1864,7 @@ app.get('/api/dashboard/:linkDash/projetos/:projetoId/orcamentos-relatorio', exi
   const r = orcLib.lerParaArquiteto(CAMINHO_DADOS, req.params.projetoId, req.licencaConta);
   const cab = await cabecalhoDaObra(req.params.projetoId, req.licencaConta);
   return {
-    nomeProjeto: cab.nomeProjeto, nomeEscritorio: cab.nomeEscritorio, cliente: cab.cliente.nome, meta: r.meta,
+    nomeProjeto: cab.nomeProjeto, nomeEscritorio: cab.nomeEscritorio, cliente: cab.cliente.nome, ficha: fichaCompleta(req.params.projetoId, req.licencaConta), meta: r.meta,
     logo: await logoEmbutido(req.params.projetoId, req.licencaConta), categorias: r.categorias,
     itens: r.itens.map((i) => ({ categoriaId: i.categoriaId, item: i.item, empresa: i.empresa, ambientes: i.ambientes, observacao: i.observacao, status: i.status, valor: i.valor, opcao: i.opcao }))
   };
@@ -1934,6 +1935,11 @@ async function receberFotoDeObra(req, { projetoId, licencaUsuario }, conferir, r
   } catch (e) { await apagarDoArmazenamento(pode.r2Key); throw e; }
   if (r.descartar) await apagarDoArmazenamento(pode.r2Key);
   return { repetida: r.descartar };
+}
+// Todos os dados do cliente: só para quem entrou com senha (dashboard)
+function fichaCompleta(projetoId, licencaUsuario) {
+  const g = galeria.exigirGaleriaDaLicenca(galeria.lerEstado(CAMINHO_DADOS), projetoId, licencaUsuario);
+  return DadosProjeto.interpretar((g.hub && g.hub.dadosProjeto) || '');
 }
 // Cabeçalho dos relatórios: escritório, logo e os dados do cliente ("Dados do projeto")
 async function cabecalhoDaObra(projetoId, licencaUsuario) {
@@ -2050,7 +2056,9 @@ setInterval(limparLixeiraDaObra, 6 * 60 * 60 * 1000).unref();
   app.get(D, exigirSessaoDashboard, rotaEnvio((req) => {
     const r = ler(req, req.licencaConta);
     const g = galeria.lerEstado(CAMINHO_DADOS).galerias.find((x) => x.projetoId === req.params.projetoId && x.licencaUsuario === req.licencaConta);
-    return Object.assign(r, { nomeProjeto: g ? g.nomeProjeto : '' });
+    const extra = { nomeProjeto: g ? g.nomeProjeto : '' };
+    if (g) Object.assign(extra, { nomeEscritorio: galeria.nomeEscritorioDaLicenca(galeria.lerEstado(CAMINHO_DADOS), req.licencaConta), ficha: fichaCompleta(req.params.projetoId, req.licencaConta) });
+    return Object.assign(r, extra);
   }));
   app.put(D, exigirSessaoDashboard, rotaEnvio((req) => salvar(req, req.licencaConta)));
 }

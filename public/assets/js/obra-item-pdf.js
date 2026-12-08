@@ -21,7 +21,7 @@
     } catch (e) { return null; }
   }
 
-  async function gerar({ nomeProjeto, nomeEscritorio, item, itens, hoje, carregar }) {
+  async function gerar({ nomeProjeto, nomeEscritorio, cliente, item, itens, hoje, carregar }) {
     const lista = itens && itens.length ? itens : [item];
     const buscarFoto = carregar || carregarFoto; // no programa, quem baixa a foto é o processo principal
     const folhas = [];
@@ -84,7 +84,9 @@
     let semFoto = 0;
     for (const item of lista) { // um item (ou vários: cada um começa numa folha)
     await nova();
-    await escrever([nomeEscritorio, nomeProjeto].filter(Boolean).join(' · '), { pt: 9, cor: '#6b737d', depois: 1 });
+    await escrever([nomeEscritorio, nomeProjeto].filter(Boolean).join(' · '), { pt: 9, cor: '#6b737d', depois: 2 });
+    const alturaFicha = raiz.FichaCliente.desenhar(ctx, cliente, { x: MARGEM, y, largura: LARG - 2 * MARGEM, px });
+    if (alturaFicha) y += alturaFicha + 4;
     await escrever(item.titulo || 'Item sem título', { pt: 17, peso: 700, depois: 1.5 });
     const atrasado = item.prazo && item.status !== 'concluida' && hoje && item.prazo < hoje;
     const criado = new Date(item.criadoEm);

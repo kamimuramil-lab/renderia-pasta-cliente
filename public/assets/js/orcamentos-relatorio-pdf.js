@@ -93,7 +93,8 @@ table { width: 100%; border-collapse: collapse; }
 </style></head><body>
 <header><div>${logo ? `<img src="${logo}" alt="">` : ''}</div><div class="escritorio">${esc(o.nomeEscritorio)}</div></header>
 <h1>Relatório de orçamentos${opcao ? ' · ' + OrcOpcoes.rotulo(opcao) : ''}</h1>
-<div class="sub">${[o.nomeProjeto, o.cliente, data].filter(Boolean).map(esc).join(' · ')}</div>
+<div class="sub">${[o.nomeProjeto, data].filter(Boolean).map(esc).join(' · ')}</div>
+${(typeof module !== 'undefined' && module.exports ? (() => { try { return require('../renderer/ficha-cliente'); } catch (e) { return require('./ficha-cliente'); } })() : raiz.FichaCliente).html(o.cliente)}
 ${cartoes}${barra}${blocos}
 <div class="total"><span>Total geral</span><strong>${moeda(total)}</strong></div>
 <div class="nota">Orçamentos recusados não entram. Os valores podem variar conforme a data de emissão e a forma de pagamento negociada com cada fornecedor.</div>

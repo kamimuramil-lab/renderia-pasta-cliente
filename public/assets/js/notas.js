@@ -75,12 +75,14 @@
   }
 
   // ---------------------------------------------------------------- carregar
+  let cabecalhoPdf = {};
   async function carregar() {
     if (!BASE) { erroGeral('Este endereço está incompleto. Abra as notas pelo dashboard.', true); return; }
     if (!token()) { erroGeral('Entre no dashboard com a senha mestra para ver as notas.', true); return; }
     try {
       const r = await chamar('GET');
       $('nomeProjeto').textContent = r.nomeProjeto || 'Notas do projeto';
+      cabecalhoPdf = { nomeProjeto: r.nomeProjeto, nomeEscritorio: r.nomeEscritorio, cliente: r.ficha };
       if (r.nomeProjeto && $('linkVoltar').textContent === '‹ Projeto') $('linkVoltar').textContent = '‹ ' + r.nomeProjeto;
       document.title = `${r.nomeProjeto || 'Projeto'} — Notas`;
       if (!ui.notas) (r.notas || []).forEach((n) => { if (concluida(n)) ui.recolhidas.add(n.id); });
@@ -301,6 +303,15 @@
   $('selSetor').addEventListener('change', () => { try { localStorage.setItem(CHAVE_SETOR, setorEscolhido()); } catch (e) { /* tudo bem */ } desenhar(); });
   $('chkConcluidas').addEventListener('change', (ev) => { ui.esconder = ev.target.checked; desenhar(); });
   $('btnNovaNota').addEventListener('click', novaNota);
+  // PDF do que está na tela (setor escolhido e "esconder concluídas")
+  $('btnPdfNotas').addEventListener('click', async () => {
+    $('btnPdfNotas').disabled = true;
+    try {
+      const setor = setorEscolhido();
+      await window.ListasPdf.entregar(await window.ListasPdf.gerarNotas(cabecalhoPdf, visiveis(), setor ? nomeSetor(setor) : 'Todas as notas'));
+    } catch (e) { await window.avisar('Não consegui gerar o PDF\n\n' + e.message); }
+    $('btnPdfNotas').disabled = false;
+  });
   $('btnAtrasoLido').addEventListener('click', () => { try { localStorage.setItem(CHAVE_LIDO, hoje()); } catch (e) { /* tudo bem */ } $('avisoAtraso').classList.add('escondido'); });
   // vindo de uma tela de um setor (ex.: Fotos): abre já filtrado nele
   const PEDIDO_SETOR = SETORES.some((x) => x[0] === params.get('setor')) ? params.get('setor') : null;
