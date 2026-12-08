@@ -8,10 +8,10 @@
   const VOLTA_OK = /^[A-Za-z0-9_-]{6,200}$/;
   const ATALHOS = [
     { tipo: 'fotos', ico: 'camera', nome: 'Fotos' },
-    { tipo: 'acomp', ico: 'clipboard-list', nome: 'Reuniões e Visitas' },
+    { tipo: 'acomp', ico: 'clipboard-list', nome: 'Reuniões e Visitas', curto: 'Reuniões' },
     { tipo: 'obra', ico: 'hard-hat', nome: 'Obra' },
     { tipo: 'notas', ico: 'notebook-pen', nome: 'Notas' },
-    { tipo: 'orcamentos', ico: 'file-text', nome: 'PDF orçamentos' }
+    { tipo: 'orcamentos', ico: 'file-text', nome: 'PDF orçamentos', curto: 'Orçamentos' }
   ];
   const q = encodeURIComponent;
   const ler = (armazem, chave) => { try { return raiz[armazem].getItem(chave); } catch (e) { return null; } };
@@ -63,7 +63,7 @@
     const caixa = doc.createElement('nav');
     caixa.className = 'atalhos-escritorio'; caixa.setAttribute('aria-label', 'Páginas do escritório');
     const botoes = ATALHOS;
-    caixa.innerHTML = botoes.map((a) => `<button type="button" data-atalho="${a.tipo}">${raiz.icone ? raiz.icone(a.ico) : ''}<span>${a.nome}</span></button>`).join('');
+    caixa.innerHTML = botoes.map((a) => `<button type="button" data-atalho="${a.tipo}" title="${a.nome}" aria-label="${a.nome}">${raiz.icone ? raiz.icone(a.ico) : ''}<span>${a.curto || a.nome}</span></button>`).join('');
     caixa.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-atalho]');
       if (!b) return;

@@ -11,6 +11,7 @@
   .barra-pdf{ position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; padding:10px 12px; background:#1b1f24; color:#fff; font-family:Arial,Helvetica,sans-serif; font-size:14px; }
   .barra-pdf a, .barra-pdf button, .barra-pdf select{ font:inherit; color:#fff; background:#3a424c; border:0; border-radius:8px; padding:9px 12px; text-decoration:none; }
   .barra-pdf button{ background:#fff; color:#1b1f24; font-weight:700; }
+  .barra-pdf #inicio{ background:#fff; color:#1b1f24; font-weight:700; }
   .barra-pdf label{ display:flex; gap:5px; align-items:center; }
   .barra-pdf .estado{ width:100%; color:#c9ced5; font-size:12px; }
   .barra-pdf .estado:empty{ display:none; }
@@ -22,7 +23,8 @@
 </head>
 <body>
 <div class="barra-pdf">
-  <a id="voltar" href="#">‹ Voltar</a>
+  <a id="inicio" href="#">⌂ Início</a>
+  <a id="voltar" href="#" hidden>‹ Projeto</a>
   <select id="opcao" aria-label="Opção do relatório" hidden></select>
   <label><input type="checkbox" id="barra" checked> Gráfico</label>
   <label><input type="checkbox" id="meta"> Mostrar a meta</label>

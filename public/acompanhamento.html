@@ -31,8 +31,10 @@
 
   <!-- LISTA DOS REGISTROS -->
   <section id="telaLista" class="escondido">
-    <button type="button" class="botao botao-principal" id="btnNovoRegistro">＋ Nova visita</button>
-    <button type="button" class="botao escondido" id="btnNovaReuniao">＋ Nova reunião</button>
+    <div class="botoes-novos">
+      <button type="button" class="botao botao-principal" id="btnNovoRegistro">＋ Nova visita</button>
+      <button type="button" class="botao botao-principal escondido" id="btnNovaReuniao">＋ Nova reunião</button>
+    </div>
     <div class="caixa escondido" id="formReuniao">
       <label>Data<input type="date" id="reuData"></label>
       <label>Título<input type="text" id="reuTitulo" maxlength="160" autocomplete="off" placeholder="Ex.: Reunião de apresentação"></label>
@@ -55,7 +57,7 @@
     </div>
     <p class="estado" id="avisoLista" role="status"></p>
     <ul class="registros" id="listaRegistros"></ul>
-    <p class="dica escondido" id="listaVazia">Nenhum registro ainda. Toque em "Novo registro" para começar.</p>
+    <p class="dica escondido" id="listaVazia">Nenhum registro ainda. Toque em "Nova visita" para começar.</p>
     <p class="dica escondido" id="avisoAtas">As reuniões aparecem só para você (entrou pelo dashboard). Quem usa o link vê apenas as visitas.</p>
   </section>
 

@@ -7,7 +7,8 @@
   const p = new URLSearchParams(location.search);
   const conta = p.get('c'), projeto = p.get('p'), volta = p.get('volta');
   const voltaOk = /^[A-Za-z0-9_-]{6,200}$/.test(volta || '');
-  $('voltar').href = voltaOk ? '/?g=' + q(volta) + '&e=1' : '/dashboard?c=' + q(conta || '');
+  $('inicio').href = '/dashboard?c=' + q(conta || '');
+  if (voltaOk) { $('voltar').href = '/?g=' + q(volta) + '&e=1'; $('voltar').hidden = false; }
   let dados = null;
 
   function desenhar() {

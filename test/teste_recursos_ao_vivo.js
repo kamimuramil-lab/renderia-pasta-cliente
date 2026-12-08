@@ -167,7 +167,7 @@ const ok = (m) => console.log('OK  ' + m);
     const estadoLic = path.join(TMP, 'licenca', 'dados-licenca.json');
     const mudarVencimento = (iso) => { const e = JSON.parse(fs.readFileSync(estadoLic, 'utf8')); e.licencas.find((l) => l.usuario === 'escritorio1').expiraEm = iso; fs.writeFileSync(estadoLic, JSON.stringify(e)); };
     const tokClienteAntes = tokens.cli;
-    mudarVencimento(new Date(Date.now() - 86400000).toISOString());
+    mudarVencimento(new Date(Date.now() - 31 * 86400000).toISOString());
     await dormir(1300);
     // cliente final
     let rr = await http(BP, 'POST', `/api/cliente/${link}/login`, { corpo: { usuario: 'cli', senha: 'senha1234' } });
@@ -189,7 +189,7 @@ const ok = (m) => console.log('OK  ' + m);
     rr = await http(BP, 'GET', P, { h: arq });
     assert.strictEqual(rr.status, 401); assert.match(rr.json.erro, /venceu/);
     assert.strictEqual((await http(BP, 'PUT', P + '/hub', { h: arq, corpo: { dadosProjeto: 'x' } })).status, 401);
-    assert.strictEqual((await http(BL, 'POST', '/api/login', { corpo: { usuario: 'escritorio1', senha: 'senha-esc-1' } })).status, 401, 'nem logar de novo');
+    assert.strictEqual((await http(BL, 'POST', '/api/login', { corpo: { usuario: 'escritorio1', senha: 'senha-esc-1' } })).json.somenteBackup, true, 'entra só para baixar tudo');
     ok('Vencida: cliente (login, galeria, visto, aprovar), orçamentos, dashboard e arquiteto ficam todos barrados, com mensagem clara');
     // nada foi apagado
     const estadoPasta = JSON.parse(fs.readFileSync(path.join(TMP, 'pasta', 'dados-galerias.json'), 'utf8'));

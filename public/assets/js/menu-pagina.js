@@ -47,7 +47,8 @@
   barra.className = 'pg-barra';
   const temVoltar = origem && tipo !== 'fotos'; // a tela de fotos já tem o próprio "voltar"
   const volta = origem && /^[A-Za-z0-9_-]{6,200}$/.test(origem.volta || '') ? origem.volta : null;
-  barra.innerHTML = (temVoltar ? `<a class="voltar" href="${volta ? '/?g=' + q(volta) + '&e=1' : '/dashboard?c=' + q(origem.c)}">‹ ${volta ? 'Projeto' : 'Dashboard'}</a>` : '<span></span>')
+  const inicio = token && origem ? `<a class="pg-inicio" href="/dashboard?c=${q(origem.c)}">⌂ Início</a>` : ''; // só para quem entrou pelo dashboard
+  barra.innerHTML = '<div class="pg-esq">' + inicio + (temVoltar && (volta || !inicio) ? `<a class="voltar" href="${volta ? '/?g=' + q(volta) + '&e=1' : '/dashboard?c=' + q(origem.c)}">‹ ${volta ? 'Projeto' : 'Dashboard'}</a>` : '') + '</div>'
     + `<div class="pg-menu"><button type="button" class="pg-menu-botao" aria-haspopup="true" aria-expanded="false" aria-label="Opções do link" title="Opções do link">⋯</button>`
     + '<div class="pg-menu-lista escondido" role="menu">'
     + '<button type="button" role="menuitem" data-op="copiar">Copiar link</button>'
@@ -64,11 +65,11 @@
   }
   // nas fotos o "voltar" já existe na página: entra na mesma linha do menu
   const voltarDaPagina = tipo === 'fotos' ? doc.getElementById('linkVoltar') : null;
-  if (voltarDaPagina) barra.replaceChild(voltarDaPagina, barra.firstElementChild);
+  if (voltarDaPagina) { if (volta || !inicio) barra.firstElementChild.appendChild(voltarDaPagina); else voltarDaPagina.remove(); }
 
   // veio de dentro do projeto: o "voltar" diz o NOME dele (que a página só sabe depois de carregar)
   const titulo = doc.getElementById('nomeProjeto');
-  if (volta && temVoltar && titulo) {
+  if (volta && temVoltar && titulo && barra.querySelector('.voltar')) {
     const voltar = barra.querySelector('.voltar');
     const nomear = () => {
       const nome = titulo.textContent.trim();

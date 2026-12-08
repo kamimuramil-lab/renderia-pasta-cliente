@@ -200,7 +200,7 @@
       <div class="dash-capa ${p.capaUrl ? 'com-foto' : ''}" ${p.capaUrl ? `style="background-image:url('${esc(p.capaUrl)}')"` : ''}>${p.capaUrl ? '' : (iconeConta ? `<img class="dash-capa-logo" src="${esc(iconeConta)}" alt="">` : '<span>Sem capa</span>')}</div>
       <button type="button" class="dash-editar" data-editar title="Editar etiquetas (tags, tipo, situação)" aria-label="Editar etiquetas de ${esc(p.nome)}">✎</button>
       <div class="dash-corpo"><h3>${esc(p.nome)}</h3><div class="dash-chips">${chips}</div>${pesos.has(p.projetoId) ? `<span class="dash-peso" title="Espaço que este projeto ocupa na nuvem">${tamanhoCurto(pesos.get(p.projetoId))} na nuvem</span>` : ''}
-        <div class="dash-atalhos">${window.PaginasDoProjeto.ATALHOS.map((a) => `<button type="button" class="dash-fotos" data-atalho="${a.tipo}" aria-label="${a.nome} de ${esc(p.nome)}">${icone(a.ico)} ${a.nome}</button>`).join('')}</div></div>
+        <div class="dash-atalhos">${window.PaginasDoProjeto.ATALHOS.map((a) => `<button type="button" class="dash-fotos" data-atalho="${a.tipo}" title="${a.nome}" aria-label="${a.nome} de ${esc(p.nome)}">${icone(a.ico)}<span>${a.curto || a.nome}</span></button>`).join('')}</div></div>
     </article>`;
   }
 

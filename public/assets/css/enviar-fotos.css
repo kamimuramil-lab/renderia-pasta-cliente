@@ -73,6 +73,11 @@ i[data-ico]{ font-style:normal; display:contents; }
 @media (max-width:480px){ .dlg-app-botoes .btn{ flex:1 1 auto; } }
 
 /* Barra do topo (menu-pagina.js): voltar + menu das opções do link */
+.botoes-novos{ display:flex; gap:8px; margin-bottom:10px; }
+.botoes-novos .botao{ flex:1 1 0; min-width:0; }
+.botoes-novos > .botao{ margin:0 !important; }
+.pg-inicio{ display:inline-block; justify-self:start; padding:9px 16px; border-radius:20px; background:var(--texto); color:var(--caixa); font-size:14px; font-weight:700; text-decoration:none; }
+.pg-esq{ display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px; justify-self:start; }
 .pg-barra{ display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 10px; margin-bottom:6px; }
 .pg-barra .voltar{ margin:0; justify-self:start; }
 .pg-menu{ position:relative; }

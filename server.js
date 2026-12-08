@@ -6,6 +6,7 @@ const path = require('path');
 const galeria = require('./lib/galeria');
 const hubLib = require('./lib/hub');
 const recursosDonoLib = require('./lib/recursos-dono');
+const vencimento = require('./lib/vencimento');
 const driveLib = require('./lib/drive-arquivo');
 const reunioesLib = require('./lib/reunioes');
 const orcLib = require('./lib/orcamentos');
@@ -315,12 +316,13 @@ async function exigirSessaoArquiteto(req, res, next) {
     const resposta = await fetch(`${LICENCA_SERVIDOR_URL}/api/verificar-sessao-servidor`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token })
+      body: JSON.stringify(req.paraBackup ? { token, paraBackup: true } : { token })
     });
     const dados = await resposta.json();
     if (!dados.valida) return res.status(401).json({ erro: dados.motivo || 'Sessão inválida.' });
 
     req.licencaUsuario = dados.usuario;
+    if (req.paraBackup) return next(); // só leitura do "Baixar tudo": não atualiza nada nas galerias
     // Recursos NOVOS da licença (o servidor de licença novo manda `recursos`; um servidor antigo não manda = nenhum recurso).
     // Também atualiza, na galeria do projeto, a cópia do que o dono tem (é ela que o lado do cliente consulta).
     req.recursos = (dados.recursos && typeof dados.recursos === 'object') ? dados.recursos : {};
@@ -336,6 +338,47 @@ async function exigirSessaoArquiteto(req, res, next) {
     res.status(500).json({ erro: 'Erro conferindo sessão: ' + e.message });
   }
 }
+
+// --------------------------------------------------------------------
+// ASSINATURA VENCIDA (dez/2026): "Baixar tudo" (só leitura; vale também com a conta bloqueada) e exclusão no dia 90 (lib/vencimento.js).
+// --------------------------------------------------------------------
+const paraBackup = (req, res, next) => { req.paraBackup = true; next(); };
+app.get('/api/app/backup', paraBackup, exigirSessaoArquiteto, (req, res) => {
+  try {
+    res.json({ ok: true, projetos: vencimento.listarProjetos(galeria.lerEstado(CAMINHO_DADOS), req.licencaUsuario) });
+  } catch (e) { res.status(500).json({ erro: e.message }); }
+});
+app.get('/api/app/backup/:projetoId', paraBackup, exigirSessaoArquiteto, async (req, res) => {
+  try {
+    const b = vencimento.backupDoProjeto(galeria.lerEstado(CAMINHO_DADOS), req.licencaUsuario, req.params.projetoId);
+    for (const a of b.arquivos) a.url = await storage.urlTemporaria(a.chave);
+    res.json({ ok: true, ...b });
+  } catch (e) { res.status(404).json({ erro: e.message }); }
+});
+
+async function consultarVencimento(usuario) {
+  const resposta = await fetch(`${String(LICENCA_SERVIDOR_URL).replace(/\/$/, '')}/api/recursos-da-conta-servidor`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-segredo-servidores': process.env.RENDERIA_SEGREDO_SERVIDORES },
+    body: JSON.stringify({ usuario })
+  });
+  if (!resposta.ok) throw new Error('resposta ' + resposta.status);
+  return resposta.json();
+}
+async function varrerContasVencidas() {
+  if (!LICENCA_SERVIDOR_URL || !process.env.RENDERIA_SEGREDO_SERVIDORES) return;
+  try {
+    await vencimento.varrerVencidos({
+      caminho: CAMINHO_DADOS, consultar: consultarVencimento, excluirArquivo: (k) => storage.excluirArquivo(k),
+      ligada: process.env.EXCLUSAO_VENCIDOS === '1',
+      antesDeApagar: () => backup.criarAgora(CAMINHO_DADOS, 'antes-de-excluir'),
+      aoApagarProjeto: (conta, projetoId) => atividades.apagarDoProjeto(CAMINHO_DADOS, conta, projetoId),
+      registrar: (m) => console.log(m)
+    });
+  } catch (e) { console.error('Varredura de contas vencidas falhou:', e.message); }
+}
+setTimeout(varrerContasVencidas, 2 * 60 * 1000).unref();
+setInterval(varrerContasVencidas, 24 * 60 * 60 * 1000).unref();
 
 // Trava por recurso da licença: o arquiteto sem o recurso recebe 403 (o app já esconde a tela; isto vale pra quem chamar a API direto).
 const NOME_RECURSO = { paginaProjeto: 'Página do projeto', orcamentos: 'Pasta de Orçamentos', memorial: 'Memorial de itens', obra: 'Obra (relatórios de visita, fotos pelo celular e registro de fotos)' };
