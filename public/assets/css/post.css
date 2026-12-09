@@ -51,6 +51,19 @@ select{ display:block; width:100%; margin:4px 0 10px; min-height:48px; padding:1
 .pp-cartao p + button{ margin-top:8px; }
 .pp-postado{ color:var(--ok); font-size:13px; font-weight:600; margin:4px 0; }
 .pp-acoes .pp-marcar{ grid-column:1 / -1; }
+/* Celular: sempre 2 cartões por fileira, mesmo com um post por projeto. */
+@media (max-width:699px){
+  #lista{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-flow:row dense; align-items:start; column-gap:10px; }
+  #lista > p{ grid-column:1 / -1; }
+  .pp-bloco{ min-width:0; }
+  .pp-bloco.pp-varios{ grid-column:1 / -1; }
+  .pp-projeto{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .pp-bloco .pp-grade{ grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .pp-bloco:not(.pp-varios) .pp-grade{ grid-template-columns:minmax(0,1fr); }
+  .pp-cartao p{ margin:8px 6px 0; }
+  .pp-cartao button{ margin:8px 6px 6px; padding:6px 4px; line-height:1.2; }
+  .pp-cartao p + button{ margin-top:8px; }
+}
 /* Computador: os projetos ficam lado a lado (no celular continua a grade). */
 @media (min-width:700px){
   #lista{ display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px 22px; }

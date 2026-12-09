@@ -39,7 +39,7 @@
       .map(([v, nome, n]) => `<button type="button" class="pp-chip${v === filtro ? ' on' : ''}" data-v="${v}" aria-pressed="${v === filtro}">${nome} ${n}</button>`).join('');
     const blocos = projetos.map((pr) => {
       const lista = pr.posts.filter(cabe);
-      return lista.length ? `<section class="pp-bloco"><h2 class="pp-projeto">${esc(pr.nome)}</h2><div class="pp-grade">${lista.map((p) => cartao(pr.projetoId, p)).join('')}</div></section>` : '';
+      return lista.length ? `<section class="pp-bloco${lista.length > 1 ? ' pp-varios' : ''}"><h2 class="pp-projeto">${esc(pr.nome)}</h2><div class="pp-grade">${lista.map((p) => cartao(pr.projetoId, p)).join('')}</div></section>` : '';
     }).join('');
     $('lista').innerHTML = blocos || `<p class="dica">${!todos.length ? 'Nenhum post na nuvem ainda. Os posts feitos no computador aparecem aqui.' : (filtro === 'nao' ? 'Tudo postado.' : 'Nenhum post marcado como postado.')}</p>`;
   }
