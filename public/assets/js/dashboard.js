@@ -201,16 +201,18 @@
   const PALETA = ['#7a4fa3', '#a65d3a', '#3c7a8c', '#6b7a3a', '#a33f6a', '#4a5fa8', '#8a6a2a', '#3a8a62'];
   function corDoNome(nome) { let h = 0; for (const c of String(nome)) h = (h * 31 + c.codePointAt(0)) >>> 0; return PALETA[h % PALETA.length]; }
 
-  // Cartão enxuto: capa, nome com quem cuida do projeto bem discreto ao lado, e os atalhos escritos. Status, tipo e espaço
+  // Cartão enxuto: capa, nome com quem cuida do projeto bem discreto ao lado; os botões deslizam por cima da capa quando o
+  // mouse passa (no celular, sem mouse, ficam sempre à mostra embaixo do nome). Status, tipo e espaço
   // na nuvem não ocupam o cartão: aparecem parando o mouse no nome (e continuam nos filtros e no "Agrupar por").
   function cartao(p) {
     const quem = p.meta.arquitetos.join(', ');
     const detalhes = [p.nome, nomeSituacao(p.meta.situacao), p.meta.tipo, quem, pesos.has(p.projetoId) ? `${tamanhoCurto(pesos.get(p.projetoId))} na nuvem` : ''].filter(Boolean).join(' · ');
     return `<article class="dash-card" data-id="${esc(p.projetoId)}" tabindex="0" role="button" aria-label="Abrir a pasta do cliente de ${esc(p.nome)}">
-      <div class="dash-capa ${p.capaUrl ? 'com-foto' : ''}" ${p.capaUrl ? `style="background-image:url('${esc(p.capaUrl)}')"` : ''}>${p.capaUrl ? '' : (iconeConta ? `<img class="dash-capa-logo" src="${esc(iconeConta)}" alt="">` : '<span>Sem capa</span>')}</div>
+      <div class="dash-topo"><div class="dash-capa ${p.capaUrl ? 'com-foto' : ''}" ${p.capaUrl ? `style="background-image:url('${esc(p.capaUrl)}')"` : ''}>${p.capaUrl ? '' : (iconeConta ? `<img class="dash-capa-logo" src="${esc(iconeConta)}" alt="">` : '<span>Sem capa</span>')}</div>
+        <div class="dash-atalhos">${window.PaginasDoProjeto.ATALHOS.map((a) => `<button type="button" class="dash-fotos" data-atalho="${a.tipo}" title="${a.nome}" aria-label="${a.nome} de ${esc(p.nome)}">${a.curto || a.nome}</button>`).join('')}</div>
+      </div>
       <button type="button" class="dash-editar" data-editar title="Editar etiquetas (tags, tipo, situação)" aria-label="Editar etiquetas de ${esc(p.nome)}">✎</button>
-      <div class="dash-corpo"><div class="dash-nome" title="${esc(detalhes)}"><h3>${esc(p.nome)}</h3>${quem ? `<span class="dash-quem">${esc(quem)}</span>` : ''}</div>
-        <div class="dash-atalhos">${window.PaginasDoProjeto.ATALHOS.map((a) => `<button type="button" class="dash-fotos" data-atalho="${a.tipo}" title="${a.nome}" aria-label="${a.nome} de ${esc(p.nome)}">${a.curto || a.nome}</button>`).join('')}</div></div>
+      <div class="dash-corpo"><div class="dash-nome" title="${esc(detalhes)}"><h3>${esc(p.nome)}</h3>${quem ? `<span class="dash-quem">${esc(quem)}</span>` : ''}</div></div>
     </article>`;
   }
 
