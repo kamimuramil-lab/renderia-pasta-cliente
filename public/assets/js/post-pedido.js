@@ -266,6 +266,42 @@
     mostrar();
     fundo.querySelector('.pp-zoom-fechar').focus();
   }
+  // Setas para passar as imagens de lado (além de arrastar). Só aparecem quando há imagem escondida daquele lado.
+  function porSetas(faixa) {
+    if (faixa.parentElement.classList.contains('pp-faixa')) return;
+    const caixa = document.createElement('div');
+    caixa.className = 'pp-faixa';
+    faixa.replaceWith(caixa);
+    const seta = (lado, nome, sinal) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pp-seta pp-seta-' + lado;
+      b.setAttribute('aria-label', nome);
+      b.textContent = sinal;
+      b.hidden = true;
+      b.addEventListener('click', () => {
+        const figura = faixa.querySelector('figure');
+        const passo = figura ? figura.getBoundingClientRect().width + 8 : faixa.clientWidth;
+        faixa.scrollBy({ left: lado === 'ant' ? -passo : passo, behavior: 'smooth' });
+      });
+      return b;
+    };
+    const antes = seta('ant', 'Imagens anteriores', '‹');
+    const depois = seta('prox', 'Próximas imagens', '›');
+    caixa.append(faixa, antes, depois);
+    const acertar = () => {
+      antes.hidden = faixa.scrollLeft < 4;
+      depois.hidden = faixa.scrollLeft + faixa.clientWidth > faixa.scrollWidth - 4;
+      const imagem = faixa.querySelector('img, video');
+      if (imagem && imagem.offsetHeight) antes.style.top = depois.style.top = (faixa.offsetTop + imagem.offsetHeight / 2) + 'px';
+    };
+    faixa.addEventListener('scroll', acertar, { passive: true });
+    faixa.addEventListener('load', acertar, true); // cada imagem que termina de baixar
+    if (window.ResizeObserver) new ResizeObserver(acertar).observe(faixa); // aba que aparece, janela que muda
+    acertar();
+  }
+  new MutationObserver(() => $('pedidos').querySelectorAll('.pp-imagens').forEach(porSetas)).observe($('pedidos'), { childList: true, subtree: true });
+
   $('pedidos').addEventListener('click', async (e) => {
     const foto = e.target.closest('.pp-imagens img');
     if (foto) { ampliar(foto); return; }
