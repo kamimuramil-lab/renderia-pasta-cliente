@@ -201,18 +201,18 @@
   const PALETA = ['#7a4fa3', '#a65d3a', '#3c7a8c', '#6b7a3a', '#a33f6a', '#4a5fa8', '#8a6a2a', '#3a8a62'];
   function corDoNome(nome) { let h = 0; for (const c of String(nome)) h = (h * 31 + c.codePointAt(0)) >>> 0; return PALETA[h % PALETA.length]; }
 
-  // Cartão enxuto: capa, nome com quem cuida do projeto bem discreto ao lado; os botões deslizam por cima da capa quando o
-  // mouse passa (no celular, sem mouse, ficam sempre à mostra embaixo do nome). Status, tipo e espaço
+  // Cartão enxuto: capa, nome com quem cuida do projeto bem discreto ao lado e o botão "Atalhos", que abre as páginas do projeto
+  // embaixo do cartão. Nada aparece sozinho em cima da capa: clicar nela ou no nome sempre abre o projeto. Status, tipo e espaço
   // na nuvem não ocupam o cartão: aparecem parando o mouse no nome (e continuam nos filtros e no "Agrupar por").
   function cartao(p) {
     const quem = p.meta.arquitetos.join(', ');
     const detalhes = [p.nome, nomeSituacao(p.meta.situacao), p.meta.tipo, quem, pesos.has(p.projetoId) ? `${tamanhoCurto(pesos.get(p.projetoId))} na nuvem` : ''].filter(Boolean).join(' · ');
     return `<article class="dash-card" data-id="${esc(p.projetoId)}" tabindex="0" role="button" aria-label="Abrir a pasta do cliente de ${esc(p.nome)}">
-      <div class="dash-topo"><div class="dash-capa ${p.capaUrl ? 'com-foto' : ''}" ${p.capaUrl ? `style="background-image:url('${esc(p.capaUrl)}')"` : ''}>${p.capaUrl ? '' : (iconeConta ? `<img class="dash-capa-logo" src="${esc(iconeConta)}" alt="">` : '<span>Sem capa</span>')}</div>
-        <div class="dash-atalhos">${window.PaginasDoProjeto.ATALHOS.map((a) => `<button type="button" class="dash-fotos" data-atalho="${a.tipo}" title="${a.nome}" aria-label="${a.nome} de ${esc(p.nome)}">${a.curto || a.nome}</button>`).join('')}</div>
-      </div>
+      <div class="dash-capa ${p.capaUrl ? 'com-foto' : ''}" ${p.capaUrl ? `style="background-image:url('${esc(p.capaUrl)}')"` : ''}>${p.capaUrl ? '' : (iconeConta ? `<img class="dash-capa-logo" src="${esc(iconeConta)}" alt="">` : '<span>Sem capa</span>')}</div>
       <button type="button" class="dash-editar" data-editar title="Editar etiquetas (tags, tipo, situação)" aria-label="Editar etiquetas de ${esc(p.nome)}">✎</button>
-      <div class="dash-corpo"><div class="dash-nome" title="${esc(detalhes)}"><h3>${esc(p.nome)}</h3>${quem ? `<span class="dash-quem">${esc(quem)}</span>` : ''}</div></div>
+      <div class="dash-corpo"><div class="dash-nome" title="${esc(detalhes)}"><h3>${esc(p.nome)}</h3>${quem ? `<span class="dash-quem">${esc(quem)}</span>` : ''}</div>
+        <button type="button" class="dash-mais" data-mais aria-expanded="false" aria-label="Atalhos de ${esc(p.nome)}">Atalhos <span class="dash-mais-seta" aria-hidden="true">▾</span></button></div>
+      <div class="dash-atalhos" hidden>${window.PaginasDoProjeto.ATALHOS.map((a) => `<button type="button" class="dash-fotos" data-atalho="${a.tipo}" title="${a.nome}" aria-label="${a.nome} de ${esc(p.nome)}">${window.icone ? window.icone(a.ico) : ''}<span>${a.curto || a.nome}</span></button>`).join('')}</div>
     </article>`;
   }
 
@@ -259,14 +259,26 @@
     titulo.setAttribute('aria-expanded', recolher ? 'false' : 'true');
     const r = lerRecolhidos(); if (recolher) r.add(secao.dataset.sit); else r.delete(secao.dataset.sit); gravarRecolhidos(r);
   }
+  // um cartão com os atalhos abertos por vez; clicar fora ou apertar Esc fecha
+  function mostrarAtalhos(card, abrir) {
+    card.querySelector('.dash-atalhos').hidden = !abrir;
+    card.querySelector('[data-mais]').setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  }
+  function fecharAtalhos(menos) {
+    $('dashLista').querySelectorAll('.dash-card').forEach((c) => { if (c !== menos) mostrarAtalhos(c, false); });
+  }
+  document.addEventListener('click', (e) => { if (!e.target.closest('.dash-card')) fecharAtalhos(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fecharAtalhos(); });
   $('dashLista').addEventListener('click', (e) => {
     const titulo = e.target.closest('.dash-grupo-titulo');
     if (titulo) { alternarGrupo(titulo); return; }
     const card = e.target.closest('.dash-card');
     if (!card) return;
+    if (e.target.closest('[data-mais]')) { const abrir = card.querySelector('.dash-atalhos').hidden; fecharAtalhos(card); mostrarAtalhos(card, abrir); return; }
     if (e.target.closest('[data-editar]')) { abrirEdicao(card.dataset.id); return; }
     const atalho = e.target.closest('[data-atalho]');
     if (atalho) { abrirPagina(atalho.dataset.atalho, card.dataset.id); return; }
+    if (e.target.closest('.dash-atalhos')) return; // clicou no vão entre os atalhos: não abre o projeto
     abrirProjeto(card.dataset.id);
   });
   $('dashLista').addEventListener('keydown', (e) => {
