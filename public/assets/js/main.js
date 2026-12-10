@@ -7,6 +7,9 @@ const CHAVE_LOCAL = `renderia_cliente_token_${LINK_TOKEN}`;
 // Aberta pelo dashboard (modo escritório): o endereço leva e=1 e a entrada fica só nesta aba. O link puro é sempre o do cliente.
 const TOKEN_ESCRITORIO = params.get('e') === '1' ? sessionStorage.getItem(`renderia_escritorio_${LINK_TOKEN}`) : null;
 
+// "Ver como o cliente": continua com a entrada do escritório, mas pede ao servidor a visão do cliente.
+const VER_COMO_CLIENTE = !!TOKEN_ESCRITORIO && params.get('vc') === '1';
+
 if (!LINK_TOKEN) {
   document.body.innerHTML = '<div style="padding:60px 24px; text-align:center; color:#9a9ea5; font-family:sans-serif;">Link inválido -- confira se você copiou o endereço completo que recebeu.</div>';
   throw new Error('sem token de link');
@@ -25,6 +28,7 @@ const estado = {
 
 // ---------- Chamadas à API ----------
 async function chamarAPI(caminho, opcoes = {}) {
+  if (VER_COMO_CLIENTE && caminho.endsWith('/galeria')) caminho += '?comoCliente=1';
   const resp = await fetch(caminho, Object.assign({}, opcoes, {
     headers: Object.assign({}, opcoes.headers || {}, estado.tokenClienteAtual ? { 'x-cliente-token': estado.tokenClienteAtual } : {})
   }));
@@ -212,6 +216,14 @@ function aplicarModoEscritorio(galeria) {
   document.body.classList.toggle('modo-escritorio', ativo);
   $('faixaEscritorio').hidden = !ativo;
   if (!ativo) return;
+  const comoCliente = VER_COMO_CLIENTE && !!galeria.comoCliente;
+  document.body.classList.toggle('como-cliente', comoCliente);
+  $('rotFaixaLongo').textContent = comoCliente ? 'VENDO COMO O CLIENTE' : 'VOCÊ ESTÁ NO DASHBOARD';
+  $('rotFaixaCurto').textContent = comoCliente ? 'COMO CLIENTE' : 'DASHBOARD';
+  const trocarVisao = $('linkVerComoCliente');
+  trocarVisao.textContent = comoCliente ? 'Voltar a ver tudo' : 'Ver como o cliente';
+  trocarVisao.href = '/?g=' + encodeURIComponent(LINK_TOKEN) + '&e=1' + (comoCliente ? '' : '&vc=1');
+  trocarVisao.hidden = !TOKEN_ESCRITORIO;
   let conta = null; try { conta = localStorage.getItem('renderia_dash_conta'); } catch (e) { conta = null; }
   $('linkVoltarDashboard').style.display = conta ? '' : 'none';
   if (conta) $('linkVoltarDashboard').href = '/dashboard?c=' + encodeURIComponent(conta);

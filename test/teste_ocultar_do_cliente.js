@@ -101,6 +101,12 @@ const portaLivre = () => new Promise((res, rej) => { const s = net.createServer(
     assert.deepStrictEqual([doApp.aceitaOcultar, doApp.fotos.length, doApp.plantas.find((p) => p.id === pav2).oculto, doApp.semCategoria.oculto], [true, 5, true, true]);
     ok('o escritório (dashboard e programa) continua vendo tudo');
 
+    const comoCli = (await api('GET', `/api/cliente/${link}/galeria?comoCliente=1`, null, undefined, { 'x-cliente-token': escritorio.token })).json;
+    assert.deepStrictEqual([comoCli.comoCliente, comoCli.modoEscritorio, comoCli.fotos.map((f) => f.nomeExibicao), comoCli.plantas.length, comoCli.hub.documentos.length], [true, true, ['Sala 1'], 1, 1]);
+    const forcado = (await api('GET', `/api/cliente/${link}/galeria?comoCliente=1`, null, undefined, { 'x-cliente-token': tokCli })).json;
+    assert.ok(!forcado.comoCliente && !forcado.modoEscritorio, 'o parâmetro não muda nada para o cliente');
+    ok('"Ver como o cliente": o escritório recebe exatamente a visão dele');
+
     await ocultar('planta', pav2, false);
     await ocultar('documento', doc2, false);
     v = await ver();

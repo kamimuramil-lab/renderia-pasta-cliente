@@ -950,19 +950,24 @@ body.visual-novo .btn-tema{ display:flex; }
 @media (max-width:620px){ .dash-wrap{ padding:14px 14px 50px; } .dash-filtro select{ min-width:0; } .dash-filtros .dash-filtro{ flex:1 1 140px; } .dash-modal-linha{ flex-direction:column; } }
 
 /* ===== Pasta do Cliente aberta pelo dashboard (modo escritório): só leitura ===== */
-/* Tarja fina no TOPO da página, com a largura toda: o conteúdo começa logo abaixo dela (antes era uma pílula flutuando por cima do
-   título e dos botões). --faixa-h empurra o corpo e as barras fixas pra baixo da tarja. */
-body.modo-escritorio{ --faixa-h:34px; padding-top:var(--faixa-h); }
+/* Tarja no TOPO da página, com a largura toda e em cor forte (para ninguém confundir com o que o cliente vê): o conteúdo começa
+   logo abaixo dela. --faixa-h empurra o corpo e as barras fixas pra baixo da tarja. */
+body.modo-escritorio{ --faixa-h:50px; padding-top:var(--faixa-h); }
 .faixa-escritorio{
-  position:fixed; top:0; left:0; right:0; height:var(--faixa-h, 34px); z-index:120; display:flex; align-items:center; justify-content:space-between; gap:12px;
-  padding:0 14px; background:#26303b; border-bottom:1px solid rgba(255,255,255,.1); color:#fff; font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden;
+  position:fixed; top:0; left:0; right:0; height:var(--faixa-h, 50px); z-index:120; display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:0 14px; background:#b8430c; box-shadow:0 2px 10px rgba(0,0,0,.35); color:#fff; font-size:14px; font-weight:700; letter-spacing:.05em; white-space:nowrap; overflow:hidden;
 }
-.faixa-escritorio a{ color:#fff; background:rgba(255,255,255,.13); border-radius:999px; padding:3px 12px; text-decoration:none; font-size:13px; flex-shrink:0; }
+.faixa-escritorio a{ color:#fff; background:rgba(0,0,0,.25); border-radius:999px; padding:7px 14px; text-decoration:none; font-size:13px; letter-spacing:0; flex-shrink:0; }
+.faixa-escritorio a#linkVerComoCliente{ background:#fff; color:#7a2c08; }
+/* vendo como o cliente: a tarja muda de cor e somem os botões que só o escritório tem */
+body.como-cliente .faixa-escritorio{ background:#1d4ed8; }
+body.como-cliente .faixa-escritorio a#linkVerComoCliente{ color:#1e3a8a; }
+body.como-cliente .so-escritorio, body.como-cliente .atalhos-escritorio, body.como-cliente .btn-pdf-observacoes{ display:none !important; }
 .faixa-escritorio .rot-curto{ display:none; }
 .faixa-escritorio[hidden]{ display:none; }
 .faixa-atalhos{ display:flex; gap:6px; flex-shrink:0; }
-/* celular: com os atalhos (Obra, Notas) não cabe o texto "Só visualização"; fica só o 👁 */
-@media (max-width:480px){ .faixa-escritorio > span:first-child .rot-curto{ display:none !important; } .faixa-escritorio{ padding:0 8px; gap:6px; } .faixa-atalhos{ gap:4px; } .faixa-escritorio a{ padding:3px 8px; font-size:12px; } }
+/* celular: rótulo curto e botões menores */
+@media (max-width:480px){ .faixa-escritorio{ padding:0 8px; gap:6px; font-size:12px; letter-spacing:.02em; } .faixa-atalhos{ gap:5px; } .faixa-escritorio a{ padding:7px 10px; font-size:12px; } }
 /* telas médias: os 4 atalhos com o nome inteiro não cabem; abaixo de 900 px usa os nomes curtos */
 @media (max-width:900px){ .faixa-atalhos .rot-longo{ display:none; } .faixa-atalhos .rot-curto{ display:inline; } }
 .faixa-escritorio a[hidden]{ display:none; }
