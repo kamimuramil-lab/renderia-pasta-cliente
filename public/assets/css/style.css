@@ -1327,6 +1327,8 @@ html.entrando body::after{ content:"Abrindo…"; position:fixed; inset:0; displa
 .linha-acoes-visualizador{ flex-wrap:wrap; } .linha-acoes-visualizador .area-comentario{ min-width:260px; }
 
 .cv-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; user-select:none; }
+.cv-pinos{ position:absolute; inset:0; visibility:hidden; pointer-events:none; }
+.cv-balao{ top:10px; right:10px; z-index:7; }
 .cv-aviso{ position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:5; display:flex; align-items:center; gap:12px; padding:7px 8px 7px 16px; border-radius:999px; background:rgba(0,0,0,.78); border:1px solid rgba(255,255,255,.25); font-size:13px; font-weight:700; white-space:nowrap; }
 .cv-ir-atual{ border:0; border-radius:999px; padding:7px 14px; background:var(--destaque); color:var(--on-destaque); font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
 /* planta: número da versão no ícone e o aviso de imagens com nova versão */

@@ -82,6 +82,37 @@ const portaLivre = () => new Promise((res, rej) => { const s = net.createServer(
     assert.ok(!existe(chave3) && !existe(chave1), 'excluir a foto leva as versões');
     ok('excluir a foto apaga todas as versões');
 
+    // ---------- cada versão guarda as SUAS anotações ----------
+    const f2 = (await api('POST', '/api/app/galeria/p1/fotos', 'tokA', arquivo('a', { nomeExibicao: 'Quarto' }))).json.foto;
+    const anotar = (lista) => api('PUT', `/api/app/galeria/p1/fotos/${f2.id}/anotacoes`, 'tokA', { anotacoes: lista });
+    const nota = (id, texto) => ({ id, texto, x: 0.3, y: 0.4, icone: 'alerta' });
+    const textos = (lista) => (lista || []).map((a) => a.texto);
+    const trocarImagem = (t) => api('POST', `/api/app/galeria/p1/fotos/${f2.id}/versao`, 'tokA', arquivo(t));
+    assert.strictEqual((await anotar([nota('an1', 'da primeira')])).status, 200);
+    await trocarImagem('b');
+    let q = gravado().fotos[0];
+    assert.deepStrictEqual([textos(q.anotacoes), textos(q.versoes[0].anotacoes)], [[], ['da primeira']], 'a imagem nova começa sem anotação; a antiga leva a dela');
+    await anotar([nota('an2', 'da segunda')]);
+    let doCliente = (await cli('GET', '/galeria')).json;
+    let fc = (doCliente.galeria || doCliente).fotos[0];
+    assert.deepStrictEqual([textos(fc.anotacoes), textos(fc.versoes[0].anotacoes)], [['da segunda'], ['da primeira']], 'o cliente recebe as duas, separadas');
+    await trocarImagem('c');
+    await api('DELETE', `/api/app/galeria/p1/fotos/${f2.id}/versoes/1`, 'tokA');
+    await api('DELETE', `/api/app/galeria/p1/fotos/${f2.id}/versao`, 'tokA');
+    q = gravado().fotos[0];
+    assert.deepStrictEqual([q.revisao, textos(q.anotacoes), q.versoes.length], [2, ['da segunda'], 0], 'voltar à anterior traz as anotações dela');
+    // versão guardada antes desta correção (sem o campo): voltar a ela NÃO apaga as anotações que estão na foto
+    await trocarImagem('d');
+    await anotar([nota('an3', 'ficou na foto')]);
+    const arqDados = path.join(DIR, 'dados-galerias.json');
+    const bruto = JSON.parse(fs.readFileSync(arqDados, 'utf8'));
+    delete bruto.galerias[0].fotos[0].versoes[0].anotacoes;
+    fs.writeFileSync(arqDados, JSON.stringify(bruto));
+    await api('DELETE', `/api/app/galeria/p1/fotos/${f2.id}/versao`, 'tokA');
+    assert.deepStrictEqual(textos(gravado().fotos[0].anotacoes), ['ficou na foto']);
+    await api('DELETE', `/api/app/galeria/p1/fotos/${f2.id}`, 'tokA');
+    ok('anotações ficam na versão em que foram feitas; versão antiga sem o campo não apaga nada');
+
     // ---------- anotações do cliente no projeto conceitual, com aviso no sino ----------
     const criado = await api('POST', '/api/app/galeria/p1/documentos', 'tokA', { secao: 'conceitual', titulo: 'Estudo inicial', url: 'https://exemplo.com/a.pdf', status: 'ATUAL', revisao: 1 });
     assert.strictEqual(criado.status, 200, JSON.stringify(criado.json));

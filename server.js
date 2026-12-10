@@ -406,7 +406,7 @@ async function galeriaComUrls(galeriaObj) {
       desenhoUrl: c.desenhoR2Key ? await storage.urlTemporaria(c.desenhoR2Key) : null
     })));
     // Versões anteriores: só o número, a data e o endereço temporário (nunca a chave do armazenamento).
-    const versoes = await Promise.all((f.versoes || []).map(async (v) => ({ numero: v.numero, criadoEm: v.criadoEm, aprovada: !!v.aprovada, url: await storage.urlTemporaria(v.r2Key) })));
+    const versoes = await Promise.all((f.versoes || []).map(async (v) => ({ numero: v.numero, criadoEm: v.criadoEm, aprovada: !!v.aprovada, url: await storage.urlTemporaria(v.r2Key), anotacoes: await anotacoesComUrls(v.anotacoes) })));
     return { ...f, url: await storage.urlTemporaria(f.r2Key), comentarios, versoes, anotacoes: await anotacoesComUrls(f.anotacoes) };
   }));
   const categorias = await Promise.all((galeriaObj.categorias || []).map(async (c) => {
@@ -950,8 +950,8 @@ app.post('/api/app/galeria/:projetoId/fotos/:fotoId/versao', exigirSessaoArquite
 });
 app.delete('/api/app/galeria/:projetoId/fotos/:fotoId/versao', exigirSessaoArquiteto, async (req, res) => {
   try {
-    const { foto, r2KeyRemovida } = galeria.desfazerVersaoDaFoto(CAMINHO_DADOS, req.params.projetoId, req.params.fotoId, req.licencaUsuario);
-    try { await storage.excluirArquivo(r2KeyRemovida); } catch (e) { console.error('Aviso: falhou excluir a versão desfeita:', e.message); }
+    const { foto, r2KeyRemovida, chavesRemovidas } = galeria.desfazerVersaoDaFoto(CAMINHO_DADOS, req.params.projetoId, req.params.fotoId, req.licencaUsuario);
+    for (const k of [r2KeyRemovida, ...chavesRemovidas]) { try { await storage.excluirArquivo(k); } catch (e) { console.error('Aviso: falhou excluir a versão desfeita:', e.message); } }
     res.json({ ok: true, revisao: foto.revisao });
   } catch (e) { res.status(400).json({ erro: e.message }); }
 });
@@ -1039,7 +1039,11 @@ app.put('/api/app/galeria/:projetoId/documentos/:docId', exigirSessaoArquiteto, 
 // Ordem manual dos documentos (▲▼ no app): recebe os ids na ordem desejada.
 app.delete('/api/app/galeria/:projetoId/fotos/:fotoId/versoes/:numero', exigirSessaoArquiteto, async (req, res) => {
   try {
-    await apagarDoArmazenamento(galeria.apagarVersaoAntiga(CAMINHO_DADOS, req.params.projetoId, req.params.fotoId, req.params.numero, req.licencaUsuario));
+    const alvo = galeria.exigirFotoDaLicenca(CAMINHO_DADOS, req.params.projetoId, req.params.fotoId, req.licencaUsuario);
+    const versao = (alvo.versoes || []).find((v) => v.numero === Number(req.params.numero));
+    const imagensDosBaloes = ((versao && versao.anotacoes) || []).map((a) => a.imagemR2Key).filter(Boolean);
+    const chave = galeria.apagarVersaoAntiga(CAMINHO_DADOS, req.params.projetoId, req.params.fotoId, req.params.numero, req.licencaUsuario);
+    for (const k of [chave, ...imagensDosBaloes]) await apagarDoArmazenamento(k);
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ erro: e.message }); }
 });
