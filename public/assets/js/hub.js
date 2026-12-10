@@ -190,7 +190,8 @@
     if (!b) return;
     const url = hrefSeguro(b.getAttribute('data-compartilhar'));
     if (!url) return;
-    try { await copiarTexto(url); avisarCopiado('Link copiado!'); }
+    const formato = b.getAttribute('data-formato');
+    try { await copiarTexto(url); avisarCopiado(formato ? `Link do ${formato} copiado!` : 'Link copiado!'); }
     catch (err) { avisarCopiado('Não consegui copiar o link.', true); }
   });
 
@@ -199,6 +200,8 @@
     const href = hrefSeguro(d.url);
     const hrefDwg = d.secao === SEM_VERSOES ? null : hrefSeguro(d.urlDwg); // DWG: mesmo documento e revisão, outro formato
     const compartilhar = href || hrefDwg;
+    // Um botão de compartilhar para cada formato: copia o link do PDF ou o do DWG, conforme o botão tocado.
+    const botaoCompartilhar = (url, formato) => `<button type="button" class="hub-doc-compartilhar" data-compartilhar="${esc(url)}" data-formato="${esc(formato)}" title="Copiar o link do ${esc(formato)} para compartilhar" aria-label="Copiar o link do ${esc(formato)}">${ICONE_COMPARTILHAR}</button>`;
     const status = ROTULO_STATUS[d.status] || d.status;
     return `<div class="hub-doc status-${esc(String(d.status).toLowerCase())}">
       <div class="hub-doc-info">
@@ -209,11 +212,10 @@
           ${d.secao === SEM_VERSOES ? '' : `<span>REV.${esc(d.revisao)}</span>
           <span class="hub-selo hub-selo-${esc(String(d.status).toLowerCase())}">${esc(status)}</span>`}
         </div>
-        ${d.observacao ? `<div class="hub-doc-obs">${esc(d.observacao)}</div>` : ''}
+        ${d.observacao ? `<div class="hub-doc-obs"><span class="hub-doc-obs-rotulo">${d.secao === SEM_VERSOES ? 'Observação' : `Observação da REV.${esc(d.revisao)}`}</span>${esc(d.observacao)}</div>` : ''}
       </div>
-      ${compartilhar ? `<div class="hub-doc-botoes">${href ? `<a class="hub-doc-abrir" data-status="${esc(d.status)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${hrefDwg ? 'PDF' : 'Abrir'} ↗</a>` : ''}
-      ${hrefDwg ? `<a class="hub-doc-abrir hub-doc-dwg" data-status="${esc(d.status)}" href="${esc(hrefDwg)}" target="_blank" rel="noopener noreferrer" title="Arquivo em DWG (mesma revisão)">DWG ↗</a>` : ''}
-      <button type="button" class="hub-doc-compartilhar" data-compartilhar="${esc(compartilhar)}" title="Copiar o link deste documento para compartilhar" aria-label="Copiar o link do documento">${ICONE_COMPARTILHAR}</button>
+      ${compartilhar ? `<div class="hub-doc-botoes">${href ? `<span class="hub-doc-par"><a class="hub-doc-abrir" data-status="${esc(d.status)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${hrefDwg ? 'PDF' : 'Abrir'} ↗</a>${botaoCompartilhar(href, 'PDF')}</span>` : ''}
+      ${hrefDwg ? `<span class="hub-doc-par"><a class="hub-doc-abrir hub-doc-dwg" data-status="${esc(d.status)}" href="${esc(hrefDwg)}" target="_blank" rel="noopener noreferrer" title="Arquivo em DWG (mesma revisão)">DWG ↗</a>${botaoCompartilhar(hrefDwg, 'DWG')}</span>` : ''}
       ${href && (d.secao === 'planta_original' || d.secao === 'conceitual') ? `<button type="button" class="hub-doc-abrir so-escritorio" data-apresentar="${esc(d.id)}" title="Apresentar este arquivo numa lousa">Apresentar</button>` : ''}</div>` : ''}
       ${d.secao === 'conceitual' || d.secao === 'planta_original' ? anotacoesDoDocumento(d) : ''}
     </div>`;
