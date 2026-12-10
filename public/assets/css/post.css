@@ -71,3 +71,17 @@ select{ display:block; width:100%; margin:4px 0 10px; min-height:48px; padding:1
   .pp-bloco .pp-grade{ display:flex; flex-wrap:wrap; gap:12px; }
   .pp-bloco .pp-cartao{ width:190px; }
 }
+
+/* Computador: as telas de post usam a largura da janela (antes ficavam numa coluna de celular). */
+@media (min-width:900px){
+  .envio{ max-width:1100px; padding-left:28px; padding-right:28px; }
+  .envio.pp-geral{ max-width:1400px; }
+  .pp-abas{ max-width:460px; }
+  .pp-fotos{ grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); max-height:520px; gap:8px; }
+  #abaNovo > label:not(.pp-check), #abaNovo > .botao{ max-width:520px; }
+  .pp-imagens figure{ flex:0 0 280px; }
+  .pp-legenda{ min-height:150px; }
+  .pp-acoes{ display:flex; flex-wrap:wrap; }
+  .pp-acoes .botao{ width:auto; flex:0 1 auto; margin:0; padding-left:22px; padding-right:22px; }
+  .pp-bloco .pp-cartao{ width:230px; }
+}
