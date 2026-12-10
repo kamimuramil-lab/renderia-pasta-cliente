@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const path = require('path');
 const galeria = require('./lib/galeria');
 const hubLib = require('./lib/hub');
+const ocultos = require('./lib/ocultos');
 const recursosDonoLib = require('./lib/recursos-dono');
 const vencimento = require('./lib/vencimento');
 const driveLib = require('./lib/drive-arquivo');
@@ -517,7 +518,7 @@ app.get('/api/app/galeria/:projetoId', exigirSessaoArquiteto, async (req, res) =
     // Só aqui (rota do arquiteto, dono conferido acima) a senha do cliente sai em texto: o escritório vê login e senha de cada projeto.
     // `loginOpcional` diz ao app que este servidor sabe ligar/desligar o login; `exigirLogin` = como está agora
     // `aceitaTemaProjeto` diz ao app que este servidor conhece o tema do projeto; `temaProjetoEscolhido` = o que está gravado
-    res.json({ ...(await galeriaComUrls(g)), aceitaAvisos: true, aceitaTemaProjeto: true, temaProjetoEscolhido: galeria.temaDoProjeto(g), exigirLogin: g.exigirLogin !== false, loginOpcional: true, clienteSenha: galeria.senhaDoClientePeloDono(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario) });
+    res.json({ ...(await galeriaComUrls(g)), aceitaAvisos: true, aceitaOcultar: true, aceitaTemaProjeto: true, temaProjetoEscolhido: galeria.temaDoProjeto(g), exigirLogin: g.exigirLogin !== false, loginOpcional: true, clienteSenha: galeria.senhaDoClientePeloDono(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario) });
   } catch (e) {
     res.status(500).json({ erro: e.message });
   }
@@ -527,6 +528,17 @@ app.post('/api/app/galeria/:projetoId/categorias', exigirSessaoArquiteto, (req, 
   try {
     const categoria = galeria.criarCategoria(CAMINHO_DADOS, req.params.projetoId, (req.body || {}).nome, req.licencaUsuario);
     res.json({ ok: true, categoria });
+  } catch (e) {
+    res.status(400).json({ erro: e.message });
+  }
+});
+
+// Ocultar/liberar um pavimento, um ambiente ou um documento para o cliente.
+app.put('/api/app/galeria/:projetoId/visibilidade', exigirSessaoArquiteto, (req, res) => {
+  try {
+    galeria.garantirBaseAntesDeMudar(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario); // o que for liberado aparece como novidade
+    const r = ocultos.definirVisibilidade(CAMINHO_DADOS, req.params.projetoId, req.body || {}, req.licencaUsuario);
+    res.json({ ok: true, ...r });
   } catch (e) {
     res.status(400).json({ erro: e.message });
   }
@@ -1496,7 +1508,9 @@ app.get('/api/cliente/:linkToken/galeria', exigirSessaoCliente, async (req, res)
       if (galeria.garantirBaseVistoCliente(CAMINHO_DADOS, req.params.linkToken)) g = galeria.buscarGaleriaPorLinkToken(CAMINHO_DADOS, req.params.linkToken);
       registrarAtividade(req, 'cliente_abriu', g.licencaUsuario, g.projetoId);
     }
-    const resultado = await galeriaComUrls(g);
+    // O que o escritório deixou oculto não sai para o cliente; no modo escritório vem tudo (para apresentar na reunião).
+    const visao = ocultos.visaoDoCliente(g);
+    const resultado = await galeriaComUrls(req.somenteLeitura ? g : visao);
     resultado.fotos = resultado.fotos.filter((f) => !f.arquivada); // cliente nunca vê arquivadas
     delete resultado.meta; // etiquetas do dashboard (arquitetos etc.) são do escritório
     delete resultado.pedidosPost; // posts do escritório
@@ -1508,7 +1522,7 @@ app.get('/api/cliente/:linkToken/galeria', exigirSessaoCliente, async (req, res)
     // O mesmo vale pro registro de fotos que ainda não tem link (e pro caminho da pasta dele).
     if (resultado.hub && Array.isArray(resultado.hub.documentos)) resultado.hub = { ...resultado.hub, documentos: hubLib.documentosParaCliente(resultado.hub.documentos) };
     delete resultado.vistoCliente;
-    resultado.novidadesCliente = galeria.novidadesDoCliente(g); // bolinhas: o que mudou desde que o CLIENTE abriu cada aba (o escritório vê o mesmo, só lendo)
+    resultado.novidadesCliente = galeria.novidadesDoCliente(visao); // bolinhas: o que mudou desde que o CLIENTE abriu cada aba (o escritório vê o mesmo, só lendo)
     if (req.somenteLeitura) resultado.modoEscritorio = true;
     res.json(resultado);
   } catch (e) {
