@@ -217,9 +217,42 @@
       ${compartilhar ? `<div class="hub-doc-botoes">${href ? `<span class="hub-doc-par"><a class="hub-doc-abrir" data-status="${esc(d.status)}" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${hrefDwg ? 'PDF' : 'Abrir'} ↗</a>${botaoCompartilhar(href, 'PDF')}</span>` : ''}
       ${hrefDwg ? `<span class="hub-doc-par"><a class="hub-doc-abrir hub-doc-dwg" data-status="${esc(d.status)}" href="${esc(hrefDwg)}" target="_blank" rel="noopener noreferrer" title="Arquivo em DWG (mesma revisão)">DWG ↗</a>${botaoCompartilhar(hrefDwg, 'DWG')}</span>` : ''}
       ${href && (d.secao === 'planta_original' || d.secao === 'conceitual') ? `<button type="button" class="hub-doc-abrir so-escritorio" data-apresentar="${esc(d.id)}" title="Apresentar este arquivo numa lousa">Apresentar</button>` : ''}</div>` : ''}
+      ${d.resumo ? resumoDoDocumento(d) : ''}
       ${d.secao === 'conceitual' || d.secao === 'planta_original' ? anotacoesDoDocumento(d) : ''}
     </div>`;
   }
+
+  // Resumo da revisão (texto longo do arquiteto): nasce fechado; continua aberto quando a lista é redesenhada.
+  const resumosAbertos = new Set();
+  function resumoDoDocumento(d) {
+    return `<details class="hub-doc-resumo" data-resumo="${esc(d.id)}"${resumosAbertos.has(d.id) ? ' open' : ''}><summary>O que mudou nesta revisão</summary><div class="hub-doc-resumo-texto">${textoDoResumo(d.resumo)}</div></details>`;
+  }
+  // Escrita igual à do WhatsApp: *negrito*, linha inteira entre asteriscos = título, "- " no começo = item de lista.
+  // Tudo passa por esc() ANTES de virar marcação: nada do que for digitado vira HTML.
+  function textoDoResumo(texto) {
+    const negrito = (t) => esc(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+    const partes = [];
+    let itens = [];
+    let paragrafo = [];
+    const fecharLista = () => { if (itens.length) partes.push(`<ul>${itens.map((i) => `<li>${negrito(i)}</li>`).join('')}</ul>`); itens = []; };
+    const fecharParagrafo = () => { if (paragrafo.length) partes.push(`<p>${paragrafo.map(negrito).join('<br>')}</p>`); paragrafo = []; };
+    String(texto || '').split('\n').forEach((bruta) => {
+      const linha = bruta.trim();
+      const item = linha.match(/^[-•]\s+(.*)$/);
+      const titulo = linha.match(/^\*([^*]+)\*:?$/);
+      if (item) { fecharParagrafo(); itens.push(item[1]); return; }
+      if (!linha) { fecharParagrafo(); fecharLista(); return; }
+      if (titulo) { fecharParagrafo(); fecharLista(); partes.push(`<h4>${esc(titulo[1])}</h4>`); return; }
+      fecharLista(); paragrafo.push(linha);
+    });
+    fecharParagrafo(); fecharLista();
+    return partes.join('');
+  }
+  document.addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d || !d.dataset || !d.dataset.resumo) return;
+    if (d.open) resumosAbertos.add(d.dataset.resumo); else resumosAbertos.delete(d.dataset.resumo);
+  }, true);
 
   // Anotações do cliente na planta original e no projeto conceitual. No modo escritório (só leitura) aparece a lista, sem o campo de escrever.
   const anotacoesAbertas = new Set();
