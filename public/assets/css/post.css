@@ -85,3 +85,14 @@ select{ display:block; width:100%; margin:4px 0 10px; min-height:48px; padding:1
   .pp-acoes .botao{ width:auto; flex:0 1 auto; margin:0; padding-left:22px; padding-right:22px; }
   .pp-bloco .pp-cartao{ width:230px; }
 }
+
+/* Imagem do post em tela cheia */
+.pp-imagens img{ cursor:zoom-in; }
+.pp-zoom{ position:fixed; inset:0; z-index:1000; display:flex; align-items:center; justify-content:center; background:rgba(0,0,0,.93); cursor:zoom-out; }
+.pp-zoom img{ max-width:calc(100% - 24px); max-height:calc(100% - 110px); object-fit:contain; }
+.pp-zoom button{ position:absolute; font:inherit; font-weight:600; color:#fff; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.35); cursor:pointer; }
+.pp-zoom-fechar{ top:12px; right:12px; padding:9px 16px; font-size:14px; border-radius:22px; }
+.pp-zoom-ant,.pp-zoom-prox{ top:50%; margin-top:-24px; width:48px; height:48px; font-size:28px; line-height:1; border-radius:50%; }
+.pp-zoom-ant{ left:10px; }
+.pp-zoom-prox{ right:10px; }
+.pp-zoom-n{ position:absolute; bottom:16px; left:0; right:0; text-align:center; color:#fff; font-size:13px; }

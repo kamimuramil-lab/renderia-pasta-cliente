@@ -207,7 +207,44 @@
     } catch (e) { window.avisar(e.message); }
     finally { ui.enviando = false; if (ui.dados) desenharFormulario(); }
   });
+  // Imagem maior: clique (ou dois cliques) abre em tela cheia; as setas passam as imagens do mesmo post; Esc ou clique fecha.
+  function ampliar(img) {
+    const todas = [...img.closest('.pp-imagens').querySelectorAll('img')].map((i) => ({ url: i.src, nome: i.alt }));
+    let n = [...img.closest('.pp-imagens').querySelectorAll('img')].indexOf(img);
+    const fundo = document.createElement('div');
+    fundo.className = 'pp-zoom';
+    fundo.setAttribute('role', 'dialog');
+    fundo.setAttribute('aria-modal', 'true');
+    fundo.innerHTML = '<img crossorigin="anonymous" alt=""><button type="button" class="pp-zoom-fechar">✕ Fechar</button><button type="button" class="pp-zoom-ant" aria-label="Imagem anterior">‹</button><button type="button" class="pp-zoom-prox" aria-label="Próxima imagem">›</button><span class="pp-zoom-n"></span>';
+    const grande = fundo.querySelector('img');
+    const mostrar = () => {
+      grande.src = todas[n].url;
+      grande.alt = todas[n].nome;
+      fundo.querySelector('.pp-zoom-n').textContent = todas.length > 1 ? `${n + 1} de ${todas.length}` : '';
+    };
+    const passar = (d) => { n = (n + d + todas.length) % todas.length; mostrar(); };
+    const teclas = (ev) => {
+      if (ev.key === 'Escape') fechar();
+      else if (ev.key === 'ArrowLeft') passar(-1);
+      else if (ev.key === 'ArrowRight') passar(1);
+    };
+    const fechar = () => { fundo.remove(); document.removeEventListener('keydown', teclas); document.body.style.overflow = ''; };
+    const abriu = Date.now();
+    fundo.addEventListener('click', (ev) => {
+      if (ev.target.closest('.pp-zoom-ant')) passar(-1);
+      else if (ev.target.closest('.pp-zoom-prox')) passar(1);
+      else if (Date.now() - abriu > 400) fechar(); // o segundo clique de um clique duplo não fecha
+    });
+    if (todas.length < 2) fundo.querySelectorAll('.pp-zoom-ant, .pp-zoom-prox').forEach((x) => x.remove());
+    document.addEventListener('keydown', teclas);
+    document.body.style.overflow = 'hidden';
+    document.body.appendChild(fundo);
+    mostrar();
+    fundo.querySelector('.pp-zoom-fechar').focus();
+  }
   $('pedidos').addEventListener('click', async (e) => {
+    const foto = e.target.closest('.pp-imagens img');
+    if (foto) { ampliar(foto); return; }
     const b = e.target.closest('[data-acao]');
     if (!b) return;
     const cartao = b.closest('[data-id]');
