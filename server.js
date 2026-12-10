@@ -410,7 +410,7 @@ async function galeriaComUrls(galeriaObj) {
     return { ...f, url: await storage.urlTemporaria(f.r2Key), comentarios, versoes, anotacoes: await anotacoesComUrls(f.anotacoes) };
   }));
   const categorias = await Promise.all((galeriaObj.categorias || []).map(async (c) => {
-    const fotoMood = c.moodFotoId ? fotos.find((f) => f.id === c.moodFotoId) : null;
+    const fotoMood = galeria.capaDaCategoria(c, fotos);
     return { ...c, moodUrl: fotoMood ? fotoMood.url : null };
   }));
   // Ícone e logo: o PRÓPRIO do projeto vence; sem ele, vale o da CONTA do arquiteto (Configurações do app).

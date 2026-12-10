@@ -144,9 +144,33 @@ function logoDoEscritorio(g) { return (g.iconePersonalizado && g.iconePersonaliz
 // Na capa do projeto vai o logo (como no PDF); sem logo, o ícone.
 function logoDaCapa(g) { return (g.marcaDagua && g.marcaDagua.ativa !== false && g.marcaDagua.url) || (g.iconePersonalizado && g.iconePersonalizado.url) || null; }
 // Capa do projeto, plantas e, para cada ambiente, a capa e as imagens (sem 360°): ver lousa-capas.js.
-function itensDoProjetoCriativo() {
+function itensDoProjetoCriativo(escolha) {
   const g = estado.galeria;
-  return window.LousaCapas.montarRoteiro({ nomeProjeto: g.nomeProjeto, escritorio: g.nomeEscritorio, logoUrl: logoDaCapa(g), plantas: g.plantas, ambientes: estado.categoriasOrdenadas, nomeDaFoto: window.nomeParaCliente, quando: new Date() });
+  return window.LousaCapas.montarRoteiro({ nomeProjeto: g.nomeProjeto, escritorio: g.nomeEscritorio, logoUrl: logoDaCapa(g), plantas: g.plantas, ambientes: estado.categoriasOrdenadas, nomeDaFoto: window.nomeParaCliente, quando: new Date(), escolha });
+}
+// Com 2+ plantas, pergunta o que apresentar. -> lista de ids marcados ('sem' = imagens sem planta) ou null (cancelou).
+function escolherPlantas(plantas) {
+  const { porPlanta, semPlanta } = window.LousaCapas.separarPorPlanta(plantas, (estado.categoriasOrdenadas || []).filter((c) => c.fotos.length));
+  const contar = (lista) => { const n = lista.reduce((s, a) => s + a.fotos.length, 0); return n + (n === 1 ? ' imagem' : ' imagens'); };
+  const opcoes = plantas.map((p, i) => ({ id: p.id, nome: p.nome || 'Planta ' + (i + 1), qtd: contar(porPlanta[p.id]) }));
+  if (semPlanta.length) opcoes.push({ id: 'sem', nome: 'Imagens sem planta', qtd: contar(semPlanta) });
+  return new Promise((resolver) => {
+    const fundo = document.createElement('div');
+    fundo.className = 'dlg-app-fundo';
+    fundo.innerHTML = `<div class="dlg-app" role="dialog" aria-modal="true" aria-labelledby="tituloEscolhaPlantas">
+      <p class="dlg-app-titulo" id="tituloEscolhaPlantas">O que você quer apresentar?</p>
+      <div class="escolha-plantas">${opcoes.map((o) => `<label><input type="checkbox" value="${escapeHtml(o.id)}" checked><span>${escapeHtml(o.nome)}</span><small>${o.qtd}</small></label>`).join('')}</div>
+      <div class="dlg-app-botoes"><button type="button" class="btn" data-acao="nao">Cancelar</button><button type="button" class="btn btn-accent" data-acao="sim">Apresentar</button></div></div>`;
+    const marcadas = () => [...fundo.querySelectorAll('input:checked')].map((c) => c.value);
+    const sim = fundo.querySelector('[data-acao="sim"]');
+    const sair = (valor) => { document.removeEventListener('keydown', tecla, true); fundo.remove(); resolver(valor); };
+    const tecla = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sair(null); } };
+    fundo.addEventListener('change', () => { sim.disabled = !marcadas().length; });
+    fundo.addEventListener('click', (e) => { const acao = e.target.dataset && e.target.dataset.acao; if (e.target === fundo || acao === 'nao') sair(null); else if (acao === 'sim') sair(marcadas()); });
+    document.addEventListener('keydown', tecla, true);
+    document.body.appendChild(fundo);
+    sim.focus();
+  });
 }
 // Os links das imagens vencem em 1 hora e a reunião pode passar disso: pede a galeria de novo e troca os endereços (também na galeria que está
 // por baixo da lousa). No modo escritório essa leitura não conta como visita do cliente.
@@ -168,9 +192,12 @@ async function renovarLinksDasImagens() {
   if (logoDaCapa(nova)) mapa.logo = logoDaCapa(nova);
   return mapa;
 }
-function apresentarProjetoCriativo() {
+async function apresentarProjetoCriativo() {
   if (!window.Apresentar || !estado.galeria) return;
-  window.Apresentar.abrir({ projeto: estado.galeria.nomeProjeto, apresentado: 'Projeto criativo (planta e imagens)', itens: itensDoProjetoCriativo(), logoUrl: logoDoEscritorio(estado.galeria), link: LINK_TOKEN, token: () => estado.tokenClienteAtual, renovarLinks: renovarLinksDasImagens });
+  let escolha;
+  const plantas = estado.galeria.plantas || [];
+  if (plantas.length > 1) { escolha = await escolherPlantas(plantas); if (!escolha) return; }
+  window.Apresentar.abrir({ projeto: estado.galeria.nomeProjeto, apresentado: 'Projeto criativo (planta e imagens)', itens: itensDoProjetoCriativo(escolha), logoUrl: logoDoEscritorio(estado.galeria), link: LINK_TOKEN, token: () => estado.tokenClienteAtual, renovarLinks: renovarLinksDasImagens });
 }
 document.querySelectorAll('.btn-pdf-observacoes').forEach((b) => b.addEventListener('click', () => {
   const g = estado.galeria;

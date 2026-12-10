@@ -11,39 +11,81 @@
   const dataPorExtenso = (d) => `${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
 
   // ---------- roteiro (puro, testável) ----------
-  // Ordem: capa do projeto, plantas, e cada ambiente com a sua capa seguida das imagens (360° entra como página que gira). `grupo` é o título na coluna de miniaturas.
-  function montarRoteiro({ nomeProjeto, escritorio, logoUrl, plantas, ambientes, nomeDaFoto, quando }) {
+  // Com 2+ plantas: de qual planta é cada imagem. Vale o ícone posicionado; imagem sem ícone acompanha a maioria do ambiente dela.
+  // Ambiente sem nenhum ícone fica em `semPlanta`. -> { porPlanta: { plantaId: [ambientes só com as fotos daquela planta] }, semPlanta: [] }
+  function separarPorPlanta(plantas, ambientes) {
+    const porPlanta = {}; const semPlanta = [];
+    plantas.forEach((p) => { porPlanta[p.id] = []; });
+    const valida = (f) => !!f.plantaId && Object.prototype.hasOwnProperty.call(porPlanta, f.plantaId);
+    ambientes.forEach((a) => {
+      const votos = plantas.map((p) => ({ id: p.id, n: a.fotos.filter((f) => f.plantaId === p.id).length }));
+      const maioria = votos.reduce((m, v) => (v.n > m.n ? v : m), { id: null, n: 0 }).id;
+      if (!maioria) { semPlanta.push(a); return; }
+      plantas.forEach((p) => {
+        const fotos = a.fotos.filter((f) => (valida(f) ? f.plantaId : maioria) === p.id);
+        if (fotos.length) porPlanta[p.id].push({ ...a, fotos });
+      });
+    });
+    return { porPlanta, semPlanta };
+  }
+  const comFotosDe = (ambientes) => (ambientes || []).map((a) => ({ ...a, fotos: a.fotos || [] })).filter((a) => a.fotos.length);
+  const nomeDaPlanta = (p, i) => p.nome || 'Planta ' + (i + 1);
+
+  // Ordem: capa do projeto e, para cada planta, a planta seguida dos ambientes dela (capa + imagens; 360° entra como página que gira).
+  // `escolha` (só com 2+ plantas): ids das plantas a apresentar e 'sem' para as imagens sem planta; sem `escolha`, entra tudo.
+  // `grupo` é o título na coluna de miniaturas; `plantaChave` é a página da planta daquela imagem (botão "voltar à planta").
+  function montarRoteiro({ nomeProjeto, escritorio, logoUrl, plantas, ambientes, nomeDaFoto, quando, escolha }) {
     const nome = nomeDaFoto || ((f) => f.nomeExibicao);
-    const comFotos = (ambientes || []).map((a) => ({ ...a, fotos: a.fotos || [] })).filter((a) => a.fotos.length);
-    const daPlanta = (plantas || []).map((p) => ({ chave: 'planta_' + p.id, rotulo: 'Planta - ' + (p.nome || 'baixa'), tipo: 'imagem', url: p.url, grupo: 'Plantas' }));
-    const temAmbienteDeVerdade = comFotos.some((a) => a.id);
+    const todosAmbientes = comFotosDe(ambientes);
+    const listaPlantas = plantas || [];
+    const quer = (id) => !escolha || escolha.includes(id);
+    // blocos = [{ planta | null, ambientes }]
+    let blocos;
+    if (listaPlantas.length < 2) {
+      blocos = [{ planta: listaPlantas[0] || null, ambientes: todosAmbientes }];
+    } else {
+      const { porPlanta, semPlanta } = separarPorPlanta(listaPlantas, todosAmbientes);
+      blocos = listaPlantas.map((p, i) => ({ planta: p, grupo: nomeDaPlanta(p, i), ambientes: porPlanta[p.id] })).filter((b) => quer(b.planta.id));
+      if (semPlanta.length && quer('sem')) blocos.push({ planta: null, ambientes: semPlanta });
+    }
+    const partes = blocos.flatMap((b) => b.ambientes);
+    const temAmbienteDeVerdade = todosAmbientes.some((a) => a.id);
+    const numeros = new Map(); // o ambiente dividido entre duas plantas mantém o mesmo número
+    partes.forEach((a) => { if (!numeros.has(a.id)) numeros.set(a.id, numeros.size + 1); });
     const itens = [];
-    const totalImagens = comFotos.reduce((s, a) => s + a.fotos.length, 0);
+    const totalImagens = partes.reduce((s, a) => s + a.fotos.length, 0);
     if (totalImagens) {
-      const todas = comFotos.flatMap((a) => a.fotos);
+      const todas = partes.flatMap((a) => a.fotos);
       const primeira = todas.find((f) => f.tipo !== '360') || todas[0];
       itens.push({
         chave: 'capa_projeto', rotulo: 'Capa do projeto', tipo: 'capa', grupo: 'Início',
         capa: {
           modelo: 'projeto', titulo: String(nomeProjeto || '').trim(), escritorio: String(escritorio || '').trim(),
-          rodape: [dataPorExtenso(quando || new Date()), temAmbienteDeVerdade ? plural(comFotos.length, 'ambiente', 'ambientes') : '', plural(totalImagens, 'imagem', 'imagens')].filter(Boolean).join(' · ')
+          rodape: [dataPorExtenso(quando || new Date()), temAmbienteDeVerdade ? plural(numeros.size, 'ambiente', 'ambientes') : '', plural(totalImagens, 'imagem', 'imagens')].filter(Boolean).join(' · ')
         },
         imagem: { chave: 'foto_' + primeira.id, url: primeira.url },
         logo: logoUrl ? { chave: 'logo', url: logoUrl } : null
       });
     }
-    itens.push(...daPlanta);
-    comFotos.forEach((a, i) => {
-      // sem nenhum ambiente criado, as imagens soltas entram direto (uma capa "Outras fotos" não diria nada)
-      if (temAmbienteDeVerdade) {
-        itens.push({
-          chave: 'capa_' + (a.id || 'soltas'), rotulo: 'Capa - ' + a.nome, tipo: 'capa', grupo: a.nome,
-          capa: { modelo: 'ambiente', titulo: a.nome, rotulo: 'Ambiente ' + dois(i + 1), rodape: plural(a.fotos.length, 'imagem', 'imagens') },
-          imagem: a.moodUrl ? { chave: 'mood_' + a.id, url: a.moodUrl } : null,
-          logo: null
-        });
-      }
-      a.fotos.forEach((f) => itens.push({ chave: 'foto_' + f.id, rotulo: a.nome + ' - ' + nome(f), tipo: f.tipo === '360' ? '360' : 'imagem', url: f.url, grupo: temAmbienteDeVerdade ? a.nome : 'Imagens' }));
+    const capasFeitas = new Set();
+    blocos.forEach((b) => {
+      const plantaChave = b.planta ? 'planta_' + b.planta.id : null;
+      const ligar = plantaChave ? { plantaChave } : {};
+      if (b.planta) itens.push({ chave: plantaChave, rotulo: 'Planta - ' + (b.planta.nome || 'baixa'), tipo: 'imagem', url: b.planta.url, grupo: b.grupo || 'Plantas' });
+      b.ambientes.forEach((a) => {
+        // sem nenhum ambiente criado, as imagens soltas entram direto (uma capa "Outras fotos" não diria nada)
+        if (temAmbienteDeVerdade) {
+          const chave = 'capa_' + (a.id || 'soltas');
+          itens.push({
+            chave: capasFeitas.has(chave) ? chave + '@' + (b.planta ? b.planta.id : 'sem') : chave, rotulo: 'Capa - ' + a.nome, tipo: 'capa', grupo: a.nome,
+            capa: { modelo: 'ambiente', titulo: a.nome, rotulo: 'Ambiente ' + dois(numeros.get(a.id)), rodape: plural(a.fotos.length, 'imagem', 'imagens') },
+            imagem: a.moodUrl ? { chave: 'mood_' + a.id, url: a.moodUrl } : null,
+            logo: null, ...ligar
+          });
+          capasFeitas.add(chave);
+        }
+        a.fotos.forEach((f) => itens.push({ chave: 'foto_' + f.id, rotulo: a.nome + ' - ' + nome(f), tipo: f.tipo === '360' ? '360' : 'imagem', url: f.url, grupo: temAmbienteDeVerdade ? a.nome : 'Imagens', ...ligar }));
+      });
     });
     return itens;
   }
@@ -164,7 +206,7 @@
     };
   }
 
-  const api = { montarRoteiro, quebrarLinhas, ajustarTitulo, fonteDaCapa };
+  const api = { montarRoteiro, separarPorPlanta, quebrarLinhas, ajustarTitulo, fonteDaCapa };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   raiz.LousaCapas = api;
 })(typeof window !== 'undefined' ? window : globalThis);

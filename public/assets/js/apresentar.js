@@ -60,6 +60,8 @@
     if (!fonte) throw new Error('Não consegui carregar esta imagem. Confira a internet.');
     return fonte;
   }
+  // Página da planta da imagem aberta (-1 = não tem, ou já é a planta).
+  function indiceDaPlanta(itens, i) { const chave = itens[i] && itens[i].plantaChave; return chave ? itens.findIndex((x) => x.chave === chave) : -1; }
   const duracao = (seg) => `${dois(Math.floor(seg / 60))}:${dois(seg % 60)}`;
   // Ponto de um evento em frações (0..1) da página: `r` = retângulo (já com zoom/deslocamento) do canvas da página.
   const fracao = (x, y, r) => ({ x: (x - r.left) / r.width, y: (y - r.top) / r.height });
@@ -68,7 +70,7 @@
   // Risco (em frações) perto do ponto? (borracha)
   const riscoPerto = (risco, p, raio) => risco.pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < raio);
 
-  const api = { textoDaAta, duracao, fracao, zoomEm, riscoPerto, tamanhoDoDesenho, semZoom, trocarLinks, refDaMiniatura, agrupar, carregarComRenovacao, CORES, LARGURA };
+  const api = { indiceDaPlanta, textoDaAta, duracao, fracao, zoomEm, riscoPerto, tamanhoDoDesenho, semZoom, trocarLinks, refDaMiniatura, agrupar, carregarComRenovacao, CORES, LARGURA };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // ---------- a lousa (só no navegador) ----------
@@ -134,6 +136,7 @@
           <div class="lousa-360" id="lousa360" hidden></div>
           <div class="lousa-laser360" id="lousaLaser360" hidden></div>
           <button type="button" class="lousa-btn-360" id="lousaCongelar" hidden></button>
+          <button type="button" class="lousa-btn-planta" id="lousaPlanta" title="Voltar para a planta" aria-label="Voltar para a planta" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18v18H3z"/><path d="M9 3v8h12M9 11v10"/></svg></button>
           <div class="lousa-aviso" id="lousaAviso" hidden></div>
           <div class="lousa-flash" id="lousaFlash" hidden></div>
         </div>
@@ -338,6 +341,7 @@
     $('lousaTitulo').textContent = item ? item.rotulo : '';
     $('lousaPg').textContent = `${S.itens.length ? S.idx + 1 : 0} / ${S.itens.length}`;
     $('lousaAnt').disabled = S.idx <= 0; $('lousaProx').disabled = S.idx >= S.itens.length - 1;
+    $('lousaPlanta').hidden = indiceDaPlanta(S.itens, S.idx) < 0;
     marcarMiniatura();
   }
   // ---------- 360°: gira ao vivo; para riscar, a vista atual é "congelada" e vira uma página comum ----------
@@ -629,6 +633,9 @@
     palco.addEventListener('pointerleave', () => { $('lousaLaser360').hidden = true; });
     $('lousaCongelar').addEventListener('pointerdown', (e) => e.stopPropagation());
     $('lousaCongelar').addEventListener('click', () => { if (!S) return; if (S.v360) congelar360(); else descongelar360(); });
+    $('lousaPlanta').addEventListener('pointerdown', (e) => e.stopPropagation()); // senão o palco captura o ponteiro e o clique não chega
+    $('lousaPlanta').addEventListener('pointermove', (e) => { e.stopPropagation(); $('lousaLaser360').hidden = true; });
+    $('lousaPlanta').addEventListener('click', () => { if (!S) return; const i = indiceDaPlanta(S.itens, S.idx); if (i >= 0) mostrar(i); });
     palco.addEventListener('pointerdown', aoApertar);
     palco.addEventListener('pointermove', aoMover);
     palco.addEventListener('pointerup', aoSoltar); palco.addEventListener('pointercancel', aoSoltar);
