@@ -28,6 +28,14 @@
     return json;
   }
 
+  async function enviarArquivo(caminho, forma) {
+    let token = ''; try { token = localStorage.getItem('renderia_dash_token_' + LINK) || ''; } catch (e) { /* sem armazenamento */ }
+    const r = await fetch(BASE + caminho, { method: 'POST', headers: { 'x-dashboard-token': token }, body: forma });
+    const json = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(json.erro || 'Não consegui enviar a capa.');
+    return json;
+  }
+
   const chips = (id, opcoes, atual, aoEscolher) => {
     $(id).innerHTML = opcoes.map(([v, nome]) => `<button type="button" class="pp-chip${v === atual ? ' on' : ''}" data-v="${v}" aria-pressed="${v === atual}">${nome}</button>`).join('');
     $(id).onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { aoEscolher(opcoes.find((o) => String(o[0]) === b.dataset.v)[0]); desenharFormulario(); } };
@@ -95,7 +103,7 @@
   }
 
   const doPostPronto = (p) => ({
-    id: p.id, estado: 'pronto', criadoEm: p.criadoEm, naNuvem: true, postadoEm: p.postadoEm || '', andamento: '', erro: '',
+    id: p.id, estado: 'pronto', criadoEm: p.criadoEm, naNuvem: true, postadoEm: p.postadoEm || '', andamento: '', erro: '', edicaoWeb: p.edicaoWeb || 0,
     imagens: p.itens,
     resultado: { legenda: p.legenda, hashtags: p.hashtags, custoBRL: p.custoBRL, avisos: [] }
   });
@@ -107,24 +115,39 @@
     const texto = r ? [r.legenda, (r.hashtags || []).join(' ')].filter(Boolean).join('\n\n') : '';
     const refazer = p.tipo === 'refazer';
     const nomeDoEstado = refazer ? (p.estado === 'erro' ? `Não refez a imagem ${p.numero}` : `Refazendo a imagem ${p.numero}`) : (ESTADOS[p.estado] || p.estado);
+    if (ui.editando === p.id) return cartaoEditando(p);
     return `<article class="caixa pp-pedido" data-id="${esc(p.id)}"${p.naNuvem ? ' data-nuvem="1"' : ''}>
       <h2>${p.estado === 'fazendo' || p.estado === 'esperando' ? '<span class="pp-roda" aria-hidden="true"></span> ' : ''}${nomeDoEstado} <small>${quando}</small></h2>
       ${p.postadoEm ? `<p class="pp-postado">Postado em ${new Date(p.postadoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</p>` : ''}
       ${p.estado === 'fazendo' ? `<p class="pp-aviso">${esc(p.andamento)} (${esc(p.computador)})</p>` : ''}
       ${p.estado === 'esperando' ? `<p class="pp-aviso">${esc(p.andamento || 'Será feito assim que um computador com o RENDERIA aberto pegar o pedido (até 1 minuto).')}</p>` : ''}
       ${p.estado === 'erro' ? `<p class="pp-erro">${esc(p.erro)}</p>` : ''}
-      ${p.imagens.length ? `<div class="pp-imagens">${p.imagens.map((i, n) => `<figure>${i.tipo === 'video' ? `<video src="${esc(i.url)}" controls playsinline preload="metadata"></video>` : `<img src="${esc(i.url)}" alt="Imagem ${n + 1} do post" crossorigin="anonymous">`}${i.frase ? `<figcaption>${esc(i.frase)}</figcaption>` : ''}<div class="pp-por-foto">${i.frase ? `<button type="button" data-acao="copiar-frase" data-n="${n}">Copiar frase</button>` : ''}${p.naNuvem && i.refazivel ? `<button type="button" data-acao="refazer" data-n="${n}">Refazer imagem</button>` : ''}</div></figure>`).join('')}</div>` : ''}
-      ${r ? `<textarea class="pp-legenda" aria-label="Legenda">${esc(texto)}</textarea>
+      ${p.imagens.length ? `<div class="pp-imagens">${p.imagens.map((i, n) => `<figure>${i.tipo === 'video' ? `<video src="${esc(i.url)}" controls playsinline preload="metadata"></video>` : `<img src="${esc(i.url)}" alt="Imagem ${n + 1} do post" crossorigin="anonymous">`}${i.frase ? `<figcaption>${esc(i.frase)}</figcaption>` : ''}<div class="pp-por-foto">${i.frase ? `<button type="button" data-acao="copiar-frase" data-n="${n}">Copiar frase</button>` : ''}${p.naNuvem && i.capa && i.capa.baseUrl ? `<button type="button" data-acao="capa" data-n="${n}">Editar capa</button>` : ''}${p.naNuvem && i.refazivel ? `<button type="button" data-acao="refazer" data-n="${n}">Refazer imagem</button>` : ''}</div></figure>`).join('')}</div>` : ''}
+      ${r ? `<textarea class="pp-legenda" aria-label="Legenda" readonly>${esc(texto)}</textarea>
         ${(r.avisos || []).map((a) => `<p class="pp-aviso">${esc(a)}</p>`).join('')}
         ${r.custoBRL ? `<p class="pp-aviso">Custo deste post no Google: R$ ${r.custoBRL.toFixed(2).replace('.', ',')}</p>` : ''}` : ''}
       <div class="pp-acoes">
         ${r ? `<button type="button" class="botao botao-principal" data-acao="compartilhar">${p.imagens.some((i) => i.tipo === 'video') ? 'Compartilhar vídeos' : 'Compartilhar imagens'}</button><button type="button" class="botao" data-acao="copiar">Copiar legenda</button>` : ''}
+        ${p.naNuvem ? '<button type="button" class="botao" data-acao="editar">Editar textos</button>' : ''}
         ${p.naNuvem ? `<button type="button" class="botao pp-marcar" data-acao="postado">${p.postadoEm ? 'Desfazer "postado"' : 'Marcar como postado'}</button>` : ''}
         ${p.estado === 'erro' && !refazer ? '<button type="button" class="botao botao-principal" data-acao="repetir">Tentar de novo</button>' : ''}
         <button type="button" class="botao" data-acao="excluir">${p.estado === 'esperando' || p.estado === 'fazendo' ? 'Cancelar pedido' : 'Excluir'}</button>
       </div>
     </article>`;
   }
+  // O mesmo cartão com os textos abertos para escrever.
+  function cartaoEditando(p) {
+    const r = p.resultado;
+    return `<article class="caixa pp-pedido pp-editando" data-id="${esc(p.id)}" data-nuvem="1">
+      <h2>Editando os textos</h2>
+      <div class="pp-imagens">${p.imagens.map((i, n) => `<figure>${i.tipo === 'video' ? `<video src="${esc(i.url)}" controls playsinline preload="metadata"></video>` : `<img src="${esc(i.url)}" alt="Imagem ${n + 1} do post" crossorigin="anonymous">`}<label>Frase ${n + 1}<input type="text" class="pp-edit-frase" maxlength="200" value="${esc(i.frase)}"></label></figure>`).join('')}</div>
+      <label>Legenda<textarea class="pp-edit-legenda" rows="9" maxlength="2200">${esc(r.legenda)}</textarea></label>
+      <label>Hashtags (até 5)<input type="text" class="pp-edit-hashtags" value="${esc((r.hashtags || []).join(' '))}"></label>
+      <div class="pp-acoes"><button type="button" class="botao botao-principal" data-acao="salvar-textos">Salvar</button><button type="button" class="botao" data-acao="cancelar-textos">Cancelar</button></div>
+    </article>`;
+  }
+  const redesenharCartoes = () => { $('pedidos').innerHTML = cartoes().map(cartaoDoPedido).join(''); };
+
   // As imagens são baixadas assim que o post aparece: o "Compartilhar" do celular só aceita se for na hora do toque.
   function prepararArquivos(p) {
     if (p.estado !== 'pronto' || ui.arquivos.has(p.id)) return;
@@ -151,8 +174,9 @@
       // só redesenha o que mudou (os endereços temporários mudam a cada pergunta e não contam)
       const versoes = JSON.stringify(dados.posts || [], (k, v) => (k === 'url' ? undefined : v));
       if (versoes !== ui.versoes) { ui.versoes = versoes; (dados.posts || []).forEach((p) => ui.arquivos.delete(p.id)); }
-      const retrato = JSON.stringify([cartoes().map((p) => [p.id, p.estado, p.andamento, p.erro, p.imagens.length, p.imagens.map((i) => i.nome), p.resultado && p.resultado.legenda, p.postadoEm]), dados.fotos.map((f) => f.id)]);
-      if (forcar || retrato !== ui.retrato) {
+      const retrato = JSON.stringify([cartoes().map((p) => [p.id, p.estado, p.andamento, p.erro, p.imagens.length, p.imagens.map((i) => i.nome), p.resultado && p.resultado.legenda, p.postadoEm, p.edicaoWeb]), dados.fotos.map((f) => f.id)]);
+      // com os textos abertos para escrever, a tela não é redesenhada por baixo de quem está digitando
+      if (!ui.editando && (forcar || retrato !== ui.retrato)) {
         const fotosMudaram = !ui.retrato || JSON.stringify(JSON.parse(ui.retrato)[1]) !== JSON.stringify(dados.fotos.map((f) => f.id));
         ui.retrato = retrato;
         $('pedidos').innerHTML = cartoes().map(cartaoDoPedido).join('');
@@ -254,6 +278,36 @@
       if (acao === 'copiar') {
         await navigator.clipboard.writeText(cartao.querySelector('.pp-legenda').value);
         b.textContent = 'Copiada';
+      } else if (acao === 'editar') {
+        ui.editando = id;
+        redesenharCartoes();
+        $('pedidos').querySelector('.pp-editando').scrollIntoView({ block: 'start' });
+      } else if (acao === 'cancelar-textos') {
+        ui.editando = null;
+        await atualizar(true);
+      } else if (acao === 'salvar-textos') {
+        b.disabled = true;
+        try {
+          await chamar('PUT', `/pronto/${encodeURIComponent(id)}/textos`, {
+            legenda: cartao.querySelector('.pp-edit-legenda').value, hashtags: cartao.querySelector('.pp-edit-hashtags').value,
+            frases: [...cartao.querySelectorAll('.pp-edit-frase')].map((c) => c.value)
+          });
+        } finally { b.disabled = false; }
+        ui.editando = null;
+        await atualizar(true);
+      } else if (acao === 'capa') {
+        const item = cartoes().find((p) => p.id === id).imagens[Number(b.dataset.n)];
+        await window.editarCapa({
+          item,
+          salvar: async (imagem, capa) => {
+            const forma = new FormData();
+            forma.append('capa', JSON.stringify(capa));
+            forma.append('arquivo', imagem, 'capa.jpg');
+            await enviarArquivo(`/pronto/${encodeURIComponent(id)}/capa`, forma);
+            ui.arquivos.delete(id);
+            await atualizar(true);
+          }
+        });
       } else if (acao === 'copiar-frase') {
         await navigator.clipboard.writeText(cartoes().find((p) => p.id === id).imagens[Number(b.dataset.n)].frase);
         b.textContent = 'Frase copiada';

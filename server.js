@@ -2186,9 +2186,7 @@ app.get('/post', (req, res) => res.sendFile(path.join(__dirname, 'public', 'post
 app.get(BASE_PEDIDO, ...portasDoPedido, rotaEnvio(async (req) => {
   const r = pedidosLib.ler(CAMINHO_DADOS, req.licencaConta, req.params.projetoId);
   r.fotos = await Promise.all(r.fotos.map(async ({ r2Key, ...f }) => ({ ...f, url: await storage.urlTemporaria(r2Key) })));
-  r.posts = await Promise.all(postsNuvem.listar(CAMINHO_DADOS, req.licencaConta, req.params.projetoId).map(async ({ arquivos, publicado, ...p }) => ({
-    ...p, itens: await Promise.all(arquivos.map(async ({ r2Key, ...a }) => ({ ...a, url: await storage.urlTemporaria(r2Key) })))
-  })));
+  r.posts = await Promise.all(postsNuvem.listar(CAMINHO_DADOS, req.licencaConta, req.params.projetoId).map(postParaTela));
   r.pedidos = await Promise.all(r.pedidos.map(async (p) => ({ ...p, imagens: await Promise.all(p.imagens.map(async ({ r2Key, ...i }) => ({ ...i, url: await storage.urlTemporaria(r2Key) }))) })));
   return r;
 }));
@@ -2204,11 +2202,35 @@ app.delete(`${BASE_PEDIDO}/:pedidoId`, ...portasDoPedido, rotaEnvio(async (req) 
   return {};
 }));
 
+// O post como a página e o programa recebem: endereços temporários no lugar das chaves do armazenamento.
+async function postParaTela({ arquivos, publicado, web, ...p }) {
+  return { ...p, itens: await Promise.all(arquivos.map(async ({ r2Key, capa, ...a }) => {
+    const item = { ...a, url: await storage.urlTemporaria(r2Key) };
+    if (capa) { const { base, ...dadosDaCapa } = capa; item.capa = { ...dadosDaCapa, baseUrl: base ? await storage.urlTemporaria(base.r2Key) : null }; }
+    return item;
+  })) };
+}
+// Editar pelo celular/web: textos e capa.
+app.put(`${BASE_PEDIDO}/pronto/:postId/textos`, ...portasDoPedido, rotaEnvio((req) => ({ edicaoWeb: postsNuvem.editarTextos(CAMINHO_DADOS, req.licencaConta, req.params.projetoId, req.params.postId, req.body) })));
+const uploadDaCapa = multer({ storage: multer.memoryStorage(), limits: { fileSize: 12 * 1024 * 1024 } });
+app.post(`${BASE_PEDIDO}/pronto/:postId/capa`, ...portasDoPedido, uploadDaCapa.single('arquivo'), rotaEnvio(async (req) => {
+  const { projetoId, postId } = req.params;
+  if (!req.file || !ehJpeg(req.file.buffer)) throw new postsNuvem.ErroPostNuvem('A capa precisa ser uma imagem JPEG.');
+  postsNuvem.conferirPodeTrocarCapa(CAMINHO_DADOS, req.licencaConta, projetoId, postId); // posse antes de gravar
+  let capa = null;
+  try { capa = JSON.parse((req.body || {}).capa); } catch (e) { throw new postsNuvem.ErroPostNuvem('Dados da capa inválidos.'); }
+  const chave = `posts-nuvem/${crypto.randomBytes(16).toString('hex')}.jpg`;
+  await storage.salvarArquivo(chave, req.file.buffer, 'image/jpeg');
+  let antiga;
+  try { antiga = postsNuvem.trocarCapa(CAMINHO_DADOS, req.licencaConta, projetoId, postId, { r2Key: chave, capa }); }
+  catch (e) { await apagarDoArmazenamento(chave); throw e; }
+  await apagarDoArmazenamento(antiga);
+  return {};
+}));
+
 // TELA POSTS: todos os posts da conta, com a marca de "postado".
 const postsDaConta = async (conta) => ({ projetos: await Promise.all(postsNuvem.listarDaConta(CAMINHO_DADOS, conta).map(async (pr) => ({
-  ...pr, posts: await Promise.all(pr.posts.map(async ({ arquivos, publicado, ...p }) => ({
-    ...p, itens: await Promise.all(arquivos.map(async ({ r2Key, ...a }) => ({ ...a, url: await storage.urlTemporaria(r2Key) })))
-  })))
+  ...pr, posts: await Promise.all(pr.posts.map(postParaTela))
 }))) });
 const marcarPostado = (conta, req) => ({ postadoEm: postsNuvem.marcarPostado(CAMINHO_DADOS, conta, req.params.projetoId, req.params.postId, (req.body || {}).postado) });
 app.get('/posts', (req, res) => res.set('Referrer-Policy', 'no-referrer').sendFile(path.join(__dirname, 'public', 'posts.html')));
@@ -2218,6 +2240,8 @@ app.put(`${BASE_PEDIDO}/pronto/:postId/postado`, ...portasDoPedido, rotaEnvio((r
 // lado do computador
 const portasDoComputador = [exigirSessaoArquiteto, exigirRecurso('instagram')];
 app.get('/api/app/posts-nuvem', ...portasDoComputador, rotaEnvio((req) => postsDaConta(req.licencaUsuario)));
+// o computador pergunta o que foi editado no celular/web, para trazer para a pasta do projeto
+app.get('/api/app/galeria/:projetoId/posts-nuvem', ...portasDoComputador, rotaEnvio(async (req) => ({ posts: await Promise.all(postsNuvem.listar(CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId).map(postParaTela)) })));
 app.put('/api/app/galeria/:projetoId/posts-nuvem/:postId/postado', ...portasDoComputador, rotaEnvio((req) => marcarPostado(req.licencaUsuario, req)));
 const BASE_ATENDER = '/api/app/pedidos-post';
 app.post(`${BASE_ATENDER}/proximo`, ...portasDoComputador, rotaEnvio((req) => ({ pedido: pedidosLib.proximo(CAMINHO_DADOS, req.licencaUsuario, req.body) })));

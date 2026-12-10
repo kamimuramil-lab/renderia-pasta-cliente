@@ -96,3 +96,28 @@ select{ display:block; width:100%; margin:4px 0 10px; min-height:48px; padding:1
 .pp-zoom-ant{ left:10px; }
 .pp-zoom-prox{ right:10px; }
 .pp-zoom-n{ position:absolute; bottom:16px; left:0; right:0; text-align:center; color:#fff; font-size:13px; }
+
+/* Editar textos */
+.pp-editando label{ margin-top:10px; }
+.pp-editando .pp-edit-frase{ margin-top:4px; }
+.pp-editando .pp-acoes{ margin-top:12px; }
+/* Editor da capa (tela cheia) */
+.pc-editor{ position:fixed; inset:0; z-index:900; display:flex; flex-direction:column; background:var(--fundo); color:var(--texto); }
+.pc-cabeca{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-bottom:1px solid var(--linha); }
+.pc-cabeca .botao{ width:auto; min-height:42px; padding:8px 18px; }
+.pc-corpo{ flex:1; min-height:0; display:flex; flex-direction:column; }
+.pc-previa{ position:relative; flex:none; height:46vh; display:flex; align-items:center; justify-content:center; padding:10px; }
+.pc-previa img{ max-width:100%; max-height:100%; border-radius:8px; }
+.pc-previa img:not([src]){ display:none; }
+.pc-estado{ position:absolute; color:var(--apagado); font-size:14px; }
+.pc-controles{ flex:1; min-height:0; overflow-y:auto; padding:0 14px 30px; border-top:1px solid var(--linha); }
+.pc-controles label{ margin-top:12px; }
+.pc-controles select{ margin-bottom:0; }
+.pc-cores{ display:flex; flex-wrap:wrap; gap:10px; }
+.pc-cor{ width:38px; height:38px; border-radius:50%; border:2px solid var(--linha); cursor:pointer; }
+.pc-cor.on{ outline:3px solid var(--texto); outline-offset:2px; }
+@media (min-width:900px){
+  .pc-corpo{ flex-direction:row; }
+  .pc-previa{ flex:1; height:auto; padding:20px; }
+  .pc-controles{ flex:0 0 420px; border-top:0; border-left:1px solid var(--linha); padding:4px 20px 30px; }
+}
