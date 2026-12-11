@@ -43,6 +43,16 @@
   const maximo = () => (ui.formato === 'foto' ? 1 : ui.quantidade);
 
   function modelos() { const p = ui.dados.provedores[$('selProvedor').value]; return p ? p.modelos : []; }
+  // Refazer usa o MESMO gerador do post, não o que estiver marcado em "Novo post". Post antigo, sem essa informação:
+  // Magnific se houver (créditos já comprados), nunca o Google sem necessidade.
+  function geradorParaRefazer(doPost) {
+    const tem = (p) => !!(ui.dados.provedores[p] && ui.dados.provedores[p].modelos.length);
+    const provedor = [doPost, 'magnific', 'google'].find((p) => p && tem(p));
+    if (!provedor) return { provedor: null, modelo: null, trocou: false };
+    const lista = ui.dados.provedores[provedor].modelos;
+    const escolhido = $('selProvedor').value === provedor ? lista.find((x) => x.id === $('selModelo').value) : null;
+    return { provedor, modelo: escolhido || lista[0], trocou: !!doPost && doPost !== provedor };
+  }
   function desenharPreco() {
     const m = modelos().find((x) => x.id === $('selModelo').value);
     const n = maximo();
@@ -104,7 +114,7 @@
 
   const doPostPronto = (p) => ({
     id: p.id, estado: 'pronto', criadoEm: p.criadoEm, naNuvem: true, postadoEm: p.postadoEm || '', andamento: '', erro: '', edicaoWeb: p.edicaoWeb || 0,
-    imagens: p.itens,
+    imagens: p.itens, provedor: p.provedor || null,
     resultado: { legenda: p.legenda, hashtags: p.hashtags, custoBRL: p.custoBRL, avisos: [] }
   });
   const cartoes = () => ui.dados.pedidos.concat((ui.dados.posts || []).map(doPostPronto)).sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
@@ -348,12 +358,14 @@
         await navigator.clipboard.writeText(cartoes().find((p) => p.id === id).imagens[Number(b.dataset.n)].frase);
         b.textContent = 'Frase copiada';
       } else if (acao === 'refazer') {
-        const item = cartoes().find((p) => p.id === id).imagens[Number(b.dataset.n)];
-        const m = modelos().find((x) => x.id === $('selModelo').value);
+        const pronto = cartoes().find((p) => p.id === id);
+        const item = pronto.imagens[Number(b.dataset.n)];
+        const { provedor, modelo: m, trocou } = geradorParaRefazer(pronto.provedor);
         if (!m) { window.avisar('Nenhum computador com o RENDERIA aberto agora para refazer.'); return; }
-        const custo = $('selProvedor').value === 'magnific' ? 'Gasta créditos da Magnific.' : (m.brl === null ? 'Gasta créditos do Google.' : `Custa até R$ ${m.brl.toFixed(2).replace('.', ',')}.`);
-        if (!(await window.confirmar(`Refazer a imagem ${Number(b.dataset.n) + 1}?\n\nCom ${m.nome}. ${custo} A imagem atual é substituída.`, { sim: 'Refazer' }))) return;
-        await chamar('POST', `/pronto/${encodeURIComponent(id)}/refazer`, { nome: item.nome, provedor: $('selProvedor').value, modelo: m.id });
+        const custo = provedor === 'magnific' ? 'Gasta créditos da Magnific.' : (m.brl === null ? 'Gasta créditos do Google.' : `Custa até R$ ${m.brl.toFixed(2).replace('.', ',')} no Google.`);
+        const aviso = trocou ? `Este post foi feito com ${pronto.provedor === 'magnific' ? 'a Magnific' : 'o Google'}, que nenhum computador aberto tem agora. ` : '';
+        if (!(await window.confirmar(`Refazer a imagem ${Number(b.dataset.n) + 1}?\n\n${aviso}Com ${m.nome} (${provedor === 'magnific' ? 'Magnific' : 'Google'}). ${custo} A imagem atual é substituída.`, { sim: 'Refazer' }))) return;
+        await chamar('POST', `/pronto/${encodeURIComponent(id)}/refazer`, { nome: item.nome, provedor, modelo: m.id });
         await atualizar(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (acao === 'compartilhar') {

@@ -48,3 +48,14 @@ assert.strictEqual(nuvem.marcarPostado(base, 'ana', 'p1', 'post_2_2', false), nu
 assert(!('postadoEm' in nuvem.listar(base, 'ana', 'p1')[0]));
 assert.deepStrictEqual(nuvem.listarDaConta(base, 'outro'), []);
 console.log('MARCA DE POSTADO: OK');
+
+// o gerador com que o post foi feito (o "Refazer" do celular usa o mesmo)
+const geradorDe = () => nuvem.listar(base, 'ana', 'p1').find((p) => p.id === 'post_2_2').provedor;
+assert.strictEqual(geradorDe(), null, 'post sem a informação');
+nuvem.publicar(base, 'ana', 'p1', 'post_2_2', { provedor: 'magnific', itens: [{ nome: 'a.jpg@1' }] });
+assert.strictEqual(geradorDe(), 'magnific');
+nuvem.publicar(base, 'ana', 'p1', 'post_2_2', { itens: [{ nome: 'a.jpg@1' }] });
+assert.strictEqual(geradorDe(), 'magnific', 'programa antigo não apaga');
+nuvem.publicar(base, 'ana', 'p1', 'post_2_2', { provedor: 'outro', itens: [{ nome: 'a.jpg@1' }] });
+assert.strictEqual(geradorDe(), 'magnific', 'valor estranho não entra');
+console.log('GERADOR DO POST: OK');
