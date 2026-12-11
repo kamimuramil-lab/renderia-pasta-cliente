@@ -305,7 +305,8 @@
       const r = await chamar('');
       mostrar('erroGeral', false);
       $('nomeProjeto').textContent = r.nomeProjeto;
-      if (r.nomeProjeto && $('linkVoltar').textContent === '‹ Projeto') $('linkVoltar').textContent = '‹ ' + r.nomeProjeto;
+      const voltarAgora = $('linkVoltar'); // a barra do menu pode ter tirado este botão do lugar
+      if (r.nomeProjeto && voltarAgora && voltarAgora.textContent === '‹ Projeto') voltarAgora.textContent = '‹ ' + r.nomeProjeto;
       $('nomeEscritorio').textContent = r.nomeEscritorio || '';
       limiteFotos = (r.limites && r.limites.fotosPorEnvio) || limiteFotos;
       limparFormulario();
