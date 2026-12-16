@@ -34,7 +34,7 @@ const arquivos = () => { const saida = []; const andar = (d) => { if (fs.existsS
     const soFotos = Pdf.montar({ relatorio: { numero: 1, data: '2026-12-03', blocos: [{ id: 'b', tipo: 'texto', texto: '  ' }, { id: 'f', tipo: 'foto' }] }, fotos: { f: 'https://x.y/z.jpg' } });
     assert.ok(soFotos.html.includes('Registro fotográfico') && !soFotos.html.includes('Registros da visita'), 'só fotos: mantém a diagramação, sem seção de texto');
     assert.ok(!soFotos.html.includes('Situação'), 'rascunho não diz "enviado"');
-    const app = path.join(__dirname, '..', '..', 'skp-to-360-ia', 'lib', 'obra-relatorio-pdf.js');
+    const app = path.join(__dirname, '..', '..', 'RENDERIA APP', 'lib', 'obra-relatorio-pdf.js');
     if (fs.existsSync(app)) { assert.strictEqual(fs.readFileSync(app, 'utf8'), fs.readFileSync(path.join(__dirname, '..', 'public', 'assets', 'js', 'obra-relatorio-pdf.js'), 'utf8'), 'cópia do app idêntica'); ok('PDF: cópia do app idêntica'); }
     ok('PDF técnico: número, data/hora, tempo, escapado, seções vazias somem, só fotos vira registro fotográfico');
   }

@@ -94,7 +94,7 @@ assert.ok(fs.readFileSync(path.join(__dirname, '..', 'public', 'assets', 'js', '
 ok('style.css: padrão intacto, botões usam a cor de destaque; as páginas carregam e aplicam o tema-cores.js');
 
 // ---------- 4) arquivo igual no app ----------
-const noApp = path.join(__dirname, '..', '..', 'skp-to-360-ia', 'renderer', 'tema-cores.js');
+const noApp = path.join(__dirname, '..', '..', 'RENDERIA APP', 'renderer', 'tema-cores.js');
 if (fs.existsSync(noApp)) {
   assert.strictEqual(fs.readFileSync(noApp, 'utf8').replace(/\r\n/g, '\n'), fs.readFileSync(path.join(__dirname, '..', 'public', 'assets', 'js', 'tema-cores.js'), 'utf8').replace(/\r\n/g, '\n'), 'o tema-cores.js do app é idêntico ao do site');
   ok('tema-cores.js do app idêntico ao do site');

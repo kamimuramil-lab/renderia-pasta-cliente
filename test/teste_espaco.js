@@ -32,7 +32,9 @@ const GB = espaco.GB;
     const tam = { 'a/1.webp': 100, 'a/d.png': 5, 'a/planta.webp': 200, 'a/m.webp': 10, 'a/m2.webp': 20, 'a/mp.webp': 30, 'a/o.webp': 40, 'a/ac.jpg': 50, 'a/ob.jpg': 60, 'a/lx.jpg': 70, 'a/print.png': 80, 'a/logo.png': 7, 'perfis/x/icone.png': 3, 'b/1.webp': 999 };
     const u = espaco.usoDaConta(estado, 'arqA', (k) => tam[k] || 0);
     assert.strictEqual(u.bytes, 100 + 5 + 200 + 10 + 20 + 30 + 40 + 50 + 60 + 70 + 80 + 7 + 3, 'tudo somado, foto repetida conta uma vez, outra conta fora');
-    assert.deepStrictEqual(u.porTipo, { fotos: 105, plantas: 200, memorial: 60, orcamentos: 40, obra: 180, reunioes: 80, marca: 10 });
+    assert.deepStrictEqual(u.porTipo, { fotos: 105, plantas: 200, memorial: 60, orcamentos: 40, obra: 180, reunioes: 80, marca: 10, projetos: 0 });
+    // fotos dos projetos (RENDERIA 3.0) não são de galeria nenhuma: entram à parte
+    assert.strictEqual(espaco.usoDaConta(estado, 'arqA', (k) => 5, { projetos: ['projetos/x/a.jpg'] }).porTipo.projetos, 5);
     // a lista de arquivos por tipo é a MESMA da exclusão do projeto (LGPD)
     const doProjeto = new Set(Object.values(galeria.chavesDaGaleriaPorTipo(estado.galerias[0])).flat());
     assert.strictEqual(doProjeto.size, 12);

@@ -1,0 +1,20 @@
+/* o que não havia na prévia: a barra de cima e a lista de projetos */
+.faixa{display:flex;align-items:center;gap:8px;padding:6px 16px}
+.faixa label{margin:0}
+.faixa .esp{flex:1}
+.gravacao{color:var(--dim);font-size:calc(12px + var(--fz1,0px))}
+.gravacao.ruim{color:var(--perigo);font-weight:600}
+.proj-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;align-content:start;grid-auto-rows:max-content}
+.proj-cartao{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:14px 16px;background:var(--el);border-radius:12px}
+.proj-cartao .barra{width:100%;display:block}
+.proj-cartao .barra i{display:block}
+
+/* ---------- sem conexão (conexao.js): a faixa fica por cima de tudo, e a tarefa aberta começa embaixo dela ---------- */
+.faixa-sem{position:sticky;top:0;z-index:20;box-sizing:border-box;min-height:36px;padding:8px 16px;background:#b3261e;color:#fff;font-size:calc(13px + var(--fz1,0px));font-weight:600;text-align:center}
+.faixa-sem[hidden]{display:none}
+.sem-conexao .gaveta{top:36px}
+.sem-conexao .colunas{top:36px}
+.sem-conexao .painel-sino{top:84px}
+.sem-conexao :is([data-ac=add],[data-ac=concluir],[data-ac=maisItemC],label:has(>input[type=file]),[data-ac=addItem],[data-ac=addItemC],[data-ac=comentar],[data-ac=apagar],[data-ac=stMenu],[data-ac=quem],[data-ac=relogio],[data-ac=sim],[data-ac=outra],[data-entregar],[data-resp],[data-rodx],[data-mais],[data-base=salvar],[data-app=criar],[data-alca-arrastar]){opacity:.45;cursor:not-allowed}
+.sem-conexao :is(input,select)[data-mudar]:not([data-mudar=letra],[data-mudar=tema],[data-mudar=fquem],[data-mudar=fsit],[data-mudar=fst],[data-mudar=gtQuem],[data-mudar=gtBloco]){opacity:.6;cursor:not-allowed}
+@media(max-width:700px){.sem-conexao .gaveta,.sem-conexao .colunas{top:52px}}

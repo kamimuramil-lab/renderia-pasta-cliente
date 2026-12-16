@@ -97,3 +97,6 @@ PORT=3002 DADOS_DIR=./_dados_teste LICENCA_SERVIDOR_URL=http://localhost:3000 \
 ARMAZENAMENTO_LOCAL_TESTE=1 ARMAZENAMENTO_LOCAL_DIR=./_armazenamento_teste \
 npm start
 ```
+
+## Projetos (RENDERIA 3.0)
+`PROJETOS_CONTAS`: usuários da licença (separados por vírgula) que têm os projetos ligados. Sem a variável, ninguém. Ver `docs/areas/projetos-3.0.md`.

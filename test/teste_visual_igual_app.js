@@ -1,5 +1,5 @@
 // Site do cliente com o mesmo visual do app (dez/2026): ícones Lucide, janela de confirmação própria e escala de letras.
-// icones.js e dialogo-app.js são CÓPIAS IDÊNTICAS dos do app (skp-to-360-ia/renderer): mude os dois juntos.
+// icones.js e dialogo-app.js são CÓPIAS IDÊNTICAS dos do app (RENDERIA APP/renderer): mude os dois juntos.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -7,7 +7,7 @@ const PUB = path.join(__dirname, '..', 'public');
 const ler = (...p) => fs.readFileSync(path.join(PUB, ...p), 'utf8');
 const ok = (m) => console.log('OK  ' + m);
 
-const APP = path.join(__dirname, '..', '..', 'skp-to-360-ia', 'renderer');
+const APP = path.join(__dirname, '..', '..', 'RENDERIA APP', 'renderer');
 if (fs.existsSync(APP)) {
   for (const f of ['icones.js', 'dialogo-app.js']) {
     assert.strictEqual(ler('assets', 'js', f), fs.readFileSync(path.join(APP, f), 'utf8'), f + ' igual ao do app');

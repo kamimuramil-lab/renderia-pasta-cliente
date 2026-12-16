@@ -64,7 +64,7 @@ assert.ok(!h.includes('<img') && h.includes('&lt;img'), 'o texto é escapado (na
 assert.strictEqual((h.match(/class="pl-texto/g) || []).length, 1, 'texto em branco não é desenhado');
 ok('desenho do texto: estilo, transparente por padrão, valores ruins viram padrão, HTML escapado');
 
-const appCopia = path.join(__dirname, '..', '..', 'skp-to-360-ia', 'renderer', 'planta-textos.js');
+const appCopia = path.join(__dirname, '..', '..', 'RENDERIA APP', 'renderer', 'planta-textos.js');
 assert.strictEqual(fs.readFileSync(appCopia, 'utf8').replace(/\r\n/g, '\n'), fs.readFileSync(path.join(__dirname, '..', 'public', 'assets', 'js', 'planta-textos.js'), 'utf8').replace(/\r\n/g, '\n'), 'o arquivo é idêntico no app e no site');
 ok('planta-textos.js idêntico no app e no site');
 

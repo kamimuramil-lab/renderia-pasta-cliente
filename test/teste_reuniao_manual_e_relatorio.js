@@ -28,7 +28,7 @@ const reg = janela.VisitasPdf.deReuniao({ id: 'r', titulo: 'Loja', notas: 'n', a
 assert(reg.tipo === 'reuniao' && reg.data === '2026-12-01' && reg.blocos.length === 2 && reg.blocos[1].legenda === 'Sala');
 
 const ler = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\r\n/g, '\n');
-const doPrograma = path.join(__dirname, '../../skp-to-360-ia/lib/orcamentos-relatorio-pdf.js');
+const doPrograma = path.join(__dirname, '../../RENDERIA APP/lib/orcamentos-relatorio-pdf.js');
 if (fs.existsSync(doPrograma)) assert.strictEqual(ler('public/assets/js/orcamentos-relatorio-pdf.js'), fs.readFileSync(doPrograma, 'utf8').replace(/\r\n/g, '\n'));
 assert(ler('server.js').includes('/orcamentos-relatorio') && ler('public/assets/js/menu-pagina.js').includes("'reunioes' : 'fotos'"));
 console.log('OK teste_reuniao_manual_e_relatorio');

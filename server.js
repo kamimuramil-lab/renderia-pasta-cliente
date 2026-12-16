@@ -22,8 +22,14 @@ const DadosProjeto = require('./public/assets/js/dados-projeto.js');
 const briefingLib = require('./lib/briefing');
 const modelosContaLib = require('./lib/briefing-modelos-conta');
 const notasLib = require('./lib/notas');
+const notasMinhasLib = require('./lib/notas-minhas');
 const storage = require('./lib/storage');
 const espacoLib = require('./lib/espaco');
+const equipeLib = require('./lib/equipe');
+const projetosLib = require('./lib/projetos');
+const projetosFotos = require('./lib/projetos-fotos');
+const projetosCopias = require('./lib/projetos-copias');
+const projetosModelo = require('./lib/projetos-modelo');
 const backup = require('./lib/backup');
 const atividades = require('./lib/atividades');
 
@@ -229,8 +235,12 @@ async function limiteEspacoDaConta(conta) {
   } catch (e) { /* usa a reserva */ }
   return limitesConhecidos.has(conta) ? limitesConhecidos.get(conta) : null;
 }
+// Fotos dos projetos também ocupam o espaço da conta. Lista ilegível não pode travar o envio dos outros.
+function extrasDoEspaco(conta) {
+  try { return { projetos: projetosFotos.chavesDaConta(CAMINHO_DADOS, conta) }; } catch (e) { console.error(e.message); return {}; }
+}
 function conferirEspaco(conta, limiteGB, bytesNovos, opcoes) {
-  espacoLib.conferirEnvio(galeria.lerEstado(CAMINHO_DADOS), conta, limiteGB, bytesNovos, storage.tamanhoDe, storage.situacaoDaMedicao(), opcoes);
+  espacoLib.conferirEnvio(galeria.lerEstado(CAMINHO_DADOS), conta, limiteGB, bytesNovos, storage.tamanhoDe, storage.situacaoDaMedicao(), { ...opcoes, extras: extrasDoEspaco(conta) });
 }
 function responderEspacoCheio(res, e) { return res.status(e.status || 403).json({ erro: e.message, espacoCheio: true }); }
 function exigirEspacoDoArquiteto(req, res, next) {
@@ -250,7 +260,7 @@ function travaDoEspacoLigada() { return espacoLib.travaLigada(); }
 async function resumoDoEspaco(conta, limiteGB) {
   const limite = limiteGB === undefined ? await limiteEspacoDaConta(conta) : limiteGB;
   const estado = galeria.lerEstado(CAMINHO_DADOS);
-  return { ...espacoLib.resumo(estado, conta, limite, storage.tamanhoDe, storage.situacaoDaMedicao()), projetos: espacoLib.pesoPorProjeto(estado, conta, storage.tamanhoDe) };
+  return { ...espacoLib.resumo(estado, conta, limite, storage.tamanhoDe, storage.situacaoDaMedicao(), extrasDoEspaco(conta)), projetos: espacoLib.pesoPorProjeto(estado, conta, storage.tamanhoDe) };
 }
 async function medirEspaco() {
   try { await storage.medirTudo(); } catch (e) { console.log('Não consegui medir o espaço na nuvem: ' + e.message); }
@@ -329,6 +339,7 @@ async function exigirSessaoArquiteto(req, res, next) {
     // Recursos NOVOS da licença (o servidor de licença novo manda `recursos`; um servidor antigo não manda = nenhum recurso).
     // Também atualiza, na galeria do projeto, a cópia do que o dono tem (é ela que o lado do cliente consulta).
     req.recursos = (dados.recursos && typeof dados.recursos === 'object') ? dados.recursos : {};
+    req.nivel = dados.nivel || '';
     const projetoDaChamada = (req.params && req.params.projetoId) || (req.body && req.body.projetoId);
     if (projetoDaChamada) { try { galeria.sincronizarRecursos(CAMINHO_DADOS, projetoDaChamada, req.licencaUsuario, req.recursos); } catch (e) { /* não derruba a chamada */ } }
     // Mudança do escritório num projeto antigo que o cliente ainda não abriu: a "foto base" das bolinhas nasce ANTES da mudança.
@@ -341,6 +352,139 @@ async function exigirSessaoArquiteto(req, res, next) {
     res.status(500).json({ erro: 'Erro conferindo sessão: ' + e.message });
   }
 }
+
+// --------------------------------------------------------------------
+// EQUIPE do escritório (dez/2026, lib/equipe.js). A sessão da licença diz QUAL escritório; x-pessoa-token diz quem está usando o
+// computador e x-admin-token libera o que é só de admin (a própria lib recusa quem não pode).
+// --------------------------------------------------------------------
+const tokensDaEquipe = (req) => ({ pessoa: req.headers['x-pessoa-token'] || '', admin: req.headers['x-admin-token'] || '' });
+function rotaEquipe(fazer) {
+  return async (req, res) => {
+    try { res.json({ ok: true, ...(await fazer(req, req.licencaUsuario, tokensDaEquipe(req))) }); }
+    catch (e) {
+      if (e instanceof equipeLib.ErroEquipe) return res.status(e.status).json({ erro: e.message, ...e.extra });
+      console.error('Equipe:', e.message);
+      res.status(500).json({ erro: 'Não consegui mexer na equipe agora.' });
+    }
+  };
+}
+async function equipeComFotos(conta, tokens) {
+  const v = equipeLib.visao(CAMINHO_DADOS, conta, tokens);
+  for (const p of v.pessoas) { p.foto = p.fotoR2Key ? await storage.urlTemporaria(p.fotoR2Key) : ''; delete p.fotoR2Key; }
+  return v;
+}
+const apagarFotoDaEquipe = async (chave) => { if (chave) { try { await storage.excluirArquivo(chave); } catch (e) { console.error('Aviso: falhou excluir a foto da equipe:', e.message); } } };
+
+app.get('/api/app/equipe', exigirSessaoArquiteto, rotaEquipe((req, conta, tk) => equipeComFotos(conta, tk)));
+app.post('/api/app/equipe/iniciar', limitarPorIP, exigirSessaoArquiteto, rotaEquipe((req, conta) => equipeLib.iniciar(CAMINHO_DADOS, conta, req.body || {})));
+app.post('/api/app/equipe/entrar', limitarPorIP, exigirSessaoArquiteto, rotaEquipe((req, conta) => equipeLib.entrar(CAMINHO_DADOS, conta, req.body || {})));
+app.post('/api/app/equipe/admin', limitarPorIP, exigirSessaoArquiteto, rotaEquipe((req, conta, tk) => equipeLib.abrirAdmin(CAMINHO_DADOS, conta, tk, (req.body || {}).senha)));
+app.post('/api/app/equipe/segredo', limitarPorIP, exigirSessaoArquiteto, rotaEquipe((req, conta, tk) => { equipeLib.trocarSegredo(CAMINHO_DADOS, conta, tk, req.body || {}); return {}; }));
+app.post('/api/app/equipe/pessoas', exigirSessaoArquiteto, rotaEquipe((req, conta, tk) => ({ id: equipeLib.salvarPessoa(CAMINHO_DADOS, conta, tk, null, req.body || {}) })));
+app.put('/api/app/equipe/pessoas/:pessoaId', exigirSessaoArquiteto, rotaEquipe((req, conta, tk) => ({ id: equipeLib.salvarPessoa(CAMINHO_DADOS, conta, tk, req.params.pessoaId, req.body || {}) })));
+app.delete('/api/app/equipe/pessoas/:pessoaId', exigirSessaoArquiteto, rotaEquipe(async (req, conta, tk) => {
+  await apagarFotoDaEquipe(equipeLib.excluirPessoa(CAMINHO_DADOS, conta, tk, req.params.pessoaId));
+  return {};
+}));
+app.post('/api/app/equipe/importar', exigirSessaoArquiteto, rotaEquipe((req, conta, tk) => ({ criadas: equipeLib.importarTags(CAMINHO_DADOS, conta, tk, (req.body || {}).nomes) })));
+app.post('/api/app/equipe/pessoas/:pessoaId/foto', exigirSessaoArquiteto, upload.single('arquivo'), rotaEquipe(async (req, conta, tk) => {
+  const b = req.file && req.file.buffer;
+  const jpeg = b && b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  if (!jpeg || b.length > 600 * 1024) throw new equipeLib.ErroEquipe('Envie a foto em JPEG, com até 600 KB.');
+  equipeLib.conferirPodeTrocarFoto(CAMINHO_DADOS, conta, tk, req.params.pessoaId);
+  const chave = `equipes/${equipeLib.idConta(conta)}/foto-${crypto.randomUUID()}.jpg`;
+  await storage.salvarArquivo(chave, b, 'image/jpeg');
+  await apagarFotoDaEquipe(equipeLib.definirFoto(CAMINHO_DADOS, conta, req.params.pessoaId, chave));
+  return {};
+}));
+
+// --------------------------------------------------------------------
+// PROJETOS do RENDERIA 3.0 (lib/projetos.js). Por enquanto só para as contas escritas em PROJETOS_CONTAS (usuários da licença,
+// separados por vírgula); sem a variável, ninguém. A sessão da licença diz o escritório, x-pessoa-token e x-admin-token dizem quem é.
+// Endereço com ":id" de propósito (":projetoId" é o da Pasta do Cliente e o porteiro da licença mexeria na galeria).
+// --------------------------------------------------------------------
+const contasComProjetos = () => String(process.env.PROJETOS_CONTAS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+// 'sim' = usa; 'cadeado' = a parte já saiu e é do plano Black; 'nao' = ainda não saiu (o programa fica como sempre foi).
+// PROJETOS_CONTAS com "*" = liberado para todo plano Black; as contas escritas pelo nome usam em qualquer plano.
+function acessoAosProjetos(req) {
+  const contas = contasComProjetos();
+  if (contas.includes(String(req.licencaUsuario).toLowerCase())) return 'sim';
+  if (!contas.includes('*')) return 'nao';
+  return req.nivel === 'completo' ? 'sim' : 'cadeado';
+}
+function soComProjetos(req, res, next) {
+  if (acessoAosProjetos(req) === 'sim') return next();
+  res.status(404).json({ erro: 'Os projetos ainda não estão ligados nesta conta.', semRecurso: 'projetos' });
+}
+const portasDeProjeto = [exigirSessaoArquiteto, soComProjetos];
+app.get('/api/app/projetos-acesso', exigirSessaoArquiteto, (req, res) => res.json({ ok: true, acesso: acessoAosProjetos(req) }));
+// Endereço temporário de cada foto citada na resposta (só chaves da própria conta chegam a ser gravadas).
+async function comEnderecos(conta, resposta) {
+  const onde = resposta.projeto || resposta.modelo;
+  if (!onde) return resposta;
+  const urls = {};
+  for (const k of projetosFotos.citadas(onde, equipeLib.idConta(conta), new Set())) urls[k] = await storage.urlTemporaria(k);
+  return { ...resposta, urls };
+}
+function erroDeProjeto(res, e) {
+  if (e instanceof projetosLib.ErroProjeto || e instanceof equipeLib.ErroEquipe) return res.status(e.status).json({ erro: e.message, ...e.extra });
+  console.error('Projetos:', e.message);
+  return res.status(500).json({ erro: 'Não consegui mexer no projeto agora.' });
+}
+const rotaProjeto = (fazer) => async (req, res) => {
+  try { res.json(await comEnderecos(req.licencaUsuario, { ok: true, ...await fazer(req, [CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)]) })); }
+  catch (e) { erroDeProjeto(res, e); }
+};
+app.get('/api/app/projetos', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.listar(...base)));
+app.get('/api/app/projetos-minhas', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.minhas(...base)));
+app.get('/api/app/projetos-avisos', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.sino(...base)));
+app.post('/api/app/projetos-avisos/ler', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.lerDoSino(...base, (req.body || {}).ids)));
+app.post('/api/app/projetos', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.criar(...base, req.body || {})));
+app.get('/api/app/projetos/lixeira', ...portasDeProjeto, rotaProjeto((req, base) => ({ projetos: projetosLib.lixeira(...base) })));
+app.get('/api/app/projetos/:id', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.ver(...base, req.params.id, req.query.rev)));
+app.post('/api/app/projetos/:id/mudancas', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.mudar(...base, req.params.id, req.body || {})));
+app.get('/api/app/projetos/:id/historico', ...portasDeProjeto, rotaProjeto((req, base) => ({ historico: projetosLib.historico(...base, req.params.id) })));
+app.delete('/api/app/projetos/:id', ...portasDeProjeto, rotaProjeto((req, base) => { projetosLib.excluir(...base, req.params.id, (req.body || {}).confirmacao); return {}; }));
+// um projeto pronto que vem de outro lugar (o programa manda as fotos antes, por projetos-fotos)
+app.post('/api/app/projetos/:id/importar', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.importar(...base, req.params.id, req.body || {})));
+app.post('/api/app/projetos/:id/restaurar', ...portasDeProjeto, rotaProjeto((req, base) => { projetosLib.restaurar(...base, req.params.id); return {}; }));
+// cópias de segurança de um projeto: os dias, o que havia em uma, e voltar para ela
+app.get('/api/app/projetos/:id/copias', ...portasDeProjeto, rotaProjeto((req, base) => projetosCopias.listar(...base, req.params.id)));
+app.get('/api/app/projetos/:id/copias/:qual', ...portasDeProjeto, rotaProjeto((req, base) => projetosCopias.ver(...base, req.params.id, req.params.qual)));
+app.post('/api/app/projetos/:id/copias/:qual/voltar', ...portasDeProjeto, rotaProjeto((req, base) => projetosCopias.voltar(...base, req.params.id, req.params.qual)));
+app.get('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.ver(...base)));
+app.put('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.salvar(...base, req.body || {})));
+app.put('/api/app/projetos-ajustes', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.salvarAjustes(...base, req.body || {})));
+// NOTAS "SÓ MINHAS" do botão de Notas (lib/notas-minhas.js): de cada pessoa da equipe, em qualquer plano. Ninguém lê as de outra pessoa.
+const rotaNotasMinhas = (fazer) => (req, res) => {
+  try { res.json({ ok: true, ...fazer(req, [CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)]) }); }
+  catch (e) {
+    if (e instanceof notasMinhasLib.ErroNotasMinhas || e instanceof equipeLib.ErroEquipe) return res.status(e.status).json({ erro: e.message, ...e.extra });
+    console.error('Notas pessoais:', e.message);
+    res.status(500).json({ erro: 'Não consegui mexer nas suas notas agora.' });
+  }
+};
+app.get('/api/app/notas-minhas', exigirSessaoArquiteto, rotaNotasMinhas((req, base) => notasMinhasLib.ler(...base)));
+app.post('/api/app/notas-minhas', exigirSessaoArquiteto, rotaNotasMinhas((req, base) => notasMinhasLib.criar(...base, req.body || {})));
+app.put('/api/app/notas-minhas/:notaId', exigirSessaoArquiteto, rotaNotasMinhas((req, base) => notasMinhasLib.salvar(...base, req.params.notaId, req.body || {})));
+app.delete('/api/app/notas-minhas/:notaId', exigirSessaoArquiteto, rotaNotasMinhas((req, base) => notasMinhasLib.excluir(...base, req.params.notaId)));
+// Foto de comentário ou de checklist: entra na pasta da conta e conta no espaço. A tela publica a chave depois.
+const quemEnvia = (req, res, next) => {
+  try { projetosLib.quemEsta(CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)); next(); } catch (e) { erroDeProjeto(res, e); }
+};
+app.post('/api/app/projetos-fotos', ...portasDeProjeto, quemEnvia, upload.single('arquivo'), async (req, res) => {
+  try {
+    const extensao = req.file && projetosFotos.tipoDaImagem(req.file.buffer);
+    if (!extensao) return res.status(400).json({ erro: 'Envie uma imagem JPG, PNG ou WebP.' });
+    const k = projetosFotos.novaChave(req.licencaUsuario, extensao);
+    await storage.salvarArquivo(k, req.file.buffer, projetosFotos.EXTENSOES[extensao]);
+    projetosFotos.anotarEnvio(CAMINHO_DADOS, req.licencaUsuario, k);
+    res.json({ ok: true, k, url: await storage.urlTemporaria(k) });
+  } catch (e) { erroDeProjeto(res, e); }
+});
+const faxinaDasFotos = () => projetosFotos.faxinaDeTodas(CAMINHO_DADOS, (k) => storage.excluirArquivo(k)).catch((e) => console.error('Faxina das fotos:', e.message));
+setTimeout(faxinaDasFotos, 10 * 60 * 1000).unref();
+setInterval(faxinaDasFotos, 24 * 60 * 60 * 1000).unref();
 
 // --------------------------------------------------------------------
 // ASSINATURA VENCIDA (dez/2026): "Baixar tudo" (só leitura; vale também com a conta bloqueada) e exclusão no dia 90 (lib/vencimento.js).
@@ -371,13 +515,19 @@ async function consultarVencimento(usuario) {
 async function varrerContasVencidas() {
   if (!LICENCA_SERVIDOR_URL || !process.env.RENDERIA_SEGREDO_SERVIDORES) return;
   try {
-    await vencimento.varrerVencidos({
+    const feitos = await vencimento.varrerVencidos({
       caminho: CAMINHO_DADOS, consultar: consultarVencimento, excluirArquivo: (k) => storage.excluirArquivo(k),
       ligada: process.env.EXCLUSAO_VENCIDOS === '1',
       antesDeApagar: () => backup.criarAgora(CAMINHO_DADOS, 'antes-de-excluir'),
       aoApagarProjeto: (conta, projetoId) => atividades.apagarDoProjeto(CAMINHO_DADOS, conta, projetoId),
       registrar: (m) => console.log(m)
     });
+    for (const f of feitos) if (f.apagada) {
+      for (const chave of extrasDoEspaco(f.conta).projetos || []) { try { await storage.excluirArquivo(chave); } catch (e) { console.error(e.message); } }
+      projetosLib.apagarConta(CAMINHO_DADOS, f.conta);
+      notasMinhasLib.apagarConta(CAMINHO_DADOS, f.conta);
+      for (const chave of equipeLib.apagarConta(CAMINHO_DADOS, f.conta)) await apagarFotoDaEquipe(chave);
+    }
   } catch (e) { console.error('Varredura de contas vencidas falhou:', e.message); }
 }
 setTimeout(varrerContasVencidas, 2 * 60 * 1000).unref();

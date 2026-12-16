@@ -84,7 +84,7 @@ ok('PDF (HTML): pinos numerados, observações na MESMA coluna da paleta (compac
 const arq = ler('public', 'assets', 'js', 'pdf-arquivo.js');
 assert.ok(arq.includes('const maxW = temLateral ? 253 : 281;') && !arq.includes('const maxW = 281 - extra;') && arq.includes('const compacta = anot.length > 0;') && arq.includes("im.anotacoesOk = I.normalizarAnotacoes ? I.normalizarAnotacoes(im.anotacoes) : []"), 'PDF desenhado no navegador: a foto mantém o tamanho de sempre (253 mm com coluna lateral), paleta compacta e a MESMA normalização');
 assert.ok(arq.includes("pc.linha('OBSERVAÇÕES'") && arq.includes("' no site'"), 'título da coluna e aviso "+ N no site"');
-const appCopia = path.join(__dirname, '..', '..', 'skp-to-360-ia');
+const appCopia = path.join(__dirname, '..', '..', 'RENDERIA APP');
 const igual = (a, b) => fs.readFileSync(a, 'utf8').replace(/\r\n/g, '\n') === fs.readFileSync(b, 'utf8').replace(/\r\n/g, '\n');
 assert.ok(igual(path.join(appCopia, 'lib', 'imagens-pdf.js'), path.join(__dirname, '..', 'public', 'assets', 'js', 'imagens-pdf.js')), 'imagens-pdf.js idêntico no app e no site');
 assert.ok(igual(path.join(appCopia, 'renderer', 'anotacoes-comum.js'), path.join(__dirname, '..', 'public', 'assets', 'js', 'anotacoes-comum.js')), 'anotacoes-comum.js idêntico no app e no site');

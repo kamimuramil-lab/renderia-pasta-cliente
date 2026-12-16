@@ -12,7 +12,7 @@ const TC = require('../public/assets/js/tema-cores.js');
 const TP = require('../public/assets/js/tema-projeto.js');
 
 // ---------- 1) paletas iguais às do app ----------
-const noApp = path.join(__dirname, '..', '..', 'skp-to-360-ia', 'renderer', 'cores-app.js');
+const noApp = path.join(__dirname, '..', '..', 'RENDERIA APP', 'renderer', 'cores-app.js');
 if (fs.existsSync(noApp)) {
   assert.deepStrictEqual(TP.PALETAS, require(noApp).PALETAS, 'as paletas do site são as mesmas do app (mesmos ids, nomes e cores)');
   ok('42 paletas idênticas às do app');
