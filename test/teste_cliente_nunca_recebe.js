@@ -64,6 +64,7 @@ const chaves = (v, saida = new Set()) => {
     const falhas = [];
     for (const r of respostas) {
       for (const [nome, marca] of Object.entries(MARCAS)) if (r.texto.includes(marca)) falhas.push(`${r.de}: vazou ${nome}`);
+      if (r.texto.includes(m.ids.A.fotoDeNota)) falhas.push(`${r.de}: vazou a foto de uma nota`);
       const proibidos = r.publico === 'orcamentos' ? ['memorial', 'meta'] : ['memorial', 'meta', 'orcamento'];
       for (const nome of proibidos) if (formas(VALORES[nome]).some((f) => r.texto.includes(f))) falhas.push(`${r.de}: vazou o valor "${nome}"`);
       for (const segredo of ['senha-cliente-A', 'senha-orc-A', 'mestra-da-conta-A', 'segredo-equipe-A', A.linkObra, A.linkAcomp, A.linkEnvio, A.linkDash, '11122233344']) if (r.texto.includes(segredo)) falhas.push(`${r.de}: vazou senha, documento ou link sem senha (${segredo.slice(0, 6)}…)`);

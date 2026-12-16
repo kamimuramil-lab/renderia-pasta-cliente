@@ -23,6 +23,7 @@ const briefingLib = require('./lib/briefing');
 const modelosContaLib = require('./lib/briefing-modelos-conta');
 const notasLib = require('./lib/notas');
 const notasMinhasLib = require('./lib/notas-minhas');
+const notasFotos = require('./lib/notas-fotos');
 const storage = require('./lib/storage');
 const espacoLib = require('./lib/espaco');
 const equipeLib = require('./lib/equipe');
@@ -237,7 +238,7 @@ async function limiteEspacoDaConta(conta) {
 }
 // Fotos dos projetos também ocupam o espaço da conta. Lista ilegível não pode travar o envio dos outros.
 function extrasDoEspaco(conta) {
-  try { return { projetos: projetosFotos.chavesDaConta(CAMINHO_DADOS, conta) }; } catch (e) { console.error(e.message); return {}; }
+  try { return { projetos: [...projetosFotos.chavesDaConta(CAMINHO_DADOS, conta), ...notasFotos.chavesDaConta(CAMINHO_DADOS, conta)] }; } catch (e) { console.error(e.message); return {}; }
 }
 function conferirEspaco(conta, limiteGB, bytesNovos, opcoes) {
   espacoLib.conferirEnvio(galeria.lerEstado(CAMINHO_DADOS), conta, limiteGB, bytesNovos, storage.tamanhoDe, storage.situacaoDaMedicao(), { ...opcoes, extras: extrasDoEspaco(conta) });
@@ -456,9 +457,13 @@ app.get('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) 
 app.put('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.salvar(...base, req.body || {})));
 app.put('/api/app/projetos-ajustes', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.salvarAjustes(...base, req.body || {})));
 // NOTAS "SÓ MINHAS" do botão de Notas (lib/notas-minhas.js): de cada pessoa da equipe, em qualquer plano. Ninguém lê as de outra pessoa.
-const rotaNotasMinhas = (fazer) => (req, res) => {
-  try { res.json({ ok: true, ...fazer(req, [CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)]) }); }
-  catch (e) {
+// `rico` avisa o programa que este servidor guarda cor, checklist e foto; `urls` = endereço temporário de cada foto.
+const rotaNotasMinhas = (fazer) => async (req, res) => {
+  try {
+    const r = fazer(req, [CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)]);
+    const urls = await notasFotos.enderecos(r.notas || (r.nota ? [r.nota] : []), req.licencaUsuario, (k) => storage.urlTemporaria(k));
+    res.json({ ok: true, rico: true, ...r, urls });
+  } catch (e) {
     if (e instanceof notasMinhasLib.ErroNotasMinhas || e instanceof equipeLib.ErroEquipe) return res.status(e.status).json({ erro: e.message, ...e.extra });
     console.error('Notas pessoais:', e.message);
     res.status(500).json({ erro: 'Não consegui mexer nas suas notas agora.' });
@@ -468,6 +473,20 @@ app.get('/api/app/notas-minhas', exigirSessaoArquiteto, rotaNotasMinhas((req, ba
 app.post('/api/app/notas-minhas', exigirSessaoArquiteto, rotaNotasMinhas((req, base) => notasMinhasLib.criar(...base, req.body || {})));
 app.put('/api/app/notas-minhas/:notaId', exigirSessaoArquiteto, rotaNotasMinhas((req, base) => notasMinhasLib.salvar(...base, req.params.notaId, req.body || {})));
 app.delete('/api/app/notas-minhas/:notaId', exigirSessaoArquiteto, rotaNotasMinhas((req, base) => notasMinhasLib.excluir(...base, req.params.notaId)));
+// Foto de nota (das duas: do projeto e "só minhas"): entra na pasta da conta e conta no espaço. A nota guarda só a chave.
+app.post('/api/app/notas-fotos', exigirSessaoArquiteto, upload.single('arquivo'), async (req, res) => {
+  try {
+    const extensao = req.file && notasFotos.tipoDaImagem(req.file.buffer);
+    if (!extensao) return res.status(400).json({ erro: 'Envie uma imagem JPG, PNG ou WebP.' });
+    const k = notasFotos.novaChave(req.licencaUsuario, extensao);
+    await storage.salvarArquivo(k, req.file.buffer, notasFotos.EXTENSOES[extensao]);
+    notasFotos.anotarEnvio(CAMINHO_DADOS, req.licencaUsuario, k);
+    res.json({ ok: true, k, url: await storage.urlTemporaria(k) });
+  } catch (e) { console.error('Foto de nota:', e.message); res.status(500).json({ erro: 'Não consegui guardar a foto agora.' }); }
+});
+const faxinaDasNotas = () => notasFotos.faxinaDeTodas(CAMINHO_DADOS, galeria.lerEstado, (k) => storage.excluirArquivo(k)).catch((e) => console.error('Faxina das fotos das notas:', e.message));
+setTimeout(faxinaDasNotas, 12 * 60 * 1000).unref();
+setInterval(faxinaDasNotas, 24 * 60 * 60 * 1000).unref();
 // Foto de comentário ou de checklist: entra na pasta da conta e conta no espaço. A tela publica a chave depois.
 const quemEnvia = (req, res, next) => {
   try { projetosLib.quemEsta(CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)); next(); } catch (e) { erroDeProjeto(res, e); }
@@ -526,6 +545,7 @@ async function varrerContasVencidas() {
       for (const chave of extrasDoEspaco(f.conta).projetos || []) { try { await storage.excluirArquivo(chave); } catch (e) { console.error(e.message); } }
       projetosLib.apagarConta(CAMINHO_DADOS, f.conta);
       notasMinhasLib.apagarConta(CAMINHO_DADOS, f.conta);
+      notasFotos.apagarLista(CAMINHO_DADOS, f.conta); // os arquivos já saíram logo acima, com os extras do espaço
       for (const chave of equipeLib.apagarConta(CAMINHO_DADOS, f.conta)) await apagarFotoDaEquipe(chave);
     }
   } catch (e) { console.error('Varredura de contas vencidas falhou:', e.message); }
@@ -2261,18 +2281,31 @@ setInterval(limparLixeiraDaObra, 6 * 60 * 60 * 1000).unref();
 // NOTAS do projeto (post-its do escritório, dez/2026). Só o escritório vê: nada vai pra página do cliente. Ver lib/notas.js.
 {
   // `mesclar:true` no GET avisa o app que este servidor junta nota por nota (ver lib/notas.js)
-  const ler = (req, licenca) => ({ notas: notasLib.ler(CAMINHO_DADOS, req.params.projetoId, licenca), limites: notasLib.LIMITES, mesclar: true });
-  const salvar = (req, licenca) => {
-    const corpo = req.body || {};
-    return notasLib.salvar(CAMINHO_DADOS, req.params.projetoId, licenca, corpo.notas, new Date(), { mesclar: corpo.mesclar === true, removidas: corpo.removidas });
+  // `fotos:true`: este servidor guarda foto nas notas; `urls` = endereço temporário de cada foto.
+  const urlsDe = (notas, licenca) => notasFotos.enderecos(notas, licenca, (k) => storage.urlTemporaria(k));
+  const ler = async (req, licenca) => {
+    const notas = notasLib.ler(CAMINHO_DADOS, req.params.projetoId, licenca);
+    return { notas, limites: notasLib.LIMITES, mesclar: true, fotos: true, urls: await urlsDe(notas, licenca) };
   };
+  const salvar = async (req, licenca) => {
+    const corpo = req.body || {};
+    const r = notasLib.salvar(CAMINHO_DADOS, req.params.projetoId, licenca, corpo.notas, new Date(), { mesclar: corpo.mesclar === true, removidas: corpo.removidas });
+    return { ...r, urls: await urlsDe(r.notas, licenca) };
+  };
+  // as notas de todos os projetos da conta, juntas (só leitura: para editar, o programa abre o projeto)
+  app.get('/api/app/notas-todas', exigirSessaoArquiteto, rotaEnvio(async (req) => {
+    const projetos = galeria.lerEstado(CAMINHO_DADOS).galerias
+      .filter((g) => g.licencaUsuario === req.licencaUsuario && Array.isArray(g.notas) && g.notas.length)
+      .map((g) => ({ projetoId: g.projetoId, nome: g.nomeProjeto || '', notas: g.notas }));
+    return { projetos, urls: await urlsDe(projetos.flatMap((p) => p.notas), req.licencaUsuario) };
+  }));
   const P = '/api/app/galeria/:projetoId/notas';
   app.get(P, exigirSessaoArquiteto, rotaEnvio((req) => ler(req, req.licencaUsuario)));
   app.put(P, exigirSessaoArquiteto, rotaEnvio((req) => salvar(req, req.licencaUsuario)));
   // pelo DASHBOARD (celular, com a senha mestra): as mesmas notas, de qualquer projeto da conta
   const D = '/api/dashboard/:linkDash/projetos/:projetoId/notas';
-  app.get(D, exigirSessaoDashboard, rotaEnvio((req) => {
-    const r = ler(req, req.licencaConta);
+  app.get(D, exigirSessaoDashboard, rotaEnvio(async (req) => {
+    const r = await ler(req, req.licencaConta);
     const g = galeria.lerEstado(CAMINHO_DADOS).galerias.find((x) => x.projetoId === req.params.projetoId && x.licencaUsuario === req.licencaConta);
     const extra = { nomeProjeto: g ? g.nomeProjeto : '' };
     if (g) Object.assign(extra, { nomeEscritorio: galeria.nomeEscritorioDaLicenca(galeria.lerEstado(CAMINHO_DADOS), req.licencaConta), ficha: fichaCompleta(req.params.projetoId, req.licencaConta) });

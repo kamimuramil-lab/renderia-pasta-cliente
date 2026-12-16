@@ -141,7 +141,8 @@ async function montarMundo() {
     await deve('PUT', `${P}/briefing`, { app: 'tokA', corpo: { dados: { conversa: { 'q-pet': M.briefing } } } });
     A.modeloId = (await deve('POST', '/api/app/briefing-modelos', { app: 'tokA', corpo: { vazio: true } })).modelo.id;
     await deve('PUT', `/api/app/briefing-modelos/${A.modeloId}`, { app: 'tokA', corpo: { nome: M.modelo } });
-    await deve('PUT', `${P}/notas`, { app: 'tokA', corpo: { notas: [{ titulo: M.nota, texto: M.nota, itens: [{ texto: M.nota }] }] } });
+    A.fotoDeNota = (await deve('POST', '/api/app/notas-fotos', { app: 'tokA', form: arquivo({}, 7) })).k;
+    await deve('PUT', `${P}/notas`, { app: 'tokA', corpo: { notas: [{ titulo: M.nota, texto: M.nota, itens: [{ texto: M.nota }], fotos: [A.fotoDeNota] }] } });
 
     // obra (link sem senha): relatório, item da lista de controle, comentário, fotos e um excluído na lixeira
     A.linkObra = new URL((await deve('POST', `${P}/link-obra`, { app: 'tokA', corpo: {} })).link, BASE).searchParams.get('l');

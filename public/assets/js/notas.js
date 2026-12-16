@@ -82,6 +82,7 @@
     try {
       const r = await chamar('GET');
       $('nomeProjeto').textContent = r.nomeProjeto || 'Notas do projeto';
+      ui.urls = r.urls || {};
       cabecalhoPdf = { nomeProjeto: r.nomeProjeto, nomeEscritorio: r.nomeEscritorio, cliente: r.ficha };
       if (r.nomeProjeto && $('linkVoltar').textContent === '‹ Projeto') $('linkVoltar').textContent = '‹ ' + r.nomeProjeto;
       document.title = `${r.nomeProjeto || 'Projeto'} — Notas`;
@@ -128,6 +129,7 @@
         removidas: [...removidas].map(([id, rev]) => ({ id, rev }))
       });
       ui.salvando = false;
+      ui.urls = Object.assign({}, ui.urls, r.urls || {});
       receber(r.notas || []);
       guardarPendente();
       if (ui.editadas.size || ui.removidas.size) return salvarAgora(); // mexeu enquanto salvava
@@ -146,7 +148,7 @@
   // a resposta do servidor já tem o que outros aparelhos fizeram; o que a pessoa mexeu ENQUANTO salvava continua valendo aqui
   function receber(doServidor) {
     const locais = new Map(ui.notas.map((n) => [n.id, n]));
-    const visto = (l) => JSON.stringify(l.map((n) => [n.id, n.titulo, n.data, n.cor, n.aba, n.texto, n.prazo, n.feita, (n.itens || []).map((i) => [i.id, i.texto, i.status])])); // só o que aparece na tela (rev e hora não redesenham)
+    const visto = (l) => JSON.stringify(l.map((n) => [n.id, n.titulo, n.data, n.cor, n.aba, n.texto, n.prazo, n.feita, (n.itens || []).map((i) => [i.id, i.texto, i.status]), n.fotos || []])); // só o que aparece na tela (rev e hora não redesenham)
     const antes = visto(ui.notas);
     const lista = doServidor.filter((s) => !ui.removidas.has(s.id)).map((s) => {
       const l = locais.get(s.id);
@@ -188,8 +190,14 @@
         <span>${esc(resumo)}</span>
       </div>
       ${livre}
+      ${rec ? '' : htmlFotos(n)}
       ${itens}
     </article>`;
+  }
+  // fotos anexadas no programa (aqui só se vê; tocar abre em tamanho cheio)
+  function htmlFotos(n) {
+    const l = (n.fotos || []).filter((k) => (ui.urls || {})[k]);
+    return l.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;">${l.map((k) => `<a href="${esc(ui.urls[k])}" target="_blank" rel="noopener"><img src="${esc(ui.urls[k])}" alt="Foto da nota" loading="lazy" style="display:block;width:96px;height:96px;object-fit:cover;border-radius:8px;"></a>`).join('')}</div>` : '';
   }
   function visiveis() {
     const setor = setorEscolhido();
