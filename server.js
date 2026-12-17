@@ -1936,7 +1936,13 @@ app.get('/api/app/galerias', exigirSessaoArquiteto, (req, res) => {
     const estado = galeria.lerEstado(CAMINHO_DADOS);
     const galerias = estado.galerias.filter((g) => g.licencaUsuario === req.licencaUsuario).map((g) => ({
       projetoId: g.projetoId, nomeProjeto: g.nomeProjeto, criadoEm: g.criadoEm || null, atualizadoEm: g.atualizadoEm || null,
-      nFotos: (g.fotos || []).length, nPlantas: (g.plantas || []).length, nDocumentos: ((g.hub && g.hub.documentos) || []).length
+      nFotos: (g.fotos || []).length, nPlantas: (g.plantas || []).length, nDocumentos: ((g.hub && g.hub.documentos) || []).length,
+      // dez/2026: pastas com o MESMO nome (projeto repetido) só se distinguem pelo que têm dentro
+      nExecutivo: ((g.hub && g.hub.documentos) || []).filter((d) => d.secao === 'executivo').length, nMemorial: ((g.memorial && g.memorial.itens) || []).length,
+      nOrcamentos: ((g.orcamentos && g.orcamentos.itens) || []).length, nNotas: (g.notas || []).length,
+      nPosts: (g.postsNuvem || []).length, nPlantasMemorial: Object.values((g.memorial && g.memorial.plantas) || {}).reduce((s, l) => s + (Array.isArray(l) ? l.length : 0), 0),
+      nObra: (g.obraRelatorios || []).length + (g.obraControle || []).length + (g.enviosObra || []).length, nVisitas: (g.acompanhamento || []).length + (g.reunioes || []).length, temBriefing: !!g.briefing,
+      temTarefas: /^[\w-]+$/.test(String(g.projetoId)) && fs.existsSync(path.join(projetosLib.pastaDaConta(CAMINHO_DADOS, req.licencaUsuario), g.projetoId + '.json'))
     }));
     res.json({ ok: true, galerias });
   } catch (e) { res.status(500).json({ erro: e.message }); }

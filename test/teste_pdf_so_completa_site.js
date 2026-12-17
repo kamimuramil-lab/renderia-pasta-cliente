@@ -68,7 +68,7 @@ const portaLivre = () => new Promise((res, rej) => { const s = net.createServer(
     const lista = (await api('GET', '/api/app/galerias', 'tokCompleta')).json;
     assert.deepStrictEqual(lista.galerias.map((g) => g.projetoId), ['pC'], 'só as da conta, nunca as de outra licença');
     assert.ok(!JSON.stringify(lista).match(/linkToken|clienteSenha|r2Key|senha/i), 'sem link, senha nem chaves de arquivo');
-    assert.deepStrictEqual(Object.keys(lista.galerias[0]).sort(), ['atualizadoEm', 'criadoEm', 'nDocumentos', 'nFotos', 'nPlantas', 'nomeProjeto', 'projetoId']);
+    assert.deepStrictEqual(Object.keys(lista.galerias[0]).sort(), ['atualizadoEm', 'criadoEm', 'nDocumentos', 'nExecutivo', 'nFotos', 'nMemorial', 'nNotas', 'nObra', 'nOrcamentos', 'nPlantas', 'nPlantasMemorial', 'nPosts', 'nVisitas', 'nomeProjeto', 'projetoId', 'temBriefing', 'temTarefas']);
     assert.strictEqual((await api('GET', '/api/app/galerias', 'tokBasica')).json.galerias.length, 1, 'a conta básica também pode listar (manutenção da própria conta)');
     assert.strictEqual((await api('GET', '/api/app/galerias', 'invalido')).status, 401, 'sem sessão: 401');
     ok('HTTP real: GET /api/app/galerias lista só as pastas da própria conta, sem dado sensível');
