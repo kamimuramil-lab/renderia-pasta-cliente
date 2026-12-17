@@ -119,11 +119,11 @@ const ESTADO = path.join(TMP, 'dados-galerias.json');
 
   // ---------- duas pessoas: cada uma manda só o seu ----------
   const um = abrir(), dois = abrir();
-  um.P.tarefas.find((t) => t.nome === 'Briefing').status = 'revisao';
+  um.P.tarefas.find((t) => t.nome === 'Briefing').status = 'parado';
   dois.P.tarefas.find((t) => t.nome === 'Planta').checklist.push(item('da segunda pessoa'));
   salvar(um); salvar(dois);
   doc = ler('pj_teste000001');
-  assert.strictEqual(d('Briefing').status, 'revisao');
+  assert.strictEqual(d('Briefing').status, 'parado');
   assert.strictEqual(d('Planta').checklist.length, 1);
   ok('duas telas abertas não se apagam');
 

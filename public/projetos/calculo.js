@@ -36,7 +36,12 @@ const saltos = (a, b, uteis) => b >= a ? contar(a, b, uteis) - 1 : -(contar(b, a
 // ---------------- tempo com o cliente: conta à parte e não gasta o nosso prazo
 const rodadaAberta = (t) => { const r = t.cliente && t.cliente[t.cliente.length - 1]; return r && !r.ate ? r : null; };
 const diasRodada = (r, uteis) => Math.max(0, saltos(deIso(r.de), r.ate ? deIso(r.ate) : HOJE, uteis));
-const diasCli = (t, uteis) => (t.cliente || []).reduce((s, r) => s + diasRodada(r, uteis), 0);
+const diasDe = (l, uteis) => (l || []).reduce((s, r) => s + diasRodada(r, uteis), 0);
+// tempo parado (o cliente pediu para parar): não é atraso nem tempo com o cliente, mas também não gasta o nosso prazo
+const pausaAberta = (t) => { const r = t.pausas && t.pausas[t.pausas.length - 1]; return r && !r.ate ? r : null; };
+const temFora = (t) => !!((t.cliente && t.cliente.length) || (t.pausas && t.pausas.length));
+// os dias que não contam no prazo: com o cliente e parada
+const diasCli = (t, uteis) => diasDe(t.cliente, uteis) + diasDe(t.pausas, uteis);
 // as ligações da tarefa mãe que tem mais de um "Inicia após": a principal e as outras, cada uma com o dia em que a deixaria começar
 const ligsMae = (e, n, p, de, ate, passo) => [{ j: e.depois, tipo: e.tipo, ref: e }, ...e.tambem.filter((l) => l.i < n && l.i !== e.depois && p.etapas[l.i].prog).map((l) => ({ j: l.i, tipo: l.tipo, ref: l }))].map((x) => {
   const nat = natural(x.tipo, p.etapas[x.j][de], p.etapas[x.j][ate], e.dur, p.uteis, passo);
@@ -87,7 +92,7 @@ function calcularMaes(p) {
     e.ate = e.teto = fim;
     // a subtarefa que termina depois da mãe (ligada a uma que atrasou, ou que ficou com o cliente) leva a mãe junto, e a mãe leva as seguintes
     if (!fechada) l.forEach((t) => {
-      if (t.feita || !(t.pred.length || (t.cliente && t.cliente.length)) || alcance(t, alcances) > n) return;
+      if (t.feita || !(t.pred.length || temFora(t)) || alcance(t, alcances) > n) return;
       const d = datasDe(t);
       if (d && (d.lig || diasCli(t, p.uteis)) && d.fim > e.prazo) { e.prazo = d.fim; e.estica = t.id; }
     });
@@ -198,8 +203,33 @@ function quemEmpurra(t) {
 }
 const passaDaMae = (t) => { if (t.ehEtapa || t.etapa === null || t.feita) return false; const d = datasDe(t); return !!d && d.fim > P.etapas[t.etapa].ate; };
 
+// O que está como Parado e não tem o dia em que parou (o que já estava assim): conta desde o fim dela, ou desde hoje se ainda não venceu.
+function abrirPausa(x, fim, de = iso(fim < HOJE ? fim : HOJE)) {
+  const l = (x.pausas = x.pausas || []);
+  [...l, ...(x.cliente || [])].forEach((r) => { if (r.ate && r.ate > de) de = r.ate; });
+  l.push({ ...(x.sid ? { sid: `p${de.replace(/-/g, '')}_${x.sid}`.slice(0, 40) } : {}), de, ate: null });
+}
+function pararOsParados() {
+  if (typeof NO_MODELO !== 'undefined' && NO_MODELO) return false;
+  const novas = [];
+  const junta = (x, fim) => { if (fim && !pausaAberta(x) && !rodadaAberta(x) && !novas.some((n) => n.x === x)) novas.push({ x, fim }); };
+  P.etapas.forEach((e, i) => {
+    if (e.status !== 'parado' || !e.prog || etapaFeita(i) || pausaAberta(e) || rodadaAberta(e)) return;
+    junta(e, e.prazo);
+    // a mãe parada leva as subtarefas abertas
+    daEtapa(i).filter((t) => !t.feita && !t.sem).forEach((t) => junta(t, datasDe(t)?.fim));
+  });
+  P.tarefas.forEach((t) => {
+    if (t.status !== 'parado' || t.feita || t.removida || ficouDeFora(t) || naoProg(t) || (t.sem && t.etapa !== null)) return;
+    junta(t, datasDe(t)?.fim);
+  });
+  novas.forEach(({ x, fim }) => { abrirPausa(x, fim); x.status = 'parado'; });
+  return novas.length > 0;
+}
+
 // no momento em que é concluída, a tarefa guarda o início e o fim; reaberta, volta a acompanhar
 function congelar() {
+  if (pararOsParados()) calcular(P);
   P.tarefas.forEach((t) => {
     if (t.etapa === null) return;
     if (!t.feita) { delete t.parada; return; }
@@ -253,7 +283,7 @@ const faltaPara = (t, quem) => !t.aniv && !t.feita && respsDe(t).includes(quem) 
 
 // ---------------- avisos do sino ("colocou você", "está liberada")
 // já começou: não precisa ouvir que pode começar
-const COMECOU = ['andamento', 'analise', 'revisao', 'entregue'];
+const COMECOU = ['andamento', 'entregue'];
 const comecou = (x) => COMECOU.includes(x.status) || (!!x.ehEtapa && daEtapa(+x.id.slice(1)).some((t) => t.feita || COMECOU.includes(t.status)));
 const prontaDe = (x) => (x.ehEtapa ? etapaFeita(+x.id.slice(1)) : x.feita || ficouDeFora(x));
 // as tarefas mãe que precisam terminar antes desta começar
@@ -270,6 +300,6 @@ const avisoVale = (x, a) => !!x && !x.removida && !prontaDe(x) && (a.tipo === 'l
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     fixar: (hoje, quem) => { HOJE = deIso(hoje); QUEM = quem; },
-    noProjeto, iso, vivas, respsDe, prazoDe, rodadaAberta, qualGrupo, faltaPara, prontaDe, comecou, anteriores, presa, liberada, interessados, avisoVale
+    noProjeto, iso, vivas, respsDe, prazoDe, rodadaAberta, pausaAberta, qualGrupo, faltaPara, prontaDe, comecou, anteriores, presa, liberada, interessados, avisoVale
   };
 }

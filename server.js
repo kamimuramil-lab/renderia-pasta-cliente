@@ -28,6 +28,7 @@ const storage = require('./lib/storage');
 const espacoLib = require('./lib/espaco');
 const equipeLib = require('./lib/equipe');
 const projetosLib = require('./lib/projetos');
+const projetosAgenda = require('./lib/projetos-agenda');
 const projetosFotos = require('./lib/projetos-fotos');
 const projetosCopias = require('./lib/projetos-copias');
 const projetosModelo = require('./lib/projetos-modelo');
@@ -441,9 +442,39 @@ app.get('/api/app/projetos-minhas', ...portasDeProjeto, rotaProjeto((req, base) 
 app.get('/api/app/projetos-avisos', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.sino(...base)));
 app.post('/api/app/projetos-avisos/ler', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.lerDoSino(...base, (req.body || {}).ids)));
 app.post('/api/app/projetos', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.criar(...base, req.body || {})));
+// Google Agenda (lib/projetos-agenda.js). Ficam antes de "/api/app/projetos/:id", e dentro de /api/app/projetos: é o que leva a sessão no programa.
+const base_ = (req) => [CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)];
+app.get('/api/app/projetos/agenda', ...portasDeProjeto, rotaProjeto((req) => projetosAgenda.daConta(...base_(req))));
+app.post('/api/app/projetos/agenda/conectar', ...portasDeProjeto, rotaProjeto((req) => projetosAgenda.conectar(...base_(req))));
+app.put('/api/app/projetos/agenda', ...portasDeProjeto, rotaProjeto((req) => projetosAgenda.escolher(...base_(req), (req.body || {}).agenda)));
+app.delete('/api/app/projetos/agenda', ...portasDeProjeto, rotaProjeto((req) => projetosAgenda.desligar(...base_(req))));
+app.get('/api/app/projetos/:id/agenda', ...portasDeProjeto, rotaProjeto((req) => projetosAgenda.doProjeto(...base_(req), req.params.id)));
+app.post('/api/app/projetos/:id/agenda', ...portasDeProjeto, rotaProjeto((req) => projetosAgenda.lancar(...base_(req), req.params.id, String((req.body || {}).tarefa || ''))));
+app.delete('/api/app/projetos/:id/agenda', ...portasDeProjeto, rotaProjeto((req) => projetosAgenda.tirar(...base_(req), req.params.id, String((req.body || {}).tarefa || ''))));
+app.post('/api/app/projetos/:id/agenda/arquivado', ...portasDeProjeto, rotaProjeto((req) => projetosAgenda.arquivado(...base_(req), req.params.id)));
+// Para onde o Google devolve a pessoa, no navegador dela. Não tem sessão: vale o código de uso único de 10 minutos.
+const paginaDaAgenda = (res, status, miolo) => res.status(status).set('Cache-Control', 'no-store').type('html').send(`<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>RENDERIA e Google Agenda</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;background:#12141a;color:#e8eaed;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:20px}main{max-width:440px;background:#1b1e26;border:1px solid #2e333d;border-radius:14px;padding:26px}h1{font-size:20px;margin:0 0 12px}p{margin:0 0 16px;color:#b9c0ca}b{color:#e8eaed}button{font:600 15px system-ui,sans-serif;background:#e8eaed;color:#12141a;border:0;border-radius:9px;padding:11px 20px;cursor:pointer}</style><main>${miolo}</main></html>`);
+const escaparHtml_ = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const erroNaAgenda = (res, e) => {
+  if (!(e instanceof projetosLib.ErroProjeto)) console.error('Agenda:', e.message);
+  paginaDaAgenda(res, e.status || 500, `<h1>Não deu certo</h1><p>${escaparHtml_(e instanceof projetosLib.ErroProjeto ? e.message : 'Não consegui conectar agora. Volte ao RENDERIA e tente de novo.')}</p>`);
+};
+app.get('/agenda/google/retorno', async (req, res) => {
+  try {
+    const r = await projetosAgenda.voltouDoGoogle(req.query || {});
+    paginaDaAgenda(res, 200, `<h1>Falta um clique</h1><p>As reuniões do RENDERIA do escritório <b>${escaparHtml_(r.escritorio)}</b> vão poder entrar no Google Agenda de <b>${escaparHtml_(r.email || 'sua conta')}</b>.</p><p>Só continue se foi você que clicou em "Conectar com o Google" agora.</p><form method="post" action="/agenda/google/retorno"><input type="hidden" name="confirmacao" value="${escaparHtml_(r.confirmacao)}"><button>Ligar a agenda</button></form>`);
+  } catch (e) { erroNaAgenda(res, e); }
+});
+app.post('/agenda/google/retorno', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
+  try {
+    const r = await projetosAgenda.confirmar(CAMINHO_DADOS, (req.body || {}).confirmacao);
+    paginaDaAgenda(res, 200, `<h1>Pronto, agenda conectada</h1><p><b>${escaparHtml_(r.email)}</b></p><p>Pode fechar esta página e voltar ao RENDERIA para escolher em qual agenda as reuniões entram.</p>`);
+  } catch (e) { erroNaAgenda(res, e); }
+});
 app.get('/api/app/projetos/lixeira', ...portasDeProjeto, rotaProjeto((req, base) => ({ projetos: projetosLib.lixeira(...base) })));
 app.get('/api/app/projetos/:id', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.ver(...base, req.params.id, req.query.rev)));
-app.post('/api/app/projetos/:id/mudancas', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.mudar(...base, req.params.id, req.body || {})));
+app.post('/api/app/projetos/:id/mudancas', ...portasDeProjeto, rotaProjeto((req, base) => { const r = projetosLib.mudar(...base, req.params.id, req.body || {}); projetosAgenda.cutucar(CAMINHO_DADOS, req.licencaUsuario); return r; }));
 app.get('/api/app/projetos/:id/historico', ...portasDeProjeto, rotaProjeto((req, base) => ({ historico: projetosLib.historico(...base, req.params.id) })));
 app.delete('/api/app/projetos/:id', ...portasDeProjeto, rotaProjeto((req, base) => { projetosLib.excluir(...base, req.params.id, (req.body || {}).confirmacao); return {}; }));
 // um projeto pronto que vem de outro lugar (o programa manda as fotos antes, por projetos-fotos)
@@ -543,7 +574,7 @@ async function varrerContasVencidas() {
     });
     for (const f of feitos) if (f.apagada) {
       for (const chave of extrasDoEspaco(f.conta).projetos || []) { try { await storage.excluirArquivo(chave); } catch (e) { console.error(e.message); } }
-      projetosLib.apagarConta(CAMINHO_DADOS, f.conta);
+      projetosLib.apagarConta(CAMINHO_DADOS, f.conta); projetosAgenda.apagarConta(CAMINHO_DADOS, f.conta);
       notasMinhasLib.apagarConta(CAMINHO_DADOS, f.conta);
       notasFotos.apagarLista(CAMINHO_DADOS, f.conta); // os arquivos já saíram logo acima, com os extras do espaço
       for (const chave of equipeLib.apagarConta(CAMINHO_DADOS, f.conta)) await apagarFotoDaEquipe(chave);
@@ -2474,5 +2505,6 @@ app.delete(BASE_NUVEM, ...portasDoComputador, rotaEnvio(async (req) => {
   for (const k of postsNuvem.excluir(CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, req.params.postId)) await apagarDoArmazenamento(k);
   return {};
 }));
+projetosAgenda.iniciar(CAMINHO_DADOS, Number(process.env.RENDERIA_AGENDA_CADA_MS) || 60000);
 
 app.listen(PORTA, () => console.log(`Servidor da Pasta do Cliente rodando na porta ${PORTA}`));

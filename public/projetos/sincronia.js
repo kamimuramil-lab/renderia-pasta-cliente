@@ -33,7 +33,8 @@
       })),
       checklist: (x.checklist || []).map((i) => item(i, x)),
       avisos: (x.avisos || []).map((a) => ({ ...a })), // "colocou você" e "está liberada": quem cria é o servidor; daqui só sai o "li"
-      cliente: (x.entregas || []).map((r) => ({ sid: r.id, de: r.de, ate: r.ate || null }))
+      cliente: (x.entregas || []).filter((r) => r.tipo !== 'parado').map((r) => ({ sid: r.id, de: r.de, ate: r.ate || null })),
+      pausas: (x.entregas || []).filter((r) => r.tipo === 'parado').map((r) => ({ sid: r.id, de: r.de, ate: r.ate || null }))
     });
     const ordenadas = [...doc.etapas].sort((a, b) => a.ordem - b.ordem);
     const posicao = new Map(ordenadas.map((e, i) => [e.id, i]));
@@ -104,7 +105,7 @@
       checklist: (x.checklist || []).map(item),
       comentarios: (x.comentarios || []).map((c) => ({ id: marcar(c, 'c'), texto: c.texto, titulo: c.titulo || '', fotos: fotos(c.imgs), marcados: [...(c.marcados || [])], lidoPor: [...(c.lidoPor || [])], itens: (c.itens || []).map(item) })),
       avisosLidos: (x.avisos || []).filter((a) => a.lido).map((a) => a.id),
-      entregas: (x.cliente || []).map((r) => { if (!r.sid) r.sid = novoSid('n'); return { id: r.sid, de: r.de, ate: r.ate || '' }; })
+      entregas: [...(x.cliente || []).map((r) => [r, {}]), ...(x.pausas || []).map((r) => [r, { tipo: 'parado' }])].map(([r, tipo]) => { if (!r.sid) r.sid = novoSid('n'); return { id: r.sid, de: r.de, ate: r.ate || '', ...tipo }; })
     });
     const apos = (v) => (v === '' ? '' : sidDaEtapa(v) || 'auto');
     const parada = (p) => (p && p.de ? { de: dataLocal(p.de), prazo: dataLocal(p.prazo), ate: dataLocal(p.ate) } : null);
@@ -197,7 +198,7 @@
       const ea = porId(antes && antes.entregas);
       x.entregas.forEach((r) => {
         const v = ea.get(r.id);
-        if (!v) return conteudo.push({ op: 'entrega.criar', alvo: x.id, id: r.id, de: r.de, ate: r.ate });
+        if (!v) return conteudo.push({ op: 'entrega.criar', alvo: x.id, id: r.id, de: r.de, ate: r.ate, ...(r.tipo ? { tipo: r.tipo } : {}) });
         const c = mudaram({ de: v.de, ate: v.ate }, { de: r.de, ate: r.ate });
         if (Object.keys(c).length) conteudo.push({ op: 'entrega.mudar', alvo: x.id, id: r.id, campos: c });
       });

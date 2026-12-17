@@ -23,7 +23,7 @@ let abaCli = 'andamento', fundoCartao = null, cartaoDe = null;
 const recem = new Set(), avisados = new Set();
 // os mesmos status e cores do Monday
 const STATUS = {
-  np: 'Não programado', afazer: 'A fazer', andamento: 'Em andamento', analise: 'Em análise', revisao: 'Em revisão', parado: 'Parado', entregue: 'Entregue cliente', feito: 'Concluído'
+  np: 'Não programado', afazer: 'A fazer', andamento: 'Em andamento', parado: 'Parado', entregue: 'Entregue cliente', feito: 'Concluído'
 };
 const stTarefa = (t) => t.feita ? 'feito' : (STATUS[t.status] && !(t.status === 'np' && t.prazo) && t.status) || (naoProg(t) || t.sem ? 'np' : 'afazer'); // status apagado em outro projeto volta ao automático
 // a tarefa mãe calcula o status pelas filhas; dá para escolher outro à mão
@@ -37,7 +37,7 @@ const stEtapa = (i) => {
 // concluir a mãe deixando subtarefas sem fazer: ela fica parada onde está, e o que faltou não cobra prazo
 function fecharMae(i) {
   const e = P.etapas[i];
-  daEtapa(i).filter((x) => !x.feita).forEach((x) => { fecharRodada(x); if (x.status === 'entregue') x.status = ''; });
+  daEtapa(i).filter((x) => !x.feita).forEach((x) => { fecharRodada(x); if (['entregue', 'parado'].includes(x.status)) x.status = ''; });
   fecharRodada(e);
   calcular(P);
   delete e.parada;
@@ -70,8 +70,11 @@ function naoProgramar(t) {
 }
 function mudarStatus(t, v) {
   if (v === 'np') return naoProgramar(t);
+  const par = pausaAberta(t);
+  if (par && v !== 'parado' && v !== 'feito') return pedirDia('Voltou a andar', 'Em que dia voltou a andar?', 'Registrar', par.de, (dia) => { const n = voltouAAndar(t, dia); avisar(textoAndou(n)); mudarStatus(t, v); });
   if (v === 'entregue') return entregar(t);
   if (v !== 'feito' && rodadaAberta(t)) return pedirDia('Voltou do cliente', 'Em que dia ela voltou para você?', 'Registrar', rodadaAberta(t).de, (dia) => { const n = voltouDoCliente(t, dia); avisar(textoVoltou(n)); mudarStatus(t, v); });
+  if (v === 'parado' && !par && podeParar(t)) return parar(t);
   if (t.ehEtapa) {
     const i = +t.id.slice(1), e = P.etapas[i], abertas = daEtapa(i).filter((x) => !x.feita);
     if (v === 'feito') {
@@ -521,8 +524,8 @@ function situacao(prazo, feita) {
   return { k: 'noprazo', txt: 'No prazo' };
 }
 const NAO_PROG = { k: 'nao-prog', txt: 'Não programada' };
-const sit = (t) => ficouDeFora(t) ? { k: 'nao-prog', txt: 'Tarefa mãe concluída' } : !t.feita && rodadaAberta(t) ? comCliente(t) : !t.feita && (naoProg(t) || (t.sem && t.etapa !== null)) ? NAO_PROG : situacao(prazoDe(t), t.feita);
-const sitEtapa = (i) => !P.etapas[i].prog ? NAO_PROG : !etapaFeita(i) && rodadaAberta(P.etapas[i]) ? comCliente(P.etapas[i]) : situacao(iso(P.etapas[i].prazo), etapaFeita(i));
+const sit = (t) => ficouDeFora(t) ? { k: 'nao-prog', txt: 'Tarefa mãe concluída' } : !t.feita && rodadaAberta(t) ? comCliente(t) : !t.feita && pausaAberta(t) ? comParado(pausaAberta(t)) : !t.feita && (naoProg(t) || (t.sem && t.etapa !== null)) ? NAO_PROG : situacao(prazoDe(t), t.feita);
+const sitEtapa = (i) => !P.etapas[i].prog ? NAO_PROG : !etapaFeita(i) && rodadaAberta(P.etapas[i]) ? comCliente(P.etapas[i]) : pausaDaMae(i) ? comParado(pausaDaMae(i)) : situacao(iso(P.etapas[i].prazo), etapaFeita(i));
 
 const ehMeu = (t) => respsDe(t).includes(EU);
 const nomes = (ids) => ids.map((id) => U(id).nome).join(', ');
@@ -717,12 +720,12 @@ const mudarLag = (t, id, n) => mudarLigacao(t, id, (t.ehEtapa ? t.tipo : t.tipo[
 const mudarTipo = (t, id, tipo) => mudarLigacao(t, id, tipo, 0);
 
 // ---------------- semana e minhas tarefas
-const GRUPOS = [['atrasadas', 'Atrasadas'], ['hoje', 'Para hoje'], ['semana', 'Para esta semana'], ['mes', 'Para este mês'], ['depois', 'Mais para a frente'], ['cliente', 'Com o cliente'], ['sem', 'Sem data']];
-const grupoDe = (x) => x.cli ? 'cliente' : qualGrupo(x.data);
+const GRUPOS = [['atrasadas', 'Atrasadas'], ['hoje', 'Para hoje'], ['semana', 'Para esta semana'], ['mes', 'Para este mês'], ['depois', 'Mais para a frente'], ['cliente', 'Com o cliente'], ['parado', 'Parado'], ['sem', 'Sem data']];
+const grupoDe = (x) => x.cli ? 'cliente' : x.par ? 'parado' : qualGrupo(x.data);
 const meusDoProjeto = (pi) => vivas().filter((t) => faltaPara(t, EU) || (t.feita && recem.has(t.id) && !t.aniv && ehMeu(t))).map((t) => {
   const e = t.etapa === null ? null : P.etapas[t.etapa];
   const d = datasDe(t);
-  return { t, pi, proj: P.nome, cli: !t.feita && !!rodadaAberta(t), data: prazoDe(t), ini: d ? iso(d.ini) : '', resps: respsDe(t), mae: e && { nome: e.nome, bloco: e.bloco, prazo: e.prog ? iso(e.prazo) : '' } };
+  return { t, pi, proj: P.nome, cli: !t.feita && !!rodadaAberta(t), par: !t.feita && !!pausaAberta(t), data: prazoDe(t), ini: d ? iso(d.ini) : '', resps: respsDe(t), mae: e && { nome: e.nome, bloco: e.bloco, prazo: e.prog ? iso(e.prazo) : '' } };
 });
 const chaveDe = (x) => x.mae ? `${x.pi}:${x.t.etapa}` : `${x.pi}:t${x.t.id}`;
 const urgentes = (itens) => new Set(itens.filter((x) => !x.t.feita && ['atrasadas', 'hoje', 'semana'].includes(grupoDe(x))).map(chaveDe)).size;
@@ -823,9 +826,9 @@ function novoAniversario(nome, quem, data) {
 }
 function caixaAniversarios() {
   const l = vivas().filter((t) => t.aniv).sort((a, b) => a.prazo.localeCompare(b.prazo));
-  return `<div class="caixa" style="margin-bottom:12px"><h2>Aniversários</h2><p class="dim" style="margin-bottom:8px">No programa estas datas vêm do briefing. O arquiteto responsável (${U(P.responsavel).nome}) recebe um aviso na tela desde 3 dias antes, às 10h e às 16h, e o evento entra na agenda do time (na prévia é só simulado). Repete todo ano.</p>
-    ${l.map((t) => linha(t)).join('') || '<p class="dim">Nenhum ainda.</p>'}
-    <div class="add"><input id="anNome" placeholder="Nome" aria-label="Nome do aniversariante"><select id="anQuem" aria-label="Quem é"><option>Cliente</option><option>Cônjuge</option><option>Filho(a)</option><option>Outro</option></select><input id="anData" type="date" aria-label="Data de nascimento" style="flex:0 0 170px"><button class="peq" data-ac="addAniv">Adicionar</button><button class="peq" data-ac="testarAviso">Ver o aviso agora</button></div></div>`;
+  return `<div class="anivs"><h3>${ico.bolo} Aniversários</h3><p class="dim">Repetem todo ano. Quem está como responsável é avisado desde 3 dias antes.</p>
+    ${l.map((t) => linha(t)).join('')}
+    <div class="add"><input id="anNome" placeholder="Nome de quem faz aniversário" aria-label="Nome do aniversariante"><select id="anQuem" aria-label="Quem é"><option>Cliente</option><option>Cônjuge</option><option>Filho(a)</option><option>Outro</option></select><label class="an-data">Nascimento <input id="anData" type="date" aria-label="Data de nascimento"></label><button class="peq" data-ac="addAniv">Adicionar aniversário</button></div></div>`;
 }
 function verificarAviso(forcar) {
   if (!P || EU === 'cli' || !P.pessoas.includes(EU)) return;
@@ -934,7 +937,7 @@ function minhasDeTudo() {
   const nivers = extras.flatMap((x) => x.nivers), orfas = extras.flatMap((x) => x.orfas);
   const feitas = extras.flatMap((x) => x.feitas).sort((a, b) => b.quando.localeCompare(a.quando));
   const quantas = (...g) => itens.filter((x) => !x.t.feita && g.includes(grupoDe(x))).length;
-  itens.filter((x) => !x.lembrete && !x.cli && !x.t.feita && x.data >= iso(HOJE)).forEach((x) => {
+  itens.filter((x) => !x.lembrete && !x.cli && !x.par && !x.t.feita && x.data >= iso(HOJE)).forEach((x) => {
     if (!porDia.has(x.data)) porDia.set(x.data, new Map());
     porDia.get(x.data).set(chaveDe(x), `${x.mae ? x.mae.nome.toLocaleUpperCase('pt-BR') : x.t.nome} (${x.proj})`);
   });
@@ -1069,6 +1072,9 @@ function campoData(t, campo) {
     (ehIni ? chipLag(t) : `${t.feita && ligacoes(t).length ? '' : tirar}`);
 }
 
+// o Google Agenda mora em agenda.js (que pode não estar carregado, como nos testes)
+const agendaBotao = (t) => (typeof AgendaTela === 'undefined' ? '' : AgendaTela.botao(t));
+const agendaBarra = (g) => (g !== 'reuniao' || typeof AgendaTela === 'undefined' ? '' : AgendaTela.barra());
 function linha(t, comOnde, mover) {
   const s = sit(t), espera = t.feita ? [] : pendentes(t), nDep = t.pred.length + sucessoras(t).length;
   const itens = t.checklist.filter((c) => c.marca), nImg = t.anexos.length + t.checklist.reduce((n, c) => n + c.imgs.length, 0) + t.comentarios.reduce((n, c) => n + c.imgs.length, 0);
@@ -1080,7 +1086,7 @@ function linha(t, comOnde, mover) {
     <span class="c-data c-fim">${campoData(t, 'fim')}</span>
     <span class="c-st">${pilula(t)}${iconeAviso(t)}</span>
     <span class="marcas">${marcasDe(t, nDep, itens, nImg)}</span>
-    <button class="x" data-ac="apagar" data-t="${t.id}" aria-label="Excluir ${esc(t.nome)}" title="Excluir tarefa">${ico.x}</button></div>`;
+    <button class="x" data-ac="apagar" data-t="${t.id}" aria-label="Excluir ${esc(t.nome)}" title="Excluir tarefa">${ico.x}</button>${t.grupo === 'reuniao' || t.aniv ? agendaBotao(t) : ''}</div>`;
   return mover ? `<div class="linha-o" data-id="${t.id}">${html}</div>` : html;
 }
 // cada ícone abre a tarefa já no lugar dele; sem nada, sobra o de comentários para começar
@@ -1141,7 +1147,7 @@ function caixaGrupo(g, lista, chave, aberto) {
   const feitas = lista.filter((t) => t.feita).length;
   const alca = ArrastarOrdem.alca('este grupo').replace('class="alca-arrastar"', 'class="alca-arrastar alca-mae"');
   return `<div class="etapa ${lista.length && feitas === lista.length ? 'feita' : ''}" data-id="${g}"><div class="e-topo mg solta" data-ac="abre" data-v="${chave}" data-a="${aberto ? 1 : 0}">${alca}<button class="e-nome" aria-expanded="${aberto}"><span class="seta">${aberto ? '▾' : '▸'}</span><span class="mae">${OUTROS[g]}</span></button><span class="dim conta">${feitas}/${lista.length}</span></div>
-    ${aberto ? `<div class="e-corpo" data-ordem>${lista.map((t) => linha(t, false, true)).join('')}${adicionar(g, -1)}</div>` : ''}</div>`;
+    ${aberto ? `${agendaBarra(g)}<div class="e-corpo" data-ordem>${lista.filter((t) => !t.aniv).map((t) => linha(t, false, true)).join('')}${adicionar(g, -1)}</div>${g === 'cx' && !NO_MODELO ? caixaAniversarios() : ''}` : ''}</div>`;
 }
 const estaAberto = (k, padrao) => k in ABERTOS ? ABERTOS[k] : padrao;
 
@@ -1233,16 +1239,17 @@ function gantt() {
   const barra = (t, k, tr, mae) => {
     const sb = sombra(t, tr, x, px);
     const w = (difDias(tr.ini, tr.fim) + 1) * px, fimTotal = x(tr.ate) + px, pode = k !== 'feito';
-    const lt = t.cliente && t.cliente.length ? linhaDoTempo(t) : null, aberto = !!rodadaAberta(t);
+    const lt = t.cliente && t.cliente.length ? linhaDoTempo(t) : null, comEle = !!rodadaAberta(t), parou = !!(mae ? pausaDaMae(+t.id.slice(1)) : !t.feita && pausaAberta(t)), aberto = comEle || parou;
     const faixas = lt ? lt.segs.filter((s) => !s.eu && s.ate > s.de).map((s) => `<i class="gt-cli" style="left:${x(s.de) + px}px;width:${x(s.ate) - x(s.de)}px"></i>`).join('') : '';
+    const paradas = (t.pausas || []).map((r) => ({ de: deIso(r.de), ate: r.ate ? deIso(r.ate) : HOJE })).filter((r) => r.ate > r.de).map((r) => `<i class="gt-par" style="left:${x(r.de) + px}px;width:${x(r.ate) - x(r.de)}px"></i>`).join('');
     const atraso = pode && !aberto && tr.fim < HOJE ? difDias(tr.fim, HOJE) : 0;
     const vai = !aberto && tr.ate > tr.fim ? `<i class="gt-atraso" style="left:${x(tr.fim) + px}px;width:${fimTotal - x(tr.fim) - px}px"></i>` : '';
     // ligações: para desenhar as setas e escrever FS+n
     const lig = mae ? (t.apos !== '' && antDecl(+t.id.slice(1)) >= 0 ? [{ id: 'E' + antDecl(+t.id.slice(1)), tipo: t.tipo || 'FS', lag: t.lag }, ...(t.ligs || []).filter((x) => x.ref !== t).map((x) => ({ id: 'E' + x.j, tipo: x.tipo, lag: x.ref.lag }))] : []) : t.etapa === null ? [] : ligacoes(t).map((l) => ({ id: l.p.id, tipo: l.tipo, lag: l.lag - l.extra }));
     const fs2 = (mae ? t.parada : t.feita) ? '' : lig.filter((l) => l.lag || l.tipo !== 'FS').map((l) => textoLag(l.tipo, l.lag))[0];
     const fora = passaDaMae(t);
-    return `${sb.html}<div class="gt-barra st-${k} ${atraso ? 'atr' : ''} ${fora ? 'fora' : ''}" role="button" tabindex="0" data-ac="abrir" data-t="${t.id}" data-ini="${iso(tr.ini)}" data-fim="${iso(tr.fim)}" ${pode ? 'data-mover' : ''} ${lig.length ? `data-liga="${lig.map((l) => `${l.id}:${l.tipo}`).join(',')}"` : ''} aria-label="${esc(t.nome)}: ${STATUS[k]}, ${periodo(tr.ini, tr.fim)}" style="left:${x(tr.ini)}px;width:${w}px">${w >= 108 && !lt ? `<span>${STATUS[k]}</span>` : ''}${pode ? '<i class="gt-alca" title="Arraste para mudar o fim"></i>' : ''}</div>${vai}${faixas}
-      <span class="gt-data ${atraso || fora ? 'atr' : ''}" style="left:${Math.max(x(tr.ini) + w, vai ? fimTotal : 0, aberto ? x(HOJE) + px : 0, sb.fim) + 9}px">${periodo(tr.ini, tr.fim)}${mae && GV.zoom !== 'mes' && !sb.delta ? ` · ${nDias(tr.ini, tr.fim)}` : ''}${fs2 ? ` · ${fs2}` : ''}${atraso && !sb.delta ? ` · atrasada ${atraso} ${atraso === 1 ? 'dia' : 'dias'}` : ''}${fora ? ' · passa da mãe' : ''}${lt ? ` · você ${lt.eu} d · cliente ${lt.cli} d` : ''}${aberto ? ' · com o cliente' : ''}${sb.delta}</span>`;
+    return `${sb.html}<div class="gt-barra st-${k} ${atraso ? 'atr' : ''} ${fora ? 'fora' : ''}" role="button" tabindex="0" data-ac="abrir" data-t="${t.id}" data-ini="${iso(tr.ini)}" data-fim="${iso(tr.fim)}" ${pode ? 'data-mover' : ''} ${lig.length ? `data-liga="${lig.map((l) => `${l.id}:${l.tipo}`).join(',')}"` : ''} aria-label="${esc(t.nome)}: ${STATUS[k]}, ${periodo(tr.ini, tr.fim)}" style="left:${x(tr.ini)}px;width:${w}px">${w >= 108 && !lt ? `<span>${STATUS[k]}</span>` : ''}${pode ? '<i class="gt-alca" title="Arraste para mudar o fim"></i>' : ''}</div>${vai}${faixas}${paradas}
+      <span class="gt-data ${atraso || fora ? 'atr' : ''}" style="left:${Math.max(x(tr.ini) + w, vai ? fimTotal : 0, aberto ? x(HOJE) + px : 0, sb.fim) + 9}px">${periodo(tr.ini, tr.fim)}${mae && GV.zoom !== 'mes' && !sb.delta ? ` · ${nDias(tr.ini, tr.fim)}` : ''}${fs2 ? ` · ${fs2}` : ''}${atraso && !sb.delta ? ` · atrasada ${atraso} ${atraso === 1 ? 'dia' : 'dias'}` : ''}${fora ? ' · passa da mãe' : ''}${lt ? ` · você ${lt.eu} d · cliente ${lt.cli} d` : ''}${comEle ? ' · com o cliente' : parou ? ' · parado' : ''}${sb.delta}</span>`;
   };
   const losango = (t) => `<i class="gt-marco st-${stTarefa(t)}" role="button" tabindex="0" data-ac="abrir" data-t="${t.id}" aria-label="${esc(t.nome)}, ${fmt(deIso(t.prazo))}" style="left:${x(deIso(t.prazo)) + px / 2 - 7}px"></i>`;
   const seta = (chave, aberta, nome) => `<button class="gt-abre" data-ac="gtAbre" data-v="${chave}" aria-expanded="${aberta}" aria-label="${aberta ? 'Fechar' : 'Abrir'} ${esc(nome)}">${aberta ? '▾' : '▸'}</button>`;
@@ -1275,9 +1282,9 @@ function gantt() {
       ${P.arq && P.int ? `<select data-mudar="gtBloco" aria-label="Parte do projeto">${op('todos', 'Arquitetura e interiores', GV.bloco)}${op('Arquitetura', 'Só arquitetura', GV.bloco)}${op('Interiores', 'Só interiores', GV.bloco)}</select>` : ''}
       <button class="peq" data-ac="gtTodas" data-v="1">Abrir todas</button><button class="peq" data-ac="gtTodas" data-v="0">Fechar todas</button></div>
     ${ferrBase()}
-    <div class="gt-leg">${Object.entries(STATUS).map(([k, n]) => `<button class="gt-chip" data-ac="gtStatus" data-v="${k}" aria-pressed="${!GV.fora.has(k)}" title="${GV.fora.has(k) ? 'Mostrar' : 'Esconder'} ${n.toLowerCase()}"><i class="st-${k}"></i>${n} <span class="dim">${quantos(k)}</span></button>`).join('')}<span class="gt-chip"><i class="q tcli"></i>Tempo com o cliente</span></div>
+    <div class="gt-leg">${Object.entries(STATUS).map(([k, n]) => `<button class="gt-chip" data-ac="gtStatus" data-v="${k}" aria-pressed="${!GV.fora.has(k)}" title="${GV.fora.has(k) ? 'Mostrar' : 'Esconder'} ${n.toLowerCase()}"><i class="st-${k}"></i>${n} <span class="dim">${quantos(k)}</span></button>`).join('')}<span class="gt-chip"><i class="q tcli"></i>Tempo com o cliente</span><span class="gt-chip"><i class="q tpar"></i>Tempo parado</span></div>
     ${resumoBase()}${rolo(eixo, linhas)}
-    <p class="dim gt-nota">Clique numa barra para abrir. Arraste a barra para mudar o início e a ponta direita para mudar o fim. As setas são as ligações; o listrado vermelho é o que passou do prazo e o listrado azul é o tempo com o cliente.</p>`;
+    <p class="dim gt-nota">Clique numa barra para abrir. Arraste a barra para mudar o início e a ponta direita para mudar o fim. As setas são as ligações; o listrado vermelho é o que passou do prazo, o azul é o tempo com o cliente e o cinza é o tempo parado.</p>`;
 }
 
 // ---------------- linha do tempo base: uma foto das datas para comparar depois
@@ -1298,7 +1305,7 @@ function comparar(t, b, tr) {
   let fim = tr.ate > tr.fim ? tr.ate : tr.fim;
   const conclusao = feita ? (t.ehEtapa ? daEtapa(i).map((x) => x.feitaEm) : [t.feitaEm]).filter(Boolean).sort().pop() : null;
   if (conclusao) fim = deIso(conclusao);
-  else if (!feita && !rodadaAberta(t) && fim < HOJE) fim = passoP(HOJE);
+  else if (!feita && !rodadaAberta(t) && !pausaAberta(t) && fim < HOJE) fim = passoP(HOJE);
   const n = saltos(deIso(antes.fim), fim, P.uteis);
   return n > 0 ? { k: 'atrasou', n, txt: `atrasou ${n} d` } : n < 0 ? { k: 'adiantou', n, txt: `adiantou ${-n} d` } : { k: 'prazo', n, txt: 'no prazo' };
 }
@@ -1405,7 +1412,7 @@ document.addEventListener('change', (ev) => {
 // o que o cliente vê: só as etapas e as reuniões, sem subtarefas, nomes ou status internos
 function textoComVoce(e) {
   if (!e.cliente || !e.cliente.length) return '';
-  const n = diasCli(e, P.uteis), total = `${n} ${palavraDias(n)} com você`;
+  const n = diasDe(e.cliente, P.uteis), total = `${n} ${palavraDias(n)} com você`;
   return !rodadaAberta(e) ? total : n ? `aguardando você · ${total}` : 'aguardando você desde hoje';
 }
 function ganttCliente() {
@@ -1497,8 +1504,8 @@ function desfazer(txt, fn) {
   extra.appendChild(d); setTimeout(() => d.remove(), 9000);
 }
 function fotoDatas() {
-  const et = P.etapas.map((e) => ({ dur: e.dur, tipo: e.tipo, lag: e.lag, apos: e.apos, fixo: e.fixo, prog: e.prog, tambem: (e.tambem || []).map((l) => ({ ...l })), antes: e.antes || null, status: e.status || '', cliente: (e.cliente || []).map((r) => ({ ...r })), pontes: [...(e.pontes || [])] }));
-  const lista = [...P.tarefas], ta = lista.map((t) => ({ di: t.di, df: t.df, sem: t.sem, dur: t.dur, lag: { ...t.lag }, tipo: { ...t.tipo }, pred: [...t.pred], ini: t.ini, prazo: t.prazo, ancora: t.ancora, status: t.status, cliente: (t.cliente || []).map((r) => ({ ...r })), pontes: [...(t.pontes || [])] }));
+  const et = P.etapas.map((e) => ({ dur: e.dur, tipo: e.tipo, lag: e.lag, apos: e.apos, fixo: e.fixo, prog: e.prog, tambem: (e.tambem || []).map((l) => ({ ...l })), antes: e.antes || null, status: e.status || '', cliente: (e.cliente || []).map((r) => ({ ...r })), pausas: (e.pausas || []).map((r) => ({ ...r })), pontes: [...(e.pontes || [])] }));
+  const lista = [...P.tarefas], ta = lista.map((t) => ({ di: t.di, df: t.df, sem: t.sem, dur: t.dur, lag: { ...t.lag }, tipo: { ...t.tipo }, pred: [...t.pred], ini: t.ini, prazo: t.prazo, ancora: t.ancora, status: t.status, cliente: (t.cliente || []).map((r) => ({ ...r })), pausas: (t.pausas || []).map((r) => ({ ...r })), pontes: [...(t.pontes || [])] }));
   return { txt: JSON.stringify([et, ta]), volta: () => { et.forEach((v, i) => Object.assign(P.etapas[i], v)); ta.forEach((v, i) => Object.assign(lista[i], v, { tipo: { ...v.tipo }, lag: { ...v.lag }, pred: [...v.pred] })); } };
 }
 // arrastar a barra inteira leva o início e o fim juntos, com a mesma duração
@@ -1591,7 +1598,7 @@ function tarefas() {
   }).join('');
   return `<div class="filtros"><div><label for="fq">Responsável</label><select id="fq" data-mudar="fquem">${op('todos', 'Todos', filtro.quem)}${P.pessoas.map((id) => op(id, U(id).nome + (id === EU ? ' (eu)' : ''), filtro.quem)).join('')}${op('nenhum', 'Sem responsável', filtro.quem)}</select></div>
     <div><label for="fst">Status</label><select id="fst" data-mudar="fst">${op('todos', 'Todos', filtro.st)}${Object.entries(STATUS).map(([v, n]) => op(v, n, filtro.st)).join('')}</select></div>
-    <div><label for="fs">Prazo</label><select id="fs" data-mudar="fsit">${[['todas', 'Todas'], ['abertas', 'Em aberto'], ['atrasada', 'Passou do prazo'], ['semana', 'Vence em até 7 dias'], ['noprazo', 'Com tempo'], ['sem-data', 'Sem data'], ['nao-prog', 'Não programadas'], ['cliente', 'Com o cliente'], ['feita', 'Feitas']].map(([v, t]) => op(v, t, filtro.sit)).join('')}</select></div>
+    <div><label for="fs">Prazo</label><select id="fs" data-mudar="fsit">${[['todas', 'Todas'], ['abertas', 'Em aberto'], ['atrasada', 'Passou do prazo'], ['semana', 'Vence em até 7 dias'], ['noprazo', 'Com tempo'], ['sem-data', 'Sem data'], ['nao-prog', 'Não programadas'], ['cliente', 'Com o cliente'], ['parado', 'Parado'], ['feita', 'Feitas']].map(([v, t]) => op(v, t, filtro.sit)).join('')}</select></div>
     <button class="peq" data-ac="todas" data-v="1">Abrir todas</button><button class="peq" data-ac="todas" data-v="0">Fechar todas</button>
     <span class="dim">${n} tarefas</span></div>
     <div class="maes-lista" data-ordem-mae>${etapas}</div>${NO_MODELO ? '<button class="peq mod-nova-mae" data-mod="porMae">+ Tarefa mãe</button>' : ''}${cabecaColunas('Fora do cronograma')}<div class="maes-lista" data-ordem-grupo>${soltas}</div>`;
@@ -1599,7 +1606,7 @@ function tarefas() {
 
 function grupo(g) {
   const nome = { reuniao: 'Reuniões e visitas', cx: 'CX' }[g];
-  return `${g === 'cx' ? caixaAniversarios() : ''}<div class="caixa"><h2>${nome}</h2>${g === 'reuniao' ? cabecaColunas().replace('<span>Início</span><span>Fim</span>', '<span>Data</span><span>Horário</span>') : cabecaColunas()}<div data-ordem>${vivas().filter((t) => t.grupo === g && !t.aniv).map((t) => linha(t, false, true)).join('') || '<p class="dim">Nada aqui.</p>'}</div>${adicionar(g, -1)}</div>`;
+  return `${g === 'cx' ? caixaAniversarios() : ''}<div class="caixa"><h2>${nome}</h2>${agendaBarra(g)}${g === 'reuniao' ? cabecaColunas().replace('<span>Início</span><span>Fim</span>', '<span>Data</span><span>Horário</span>') : cabecaColunas()}<div data-ordem>${vivas().filter((t) => t.grupo === g && !t.aniv).map((t) => linha(t, false, true)).join('') || '<p class="dim">Nada aqui.</p>'}</div>${adicionar(g, -1)}</div>`;
 }
 
 function referencias() {
@@ -1688,7 +1695,7 @@ function gaveta(t) {
       <p class="dim">${esc(onde(t))}${e && e.prog ? ` · a tarefa mãe vai de ${curta(e.de)} a ${fmt(e.prazo)}` : ''}</p><p class="reg">${esc(registroDe(t))}</p></header>
     <div class="g-par"><div class="g-acoes"><button class="${t.feita ? '' : 'pri'}" data-ac="concluir" data-t="${t.id}">${t.feita ? 'Reabrir tarefa' : 'Concluir tarefa'}</button>${t.aniv ? `<button data-ac="cartao" data-t="${t.id}">${ico.bolo} Criar cartão</button>` : ''}</div>
       ${blocoAvisos(t, true)}
-      <div class="campos">${campoG('Status', pilula(t))}${campoG('Responsáveis', botaoResp(t, true))}${t.grupo === 'reuniao' ? campoG('Data', `<span class="c-data">${reuData(t)}</span>`) + campoG('Horário', `<span class="c-data">${reuHora(t)}</span>`) : campoG('Início', `<span class="c-data">${campoData(t, 'ini')}</span>`) + campoG('Fim', `<span class="c-data">${campoData(t, 'fim')}</span>`)}${repetir2}</div>
+      <div class="campos">${campoG('Status', pilula(t))}${campoG('Responsáveis', botaoResp(t, true))}${t.grupo === 'reuniao' ? campoG('Data', `<span class="c-data">${reuData(t)}</span>`) + campoG('Horário', `<span class="c-data">${reuHora(t)}</span>`) + (agendaBotao(t) ? campoG('Google Agenda', agendaBotao(t)) : '') : campoG('Início', `<span class="c-data">${campoData(t, 'ini')}</span>`) + campoG('Fim', `<span class="c-data">${campoData(t, 'fim')}</span>`) + (t.aniv && agendaBotao(t) ? campoG('Google Agenda', agendaBotao(t)) : '')}${repetir2}</div>
       ${t.etapa !== null ? dependencias(t) : ''}</div>
     ${t.vezes.length ? `<section><h2>Vezes que foi feita</h2>${t.vezes.map((v) => `<p class="dim">A de ${fmt(v.ref)}: ${U(v.quem).nome}, em ${hora(v.quando)}</p>`).join('')}</section>` : ''}
     ${NO_MODELO ? '' : secaoComentarios(t)}
@@ -1720,7 +1727,7 @@ function tirarDoPrazo(i) {
   confirmar('Tirar do prazo?', `${n === 1 ? 'A atividade dela continua guardada' : `As ${n} atividades dela continuam guardadas`}, com responsáveis, checklists e comentários. Ficam sem data (as já concluídas guardam as datas delas), e as outras etapas ficam onde estão: a ligação continua, só não conta enquanto ela estiver sem data.<br><br>Para desfazer, use <b>voltar ao prazo</b>, na própria linha.`, 'Tirar do prazo', false, () => {
     const antes = P.etapas.map((f) => f.de), fora = daEtapa(i).map((t) => t.id);
     const ligadas = vivas().filter((x) => x.etapa !== null && x.etapa !== i && !x.feita && x.pred.some((id) => fora.includes(id))).map((x) => ({ x, d: datasDe(x) })).filter((y) => y.d);
-    e.antes = { lag: e.lag, apos: e.apos, fixo: e.fixo, status: e.status || '' }; e.status = ''; delete e.parada; fecharRodada(e); daEtapa(i).filter((x) => !x.feita).forEach((x) => { fecharRodada(x); if (x.status === 'entregue') x.status = ''; }); e.prog = false; calcular(P);
+    e.antes = { lag: e.lag, apos: e.apos, fixo: e.fixo, status: e.status || '' }; e.status = ''; delete e.parada; fecharRodada(e); daEtapa(i).filter((x) => !x.feita).forEach((x) => { fecharRodada(x); if (x.status === 'entregue') x.status = ''; }); daEtapa(i).filter((x) => x.status === 'parado').forEach((x) => { x.status = ''; }); e.prog = false; calcular(P);
     const parar = () => P.etapas.forEach((f, j) => {
       if (j === i || !f.prog || f.apos === '' || !antes[j]) return;
       f.pontes = (f.pontes || []).filter((x) => x.i !== i); calcular(P);
@@ -1826,7 +1833,7 @@ document.addEventListener('click', (ev) => {
     const nome = $('#anNome').value.trim(), data = $('#anData').value;
     if (!nome || !data) return avisar('Escreva o nome e a data de nascimento.');
     const nova = novoAniversario(nome, $('#anQuem').value, data); nova.resps = [EU]; registrar(`cadastrou o aniversário de ${nome}`);
-    desenhar(); avisar(`Aniversário salvo: ${fmt(deIso(nova.prazo))}. Entra na agenda do time (simulado).`); return verificarAviso();
+    desenhar(); avisar(`Aniversário salvo: ${fmt(deIso(nova.prazo))}.`); return verificarAviso();
   }
   else if (ac === 'tirarItem') {
     const pos = t.checklist.findIndex((c) => c.id === +b.dataset.i), c = t.checklist[pos];
@@ -1988,7 +1995,8 @@ document.addEventListener('keydown', (ev) => {
 const SVG_ALERTA = '<svg viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
 const SVG_INFO = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
 const SVG_CLIENTE = '<svg viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg>';
-const iconeNivel = (n) => n === 'cliente' ? SVG_CLIENTE : n === 'espera' ? ico.cadeado : n === 'info' ? SVG_INFO : SVG_ALERTA;
+const SVG_PAUSA = '<svg viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg>';
+const iconeNivel = (n) => n === 'cliente' ? SVG_CLIENTE : n === 'parado' ? SVG_PAUSA : n === 'espera' ? ico.cadeado : n === 'info' ? SVG_INFO : SVG_ALERTA;
 function avisos(t) {
   const lista = [], add = (nivel, txt) => lista.push({ nivel, txt });
   let acoes = '';
@@ -2015,12 +2023,17 @@ function avisos(t) {
     if (r) { add('cliente', `${comCliente(t).txt}. O seu prazo está parado.`); acoes = `<button class="peq pri" data-resp="aprovou" data-t="${t.id}">Cliente aprovou</button> <button class="peq" data-resp="mudar" data-t="${t.id}">Pediu alterações</button>`; }
     add('cliente', `Seu tempo: ${lt.eu} ${palavraDias(lt.eu)} · Cliente: ${lt.cli} ${palavraDias(lt.cli)}`);
   }
+  const pz = (mae ? !etapaFeita(i) : !t.feita) && pausaAberta(t);
+  if (pz) {
+    add('parado', `${comParado(pz).txt}. Esse tempo não conta como atraso.`);
+    acoes = `<button class="peq pri" data-andou data-t="${t.id}">Voltou a andar</button> <label class="par-desde">parado desde <input type="date" data-pausa="${t.id}" value="${pz.de}" max="${iso(HOJE)}"></label>`;
+  }
   return { lista, acoes };
 }
 function iconeAviso(t) {
   const { lista, acoes } = avisos(t);
   if (!lista.length && !acoes) return '<span class="aviso-vaga"></span>';
-  const nivel = ['ruim', 'atencao', 'cliente', 'espera'].find((n) => lista.some((x) => x.nivel === n)) || 'info';
+  const nivel = ['ruim', 'atencao', 'cliente', 'parado', 'espera'].find((n) => lista.some((x) => x.nivel === n)) || 'info';
   const texto = lista.map((x) => x.txt).join('. ') || 'Opções';
   return `<button class="aviso ${nivel}" data-ac="pop" data-v="aviso" data-t="${t.id}" aria-label="${esc(texto)}">${iconeNivel(nivel)}</button>`;
 }
@@ -2067,7 +2080,7 @@ document.addEventListener('pointerout', (ev) => {
 
 
 // ---------------- status: menu colorido, e a lista dá para mudar
-const CORES = { np: '#c4c4c4', afazer: '#ff6d3b', andamento: '#579bfc', analise: '#fdab3d', revisao: '#9d50dd', parado: '#bb3354', entregue: '#66ccff', feito: '#00c875' };
+const CORES = { np: '#c4c4c4', afazer: '#ff6d3b', andamento: '#579bfc', parado: '#bb3354', entregue: '#66ccff', feito: '#00c875' };
 const ST_FIXOS = new Set(Object.keys(CORES)); // o programa usa estes sozinho: mudam de nome e cor, mas não saem
 const PALETA = ['#ff6d3b', '#fdab3d', '#ffcb00', '#00c875', '#037f4c', '#66ccff', '#579bfc', '#784bd1', '#9d50dd', '#ff158a', '#bb3354', '#7f5347', '#c4c4c4', '#333333'];
 const luz = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -2159,6 +2172,7 @@ const antDecl = (i) => { const a = paraTras(P.etapas[i].apos, i); return typeof 
 // ---------------- entregue ao cliente
 const comCliente = (t) => { const n = diasRodada(rodadaAberta(t), P.uteis); return { k: 'cliente', txt: (n ? `Com o cliente há ${n} ${palavraDias(n)}` : 'Entregue ao cliente hoje') + (t.cliente.length > 1 ? ` · ${t.cliente.length}ª entrega` : '') }; };
 function abrirRodada(t, dia = iso(HOJE)) {
+  fecharPausa(t, dia);
   if (rodadaAberta(t)) return;
   const l = (t.cliente = t.cliente || []), ult = l[l.length - 1], pen = l[l.length - 2];
   // um dia igual ou anterior ao da última entrega corrige essa entrega: ela continua com o cliente desde esse dia
@@ -2166,10 +2180,10 @@ function abrirRodada(t, dia = iso(HOJE)) {
   l.push({ de: ult && ult.ate > dia ? ult.ate : dia, ate: null }); // não começa antes de a entrega anterior ter voltado
 }
 // o dia em que foi ou em que voltou: vem com hoje preenchido e aceita um dia que já passou
-function pedirDia(tit, texto, rotulo, min, fn) {
+function pedirDia(tit, texto, rotulo, min, fn, valor) {
   const hoje = iso(HOJE), m = min && min <= hoje ? min : '';
   desenhar();
-  confirmar(tit, `${texto}<input type="date" id="diaCliente" class="dia-cliente" value="${hoje}" max="${hoje}" ${m ? `min="${m}"` : ''} aria-label="${esc(tit)}">`, rotulo, false, (dia) => {
+  confirmar(tit, `${texto}<input type="date" id="diaCliente" class="dia-cliente" value="${valor || hoje}" max="${hoje}" ${m ? `min="${m}"` : ''} aria-label="${esc(tit)}">`, rotulo, false, (dia) => {
     dia = dia || hoje;
     if (dia > hoje || (m && dia < m)) { desenhar(); return avisar(m ? `Escolha um dia entre ${fmt(deIso(m))} e hoje.` : 'Escolha um dia até hoje.'); }
     fn(dia);
@@ -2183,6 +2197,7 @@ const desdeQuando = (t) => {
 };
 // cada entrega fica registrada, mesmo que volte no mesmo dia (marcou sem querer: apaga na linha do tempo)
 function fecharRodada(t, dia = iso(HOJE)) {
+  fecharPausa(t, dia); // quem conclui, tira a data ou entrega também encerra o tempo parado
   const r = rodadaAberta(t); if (!r) return 0;
   r.ate = dia < r.de ? r.de : dia;
   return diasRodada(r, P.uteis);
@@ -2224,6 +2239,62 @@ function voltouDoCliente(t, dia) {
   return n;
 }
 const textoVoltou = (n) => n ? `O cliente ficou ${n} ${palavraDias(n)}.` : 'Voltou do cliente no mesmo dia.';
+
+// ---------------- parado (o cliente pediu para parar): não conta como atraso nem como tempo com o cliente
+function fecharPausa(t, dia = iso(HOJE)) {
+  const r = pausaAberta(t); if (!r) return 0;
+  r.ate = dia < r.de ? r.de : dia;
+  return diasRodada(r, P.uteis);
+}
+function podeParar(t) {
+  if (t.ehEtapa) return t.prog && !etapaFeita(+t.id.slice(1));
+  return !t.feita && !naoProg(t) && !(t.sem && t.etapa !== null) && !ficouDeFora(t) && !!datasDe(t);
+}
+function parar(t, dia) {
+  const d = t.ehEtapa ? { ini: t.de, fim: t.prazo } : datasDe(t);
+  if (!dia) {
+    const voltas = [...(t.cliente || []), ...(t.pausas || [])].map((r) => r.ate || '');
+    return pedirDia('Parado', 'Desde que dia está parado? Desse dia em diante não conta como atraso.', 'Marcar como parado', [iso(d.ini), ...voltas].sort().pop(), (x) => parar(t, x), d.fim < HOJE ? iso(d.fim) : '');
+  }
+  const alvos = [t, ...(t.ehEtapa ? daEtapa(+t.id.slice(1)).filter((x) => !x.feita && !x.sem && !pausaAberta(x) && datasDe(x)) : [])];
+  alvos.forEach((x) => { fecharRodada(x, dia); abrirPausa(x, null, dia); x.status = 'parado'; });
+  if (!t.ehEtapa && t.etapa !== null) sincMae(t.etapa, dia);
+  calcular(P);
+  registrar(`marcou "${t.nome}" como parado desde ${fmt(deIso(dia))}`); desenhar();
+}
+function voltouAAndar(t, dia) {
+  const n = fecharPausa(t, dia); t.status = '';
+  if (t.ehEtapa) daEtapa(+t.id.slice(1)).filter((x) => pausaAberta(x)).forEach((x) => { fecharPausa(x, dia); x.status = ''; });
+  else if (t.etapa !== null) { const e = P.etapas[t.etapa]; if (pausaAberta(e) || e.status === 'parado') { fecharPausa(e, dia); e.status = ''; } }
+  else if (t.prazo && n) t.prazo = iso(avancar(deIso(t.prazo), n, P.uteis));
+  calcular(P);
+  registrar(`"${t.nome}" voltou a andar depois de ${n} ${palavraDias(n)} parada`);
+  return n;
+}
+const textoAndou = (n) => (n ? `Ficou ${n} ${palavraDias(n)} parado. Esse tempo não conta como atraso: o Fim andou junto.` : 'Voltou a andar.');
+const comParado = (r) => { const n = diasRodada(r, P.uteis); return { k: 'parado', txt: n ? `Parado há ${n} ${palavraDias(n)}` : 'Parado desde hoje' }; };
+// a mãe está parada quando ela foi parada, ou quando tudo o que falta nela está
+function pausaDaMae(i) {
+  if (etapaFeita(i)) return null;
+  const dela = pausaAberta(P.etapas[i]); if (dela) return dela;
+  const abertas = daEtapa(i).filter((x) => !x.feita && !x.sem);
+  return abertas.length && abertas.every(pausaAberta) ? abertas.map(pausaAberta).sort((a, b) => (a.de < b.de ? -1 : 1)).pop() : null;
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-andou]'); if (!b) return;
+  const t = tarefa(b.dataset.t), r = t && pausaAberta(t); fecharPop();
+  if (!r) return desenhar();
+  pedirDia('Voltou a andar', 'Em que dia voltou a andar?', 'Registrar', r.de, (dia) => { const n = voltouAAndar(t, dia); desenhar(); avisar(textoAndou(n)); });
+});
+document.addEventListener('change', (ev) => {
+  const c = ev.target; if (!c.dataset || !c.dataset.pausa || !c.value) return;
+  const t = tarefa(c.dataset.pausa), r = t && pausaAberta(t); if (!r) return;
+  const antes = t.pausas[t.pausas.length - 2], de = r.de;
+  if (c.value > iso(HOJE) || (antes && c.value < antes.ate)) { desenhar(); return avisar('Essa data não encaixa na linha do tempo.'); }
+  r.de = c.value;
+  if (t.ehEtapa) daEtapa(+t.id.slice(1)).forEach((x) => { const s = pausaAberta(x); if (s && s.de === de) s.de = c.value; });
+  calcular(P); registrar(`corrigiu desde quando "${t.nome}" está parado`); desenhar();
+});
 
 // ---------------- linha do tempo: o seu tempo e o do cliente, um depois do outro
 function linhaDoTempo(t) {
@@ -2280,7 +2351,7 @@ document.addEventListener('click', (ev) => {
     const subs = t.ehEtapa ? daEtapa(+t.id.slice(1)).filter((x) => !x.feita) : [];
     subs.forEach((x) => fecharRodada(x, dia)); fecharRodada(t, dia);
     if (t.ehEtapa) { subs.forEach((x) => mudarFeita(x, true)); t.status = ''; desenhar(); } else { if (t.etapa !== null) sincMae(t.etapa, dia); concluir(t, true); }
-    avisar(`Aprovado. ${textoVoltou(diasCli(t, P.uteis))}`);
+    avisar(`Aprovado. ${textoVoltou(diasDe(t.cliente, P.uteis))}`);
   });
   pedirDia('Pediu alterações', 'Em que dia ela voltou para você?', 'Registrar', r.de, (dia) => {
     const n = voltouDoCliente(t, dia); desenhar();

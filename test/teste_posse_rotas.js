@@ -25,6 +25,9 @@ const CORPOS = (A, orc) => {
     'DELETE /api/app/projetos/:id': { confirmacao: 'Projeto do A' },
     'PUT /api/app/projetos-modelo': { modelo: { combinado: { etapas: [{ nome: 'Etapa', atividades: [] }] } } },
     'PUT /api/app/projetos-ajustes': { status: { novo1: 'Novo' } },
+    'PUT /api/app/projetos/agenda': { agenda: 'time@exemplo.com' },
+    'POST /api/app/projetos/:id/agenda': { tarefa: 't_reuA' },
+    'DELETE /api/app/projetos/:id/agenda': { tarefa: 't_reuA' },
     'POST /api/app/notas-minhas': { id: 'nm_controle01', texto: 'nota de controle' },
     'PUT /api/app/notas-minhas/:notaId': { texto: 'texto trocado' },
     'POST /api/app/equipe/entrar': { pessoaId: A.pessoaId, pin: '1234' },
@@ -176,7 +179,7 @@ const tipoDaRota = (r) => {
   return null; // páginas, contagens públicas e logins
 };
 // Rotas sem sessão conhecidas. Uma rota nova sem porteiro reconhecido REPROVA até ser classificada aqui.
-const PUBLICAS = [/^GET \/(marca|orcamentos|dashboard|saude|enviar-fotos|acompanhamento|obra|orcamentos-pdf|obra-pdf|notas|post|posts)?$/, /^GET \/_local\//,
+const PUBLICAS = [/^GET \/(marca|orcamentos|dashboard|saude|enviar-fotos|acompanhamento|obra|orcamentos-pdf|obra-pdf|notas|post|posts)?$/, /^GET \/_local\//, /^(GET|POST) \/agenda\/google\/retorno$/,
   /^GET \/api\/(espaco-uso|contagem-fotos)\/:licencaUsuario$/, /^GET \/api\/(orcamentos|cliente|dashboard)\/:\w+\/info-publica$/, /^POST \/api\/(orcamentos|cliente|dashboard)\/:\w+\/login$/];
 
 (async () => {

@@ -233,7 +233,7 @@ function projetoDoModelo(doc, op) {
   const f = eraUteis === op.uteis ? 1 : op.uteis ? 5 / 7 : 7 / 5;
   const dias = (v) => (v ? Math.sign(v) * Math.max(1, Math.round(Math.abs(v) * f)) : v);
   const lista = (l) => l.map((i) => ({ ...i, feito: false, por: '' }));
-  const zerado = (x) => ({ ...x, status: '', comentarios: [], cliente: [], parada: undefined, checklist: lista(x.checklist), pontes: (x.pontes || []).map((v) => ({ ...v, n: dias(v.n) })) });
+  const zerado = (x) => ({ ...x, status: '', comentarios: [], cliente: [], pausas: [], parada: undefined, checklist: lista(x.checklist), pontes: (x.pontes || []).map((v) => ({ ...v, n: dias(v.n) })) });
   p.etapas = p.etapas.map((e) => ({ ...zerado(e), dur: dias(e.dur), lag: dias(e.lag), tambem: (e.tambem || []).map((l) => ({ ...l, lag: dias(l.lag) })), fixo: data(e.fixo), antes: e.antes ? { ...e.antes, lag: dias(e.antes.lag), fixo: data(e.antes.fixo), status: '' } : null }));
   p.tarefas = p.tarefas.filter((t) => !t.removida).map((t) => ({
     ...zerado(t), prazo: data(t.prazo), ini: data(t.ini), ancora: data(t.ancora), di: dias(t.di), df: dias(t.df), dur: dias(t.dur),

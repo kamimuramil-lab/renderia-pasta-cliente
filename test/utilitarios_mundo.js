@@ -8,6 +8,7 @@ const path = require('path');
 const net = require('net');
 const http = require('http');
 const { spawn } = require('child_process');
+const { subirGoogle } = require('./utilitarios_google_falso');
 
 const RAIZ = path.join(__dirname, '..');
 const RECURSOS = { paginaProjeto: true, orcamentos: true, memorial: true, obra: true, instagram: true };
@@ -34,7 +35,7 @@ const MARCAS = {
   briefing: 'MARCA-BRIEFING-SIGILO', modelo: 'MARCA-MODELO-SIGILO', nota: 'MARCA-NOTA-SIGILO', obra: 'MARCA-OBRA-SIGILO',
   controle: 'MARCA-CONTROLE-SIGILO', visita: 'MARCA-VISITA-SIGILO', envio: 'MARCA-ENVIO-SIGILO', reuniao: 'MARCA-ATA-SIGILO',
   ocultaCategoria: 'MARCA-AMBIENTE-OCULTO', ocultaFoto: 'MARCA-FOTO-OCULTA', ocultaPlanta: 'MARCA-PAVIMENTO-OCULTO',
-  ocultoDocumento: 'MARCA-DOCUMENTO-OCULTO', antiga: 'MARCA-ITEM-ANTIGO', projeto: 'MARCA-PROJETO-SIGILO', notaMinha: 'MARCA-NOTA-PESSOAL-SIGILO'
+  ocultoDocumento: 'MARCA-DOCUMENTO-OCULTO', antiga: 'MARCA-ITEM-ANTIGO', projeto: 'MARCA-PROJETO-SIGILO', notaMinha: 'MARCA-NOTA-PESSOAL-SIGILO', agenda: 'MARCA-AGENDA-SIGILO'
 };
 const VALORES = { memorial: 918273.64, meta: 827364, orcamento: 736455 };
 
@@ -54,8 +55,11 @@ async function montarMundo() {
     });
   });
   await new Promise((r) => licenca.listen(0, '127.0.0.1', r));
+  const google = await subirGoogle();
+  google.estado.email = MARCAS.agenda + '@exemplo.com';
   const porta = await portaLivre();
   const env = Object.assign({}, process.env, {
+    GOOGLE_AGENDA_CLIENT_ID: 'cliente-de-teste', GOOGLE_AGENDA_CLIENT_SECRET: 'chave-do-google-de-teste', RENDERIA_AGENDA_GOOGLE_URL_BASE: google.url, RENDERIA_AGENDA_CADA_MS: '3600000',
     PORT: String(porta), DADOS_DIR: DIR, ARMAZENAMENTO_LOCAL_TESTE: '1', ARMAZENAMENTO_LOCAL_DIR: path.join(DIR, 'arm'),
     LICENCA_SERVIDOR_URL: `http://127.0.0.1:${licenca.address().port}`, RENDERIA_SEGREDO_SERVIDORES: 'segredo-so-de-teste',
     ARQ_ROTAS: path.join(APOIO, 'rotas.json'), PROJETOS_CONTAS: 'arqA,arqB'
@@ -63,7 +67,7 @@ async function montarMundo() {
   delete env.EXCLUSAO_VENCIDOS;
   const filho = spawn(process.execPath, ['-r', path.join(APOIO, 'preload.js'), path.join(RAIZ, 'server.js')], { cwd: RAIZ, env });
   let log = ''; filho.stdout.on('data', (d) => { log += d; }); filho.stderr.on('data', (d) => { log += d; });
-  const fechar = () => { filho.kill(); licenca.close(); licenca.closeAllConnections && licenca.closeAllConnections(); };
+  const fechar = () => { filho.kill(); google.fechar(); licenca.close(); licenca.closeAllConnections && licenca.closeAllConnections(); };
   try {
     await new Promise((resolve, reject) => { const t0 = Date.now(); const iv = setInterval(() => { if (/rodando na porta/.test(log)) { clearInterval(iv); resolve(); } else if (Date.now() - t0 > 20000) { clearInterval(iv); reject(new Error('o servidor não subiu: ' + log)); } }, 100); });
   } catch (e) { fechar(); throw e; }
@@ -214,12 +218,20 @@ async function montarMundo() {
     A.projetoTarefasId = 'pj_contaa00001';
     await deve('POST', '/api/app/projetos', { app: 'tokA', pessoa: A.pessoa, admin: A.admin, corpo: {
       id: A.projetoTarefasId, nome: 'Projeto do A', etapas: [{ id: 'E0', nome: 'Conceitual' }],
-      tarefas: [{ id: 't_a1', nome: M.projeto, grupo: 'etapa', etapa: 'E0', checklist: [{ id: 'i_a1', t: M.projeto }] }]
+      tarefas: [{ id: 't_a1', nome: M.projeto, grupo: 'etapa', etapa: 'E0', checklist: [{ id: 'i_a1', t: M.projeto }] },
+        { id: 't_reuA', nome: M.projeto, grupo: 'reuniao', prazo: '2026-12-20' }]
     } });
     // a Ana colocou a Bia na tarefa: um aviso do sino que a outra conta não pode ver nem marcar como lido
     const TA = `/api/app/projetos/${A.projetoTarefasId}`, daAna = { app: 'tokA', pessoa: A.pessoa, admin: A.admin };
     await deve('POST', TA + '/mudancas', { ...daAna, corpo: { operacoes: [{ op: 'projeto.mudar', campos: { pessoas: [A.pessoaId] } }, { op: 'tarefa.mudar', id: 't_a1', campos: { resps: [A.pessoaId] } }] } });
     A.avisoTarefaId = `${A.projetoTarefasId}:t_a1:${(await deve('GET', TA, daAna)).projeto.tarefas[0].avisos[0].id}`;
+    // o Google Agenda da A conectado, com uma reunião já lançada
+    const ida = new URL((await deve('POST', '/api/app/projetos/agenda/conectar', daAna)).url).searchParams.get('state');
+    const volta = await api('GET', '/agenda/google/retorno?' + new URLSearchParams({ state: ida, code: 'codigo-bom' }));
+    const conf = await api('POST', '/agenda/google/retorno', { form: new URLSearchParams({ confirmacao: (/name="confirmacao" value="([^"]+)"/.exec(volta.texto) || [])[1] || '' }) });
+    assert.ok(conf.status === 200, 'montando o cenário: conectar a agenda -> ' + conf.status + ' ' + conf.texto.slice(-300));
+    await deve('PUT', '/api/app/projetos/agenda', { ...daAna, corpo: { agenda: 'time@exemplo.com' } });
+    await deve('POST', TA + '/agenda', { ...daAna, corpo: { tarefa: 't_reuA' } });
     // um projeto da A ainda sem tarefas (para trazer um pronto) e a cópia de segurança de um dia, com os projetos dela dentro
     A.projetoVazioId = 'pj_contaa0vazio';
     await deve('POST', '/api/app/projetos', { ...daAna, corpo: { id: A.projetoVazioId, nome: 'Projeto vazio do A' } });
@@ -269,7 +281,7 @@ async function montarMundo() {
   const mudou = (antes, depois) => [...new Set([...antes.keys(), ...depois.keys()])].filter((k) => !antes.has(k) || !depois.has(k) || !antes.get(k).equals(depois.get(k)));
 
   // o que fica gravado fora do arquivo principal (para o teste provar que as marcas existem)
-  const gravadoFora = () => ['projetos', 'notas-minhas'].map((p) => path.join(DIR, p)).filter((d) => fs.existsSync(d)).map((d) => fs.readdirSync(d, { recursive: true }).filter((f) => String(f).endsWith('.json')).map((f) => fs.readFileSync(path.join(d, String(f)), 'utf8')).join('')).join('');
+  const gravadoFora = () => ['projetos', 'notas-minhas', 'agendas-google'].map((p) => path.join(DIR, p)).filter((d) => fs.existsSync(d)).map((d) => fs.readdirSync(d, { recursive: true }).filter((f) => String(f).endsWith('.json')).map((f) => fs.readFileSync(path.join(d, String(f)), 'utf8')).join('')).join('');
 
   return { BASE, api, deve, arquivo, estado, gravadoFora, rotas, ids, fechar, fotografar, restaurar, mudou, log: () => log };
 }
