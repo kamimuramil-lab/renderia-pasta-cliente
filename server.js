@@ -734,7 +734,8 @@ app.post('/api/app/galeria', limitarCriacaoDeGaleria, exigirSessaoArquiteto, (re
 app.get('/api/app/galeria/:projetoId', exigirSessaoArquiteto, async (req, res) => {
   try {
     const g = galeria.buscarGaleriaPorProjeto(CAMINHO_DADOS, req.params.projetoId);
-    if (!g) return res.status(404).json({ erro: 'Essa Pasta do Cliente ainda não foi criada.' });
+    // `excluida` = alguém da conta excluiu de propósito: a criação automática do programa não a traz de volta (criar pela tela continua valendo)
+    if (!g) return res.status(404).json({ erro: 'Essa Pasta do Cliente ainda não foi criada.', ...(galeria.foiExcluida(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario) ? { excluida: true } : {}) });
     if (g.licencaUsuario !== req.licencaUsuario) return res.status(403).json({ erro: 'Esse projeto não pertence a essa licença.' });
     // Só aqui (rota do arquiteto, dono conferido acima) a senha do cliente sai em texto: o escritório vê login e senha de cada projeto.
     // `loginOpcional` diz ao app que este servidor sabe ligar/desligar o login; `exigirLogin` = como está agora
@@ -1946,6 +1947,13 @@ app.get('/api/app/galerias', exigirSessaoArquiteto, (req, res) => {
     }));
     res.json({ ok: true, galerias });
   } catch (e) { res.status(500).json({ erro: e.message }); }
+});
+
+// O programa conta, uma vez por computador, quais projetos já tiveram pasta: os que não têm mais foram excluídos (antes de o servidor lembrar disso).
+// Só vale para a própria conta e não devolve nada: não dá para descobrir por aqui se um projeto de outra conta existe.
+app.post('/api/app/galerias/excluidas', exigirSessaoArquiteto, (req, res) => {
+  try { galeria.informarExcluidas(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).ids); res.json({ ok: true }); }
+  catch (e) { res.status(500).json({ erro: e.message }); }
 });
 
 // Registro de atividades: com ?projetoId = daquele projeto; sem = da conta (acessos ao dashboard, exclusões). Só o que é da PRÓPRIA conta.

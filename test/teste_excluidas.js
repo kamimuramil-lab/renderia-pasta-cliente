@@ -1,0 +1,35 @@
+// Pastas do Cliente excluídas de propósito: o servidor lembra, por conta, para o programa não criar de novo sozinho em outro computador.
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const galeria = require('../lib/galeria');
+const vencimento = require('../lib/vencimento');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'teste-excluidas-'));
+const C = path.join(TMP, 'dados-galerias.json');
+const ok = (m) => console.log('OK -', m);
+const criar = (projetoId, conta) => galeria.criarOuAtualizarGaleria(C, { projetoId, licencaUsuario: conta, nomeProjeto: projetoId, exigirLogin: false });
+const ids = (conta) => ((galeria.lerEstado(C).excluidas || {})[conta] || []).map((x) => x.id);
+(async () => {
+  criar('p1', 'A'); criar('p2', 'A'); criar('p9', 'B');
+  assert.strictEqual(galeria.foiExcluida(C, 'p1', 'A'), false);
+  galeria.removerGaleria(C, 'p1', 'A');
+  assert.deepStrictEqual([galeria.foiExcluida(C, 'p1', 'A'), galeria.foiExcluida(C, 'p1', 'B'), galeria.foiExcluida(C, 'p2', 'A')], [true, false, false]);
+  ok('excluir anota só para a própria conta');
+  const linkAntes = galeria.buscarGaleriaPorProjeto(C, 'p2').linkToken;
+  galeria.informarExcluidas(C, 'A', ['p1', 'p2', 'p9', 'velha', 'velha', '../x', '', null, 7, { id: 'z' }]);
+  assert.deepStrictEqual(ids('A'), ['p1', 'velha'], 'pasta que existe (da conta ou de outra), repetida ou id estranho fica de fora');
+  assert.strictEqual(galeria.buscarGaleriaPorProjeto(C, 'p2').linkToken, linkAntes);
+  galeria.informarExcluidas(C, 'A', 'texto'); galeria.informarExcluidas(C, 'A', undefined);
+  assert.deepStrictEqual(ids('A'), ['p1', 'velha']);
+  ok('a contagem do programa só anota o que não existe, e não mexe em pasta nenhuma');
+  criar('p1', 'A'); assert.deepStrictEqual(ids('A'), ['velha']);
+  ok('criada de novo pela tela: sai da lista');
+  galeria.informarExcluidas(C, 'A', Array.from({ length: 2500 }, (_, i) => 'lote' + i)); assert.ok(ids('A').length <= 2000);
+  ok('a lista tem limite');
+  galeria.informarExcluidas(C, 'B', ['outra']);
+  await vencimento.apagarConta({ caminho: C, conta: 'A', excluirArquivo: async () => {} });
+  assert.deepStrictEqual([ids('A'), ids('B')], [[], ['outra']]); assert.ok(!JSON.stringify(galeria.lerEstado(C).excluidas).includes('"A"'));
+  ok('conta vencida e apagada não deixa rastro');
+  fs.rmSync(TMP, { recursive: true, force: true });
+})().catch((e) => { console.error(e); process.exit(1); });
