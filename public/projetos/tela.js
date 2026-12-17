@@ -98,6 +98,10 @@ function mudarStatus(t, v) {
 }
 
 
+// tarefas selecionadas para mudar juntas (lote.js). A chave leva o projeto: em "Minhas tarefas" elas são de vários.
+const SEL = new Set();
+const chaveSel = (p, t) => `${p.sid}|${t.ehEtapa ? t.sid : t.id}`;
+const caixaSel = (t, p = P) => { const k = chaveSel(p, t); return `<input type="checkbox" class="sel-ck" data-sel="${esc(k)}" ${SEL.has(k) ? 'checked' : ''} aria-label="Selecionar ${esc(t.nome)}" title="Selecionar (Shift: até aqui)">`; };
 let NO_MODELO = false; // na tela do modelo (modelo.js), que é a mesma das tarefas
 let hojeFixo = false, diaDesenhado = '';
 // o programa fica aberto de um dia para o outro: "hoje" acompanha o relógio (no modelo não: lá as datas são de exemplo)
@@ -530,6 +534,7 @@ const sitEtapa = (i) => !P.etapas[i].prog ? NAO_PROG : !etapaFeita(i) && rodadaA
 const ehMeu = (t) => respsDe(t).includes(EU);
 const nomes = (ids) => ids.map((id) => U(id).nome).join(', ');
 function botaoResp(t, comNomes) {
+  if (P.pessoal) return `<span class="quem so-eu">${avatar(EU)}<span>${esc(U(EU).nome)}</span></span>`; // só a própria pessoa vê: não há para quem passar
   if (semEscolha(t)) return `<button class="quem vazio" data-ac="quem" data-t="${t.id}" title="Sem escolha, fica com o arquiteto responsável do projeto">Do projeto</button>`;
   if (!respsDe(t).length) return `<button class="quem vazio" data-ac="quem" data-t="${t.id}">Sem responsável</button>`;
   const ids = respsDe(t), texto = ids.length === 1 ? U(ids[0]).nome : comNomes ? nomes(ids) : '';
@@ -551,7 +556,7 @@ function desenharMenu() {
   d.style.left = Math.max(8, Math.min(menu.x, innerWidth - larg - 8)) + 'px';
   d.style.top = Math.max(8, menu.y + alt > innerHeight - 8 ? menu.topo - alt - 4 : menu.y) + 'px';
 }
-const onde = (t) => t.etapa !== null ? `${P.etapas[t.etapa].bloco} · ${P.etapas[t.etapa].nome.toLocaleUpperCase('pt-BR')}` : { avulsa: 'Tarefa avulsa', reuniao: 'Reuniões e visitas', acomp: 'Alterações', cx: 'CX' }[t.grupo];
+const onde = (t) => P.pessoal ? 'Sem projeto: só você vê' : t.etapa !== null ? `${P.etapas[t.etapa].bloco} · ${P.etapas[t.etapa].nome.toLocaleUpperCase('pt-BR')}` : { avulsa: 'Tarefa avulsa', reuniao: 'Reuniões e visitas', acomp: 'Alterações', cx: 'CX' }[t.grupo];
 
 const dependeDe = (a, b) => a.pred.some((id) => id === b.id || (tarefa(id) && dependeDe(tarefa(id), b)));
 function mudarFeita(t, feita) {
@@ -739,7 +744,7 @@ function linhaMinha(x, geral) {
   if (!geral) return linha(x.t, !x.mae); // dentro do projeto: a mesma linha da aba Tarefas (troca responsável, datas e status aqui mesmo)
   const t = x.t, dp = x.pi >= 0 ? `data-p="${x.pi}"` : ''; // dentro de um projeto aberto não há lista de projetos
   return `<div class="tl min ${t.feita ? 'feita' : ''} ${!t.feita && !x.data ? 'falta' : ''}">
-    <input type="checkbox" class="ok-ck" data-mudar="feita" data-t="${t.id}" ${dp} ${t.feita ? 'checked' : ''} aria-label="Concluir ${esc(t.nome)}">
+    ${caixaSel(t, x.pi >= 0 ? PROJETOS[x.pi] : P)}
     <button class="tl-nome" data-ac="${geral ? 'irPara' : 'abrir'}" data-t="${t.id}" ${dp}>${num(t, x.pi >= 0 ? PROJETOS[x.pi] : undefined)}${esc(t.nome)}${x.mae ? '' : `<small class="dim">${geral ? esc(x.proj) : ''}${t.repete ? ` ${ico.repete} ${textoRep(t)}` : ''}</small>`}</button>
     <span class="c-quem">${x.resps.length > 1 ? x.resps.map(avatar).join('') : ''}</span>
     <span class="c-st">${pilulaDe(x)}</span>
@@ -755,7 +760,7 @@ function gruposDeMinhas(itens, geral) {
     const html = [...caixas].map(([k, l]) => {
       const falta = l.filter((x) => !x.t.feita).length, cls = `etapa ${falta ? '' : 'feita'} ${g === 'sem' && falta ? 'falta' : ''}`, x = l[0];
       if (k[0] === 'L') return `<div class="${cls}">${linhaMinha(x, geral)}</div>`;
-      const aberto = estaAberto(k, ['atrasadas', 'hoje', 'semana', 'cliente'].includes(g));
+      const aberto = estaAberto(k, ['atrasadas', 'hoje', 'semana', 'cliente'].includes(g) || !!PROJETOS[x.pi]?.pessoal);
       const nome = x.mae ? `<span class="num">${doisD(x.t.etapa + 1)}</span><span class="mae">${esc(x.mae.nome)}</span>` : 'Tarefas sem data';
       const sub = [geral ? x.proj : '', x.mae ? x.mae.bloco : '', x.mae && x.mae.prazo ? `prazo da mãe ${curta(deIso(x.mae.prazo))}` : ''].filter(Boolean).join(' · ');
       return `<div class="${cls}"><div class="e-topo geral" data-ac="abre" data-v="${k}" data-a="${aberto ? 1 : 0}"><button class="e-nome" aria-expanded="${aberto}">${aberto ? '▾' : '▸'} ${nome}<small class="dim">${esc(sub)}</small></button><span class="dim">${falta} a fazer</span></div>
@@ -943,12 +948,27 @@ function minhasDeTudo() {
   });
   const alertas = [...porDia].filter(([, m]) => m.size >= MUITAS).sort().map(([d, m]) => `<div class="alerta" role="alert">${ico.sino}<div><b>${fmt(deIso(d))}: ${m.size} entregas no mesmo dia</b><br>${[...m.values()].map(esc).join(' · ')}</div></div>`).join('');
   return `<p style="margin-bottom:10px"><span class="sem atrasada">${quantas('atrasadas')} ${quantas('atrasadas') === 1 ? 'atrasada' : 'atrasadas'}</span> · <span class="sem semana">${quantas('hoje', 'semana')} para hoje e esta semana</span> · <span class="sem noprazo">${feitas.length} concluídas na semana</span></p>
-    ${nivers.join('')}${orfas.length ? `<div class="orfas"><span class="sem semana">Sem responsável:</span>${orfas.join('')}</div>` : ''}${alertas}${gruposDeMinhas(itens, true)}
+    ${campoNovaMinha()}${nivers.join('')}${orfas.length ? `<div class="orfas"><span class="sem semana">Sem responsável:</span>${orfas.join('')}</div>` : ''}${alertas}${gruposDeMinhas(itens, true)}
     ${feitas.length ? `<div class="gr feitas">Concluídas nesta semana<span>${feitas.length}</span></div><div class="etapa">${feitas.map((x) => x.html).join('')}</div>` : ''}`;
 }
 
+// Tarefa nova direto em "Minhas tarefas". Sem projeto, só a pessoa vê; com projeto, vai para as avulsas dele.
+const NOVA_MINHA = { nome: '', prazo: null, projeto: '', id: '' }; // prazo null = ninguém mexeu: hoje
+let MEUS_PROJETOS = []; // [{ id, nome }] os de que a pessoa participa
+function campoNovaMinha() {
+  return `<div class="add add-minha"><input id="novaMinha" data-enter="addMinha" maxlength="300" value="${esc(NOVA_MINHA.nome)}" placeholder="Nova tarefa" aria-label="Nome da nova tarefa">
+    <input type="date" id="novaMinhaDia" value="${NOVA_MINHA.prazo === null ? iso(HOJE) : NOVA_MINHA.prazo}" aria-label="Data da nova tarefa" title="Data (pode ficar vazia)">
+    <select id="novaMinhaProj" aria-label="Projeto da nova tarefa"><option value="">Sem projeto (só você vê)</option>${MEUS_PROJETOS.map((p) => `<option value="${esc(p.id)}" ${p.id === NOVA_MINHA.projeto ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select>
+    <button class="pri" data-app="addMinha">Adicionar</button></div>`;
+}
+function tarefasSoltas() {
+  const l = vivas();
+  return `${cabecaColunas('Tarefas')}<div class="etapa"><div class="e-corpo" data-ordem>${l.map((t) => linha(t, false, true)).join('') || '<p class="dim">Nenhuma tarefa sem projeto.</p>'}${adicionar('avulsa', -1)}</div></div>`;
+}
+const campoLevar = (t) => !P.pessoal ? '' : `<section><h2>Levar para um projeto</h2>${MEUS_PROJETOS.length ? `<div class="add"><select id="levarProj" aria-label="Projeto">${MEUS_PROJETOS.map((p) => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select><button class="peq" data-app="levar" data-id="${t.id}">Levar</button></div><p class="dim">Vai para as tarefas avulsas dele, com comentários e checklist, e a equipe do projeto passa a ver.</p>` : '<p class="dim">Você ainda não participa de nenhum projeto com tarefas.</p>'}</section>`;
+
 function cartoesDeProjetos() {
-  return PROJETOS.map((p, i) => p.pessoas.includes(EU) ? noProjeto(p, () => {
+  return PROJETOS.map((p, i) => !p.pessoal && p.pessoas.includes(EU) ? noProjeto(p, () => {
     const atual = p.etapas.findIndex((e, n) => e.prog && !etapaFeita(n));
     return `<div class="caixa" style="margin-bottom:10px"><h2>${esc(p.nome)}</h2><p class="dim">${[p.arq && 'Arquitetura', p.int && 'Interiores'].filter(Boolean).join(' + ')} · agora em <span class="mae">${atual >= 0 ? esc(p.etapas[atual].nome) : 'concluído'}</span> · entrega prevista ${fmt(entrega())}${entrega() > entregaPlano() ? ` <span class="sem atrasada">pelo plano era ${fmt(entregaPlano())}</span>` : ''}</p><div class="botoes" style="justify-content:flex-start;margin-top:8px"><button class="peq" data-ac="abrirProj" data-p="${i}">Abrir projeto</button></div></div>`;
   }) : '').join('') || '<p class="dim">Você não participa de nenhum projeto.</p>';
@@ -985,18 +1005,19 @@ function desenhar() {
   const abas = [['tarefas', 'Tarefas'], ['painel', 'Cronograma'], ['pessoas', 'Pessoas']];
   if (eu.admin) abas.push(['historico', 'Histórico']);
   if (NO_MODELO) { if (aba !== 'painel') aba = 'tarefas'; abas.splice(2); }
+  if (P.pessoal) aba = 'tarefas';
   // "Minhas tarefas": o filtro inteligente da pessoa que está aqui (só nos projetos, não no modelo)
   const nMinhas = NO_MODELO ? 0 : urgentes(meusDoProjeto(-1));
   if (!NO_MODELO) abas.unshift(['minhas', `Minhas tarefas${nMinhas ? `<i>${nMinhas}</i>` : ''}`]);
-  const corpo = NO_MODELO && aba === 'painel' ? () => `<div class="caixa">${gantt()}</div>` : { minhas, tarefas, painel, pessoas, historico }[aba];
+  const corpo = P.pessoal ? tarefasSoltas : NO_MODELO && aba === 'painel' ? () => `<div class="caixa">${gantt()}</div>` : { minhas, tarefas, painel, pessoas, historico }[aba];
   const abaDaTarefa = aberta !== null ? tarefa(aberta) : null;
   registrarLeitura(abaDaTarefa && !abaDaTarefa.removida ? abaDaTarefa : null);
   const avisosNovos = NO_MODELO ? 0 : meusAvisos().filter((n) => !n.lida).length;
   const primeira = P.etapas.find((e) => e.prog);
-  tela.innerHTML = `<main>${NO_MODELO ? cabecaDoModelo() : `<div class="cab"><div><h1>${esc(P.nome)}</h1><p class="dim">${[P.arq && 'Arquitetura', P.int && 'Interiores'].filter(Boolean).join(' + ')}${primeira ? ` · início ${fmt(primeira.de)}` : ''}${prevista ? ` · entrega prevista ${fmt(prevista)}` : ''}${prevista && prevista > entregaPlano() ? ` <span class="sem atrasada">pelo plano era ${fmt(entregaPlano())}</span>` : ''}</p></div>
+  tela.innerHTML = `<main>${P.pessoal ? `<div class="cab"><div><h1>Sem projeto</h1><p class="dim">Só você vê estas tarefas. Para levar uma delas para um projeto, abra a tarefa.</p></div><div class="cab-dir">${typeof botaoVoltar === 'function' ? botaoVoltar() : ''}</div></div>` : NO_MODELO ? cabecaDoModelo() : `<div class="cab"><div><h1>${esc(P.nome)}</h1><p class="dim">${[P.arq && 'Arquitetura', P.int && 'Interiores'].filter(Boolean).join(' + ')}${primeira ? ` · início ${fmt(primeira.de)}` : ''}${prevista ? ` · entrega prevista ${fmt(prevista)}` : ''}${prevista && prevista > entregaPlano() ? ` <span class="sem atrasada">pelo plano era ${fmt(entregaPlano())}</span>` : ''}</p></div>
     <div class="cab-dir">${botaoSino(avisosNovos)}<div><label for="ini">Data inicial (muda o cronograma inteiro)</label><input type="date" id="ini" data-mudar="inicio" value="${P.inicio}"></div>
     ${typeof botaoVoltar === 'function' ? botaoVoltar() : ''}</div></div>`}
-    <div class="abas">${abas.map(([k, t]) => `<button class="${aba === k ? 'on' : ''}" data-ac="aba" data-v="${k}">${t}</button>`).join('')}</div>
+    <div class="abas" ${P.pessoal ? 'hidden' : ''}>${abas.map(([k, t]) => `<button class="${aba === k ? 'on' : ''}" data-ac="aba" data-v="${k}">${t}</button>`).join('')}</div>
     ${corpo()}</main>`;
   ajustarGantt(); ligarOrdem();
   if (aberta !== null) {
@@ -1080,7 +1101,7 @@ function linha(t, comOnde, mover) {
   const s = sit(t), espera = t.feita ? [] : pendentes(t), nDep = t.pred.length + sucessoras(t).length;
   const itens = t.checklist.filter((c) => c.marca), nImg = t.anexos.length + t.checklist.reduce((n, c) => n + c.imgs.length, 0) + t.comentarios.reduce((n, c) => n + c.imgs.length, 0);
   const html = `<div class="tl g ${s.k === 'atrasada' || passaDaMae(t) ? 'atrasada' : ''} ${t.feita ? 'feita' : ''} ${s.k === 'sem-data' ? 'falta' : ''} ${!t.feita && !respsDe(t).length ? 'orfa' : ''}">
-    <span class="pega">${mover ? ArrastarOrdem.alca('esta tarefa') : '<i class="sem-alca"></i>'}<input type="checkbox" class="ok-ck" data-mudar="feita" data-t="${t.id}" ${t.feita ? 'checked' : ''} aria-label="Concluir ${esc(t.nome)}" title="${t.feita ? 'Reabrir' : 'Concluir'}"></span>
+    <span class="pega">${mover ? ArrastarOrdem.alca('esta tarefa') : '<i class="sem-alca"></i>'}${caixaSel(t)}</span>
     <button class="tl-nome" data-ac="abrir" data-t="${t.id}" title="${esc(registroDe(t))}">${num(t)}<span class="nm">${esc(t.nome)}${comOnde ? `<small class="dim">${esc(onde(t))}</small>` : ''}</span></button>
     <span class="c-resp">${botaoResp(t)}</span>
     <span class="c-data c-ini">${campoData(t, 'ini')}</span>
@@ -1698,6 +1719,7 @@ function gaveta(t) {
       ${blocoAvisos(t, true)}
       <div class="campos">${campoG('Status', pilula(t))}${campoG('Responsáveis', botaoResp(t, true))}${t.grupo === 'reuniao' ? campoG('Data', `<span class="c-data">${reuData(t)}</span>`) + campoG('Horário', `<span class="c-data">${reuHora(t)}</span>`) + (agendaBotao(t) ? campoG('Google Agenda', agendaBotao(t)) : '') : campoG('Início', `<span class="c-data">${campoData(t, 'ini')}</span>`) + campoG('Fim', `<span class="c-data">${campoData(t, 'fim')}</span>`) + (t.aniv && agendaBotao(t) ? campoG('Google Agenda', agendaBotao(t)) : '')}${repetir2}</div>
       ${t.etapa !== null ? dependencias(t) : ''}</div>
+    ${campoLevar(t)}
     ${t.vezes.length ? `<section><h2>Vezes que foi feita</h2>${t.vezes.map((v) => `<p class="dim">A de ${fmt(v.ref)}: ${U(v.quem).nome}, em ${hora(v.quando)}</p>`).join('')}</section>` : ''}
     ${NO_MODELO ? '' : secaoComentarios(t)}
     <section data-sec="ck"><h2>Checklist</h2>${t.doModelo && t.checklist.some((c) => !c.criado) ? `<small class="reg">Itens do modelo: ${esc(criadoTxt(t, 'criados'))}</small>` : ''}
@@ -1933,8 +1955,7 @@ document.addEventListener('change', (ev) => {
   }
   const t = tarefa(c.dataset.t); if (!t) return;
   const item = c.dataset.i ? t.checklist.find((x) => x.id === +c.dataset.i) : null;
-  if (m === 'feita') { const v = c.checked; if (v && pendentes(t).length) c.checked = false; return concluir(t, v); }
-  else if (m === 'addPred') { if (c.value) { maisLig = ''; return ligar(t, tarefa(c.value)); } }
+  if (m === 'addPred') { if (c.value) { maisLig = ''; return ligar(t, tarefa(c.value)); } }
   else if (m === 'trocaPred') return trocarPred(t, tarefa(c.dataset.i), tarefa(c.value));
   else if (m === 'trocaSuc') return trocarSuc(t, tarefa(c.dataset.i), tarefa(c.value));
   else if (m === 'addSuc') { if (c.value) { maisLig = ''; return ligar(tarefa(c.value), t); } }

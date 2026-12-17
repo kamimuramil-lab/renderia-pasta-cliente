@@ -80,7 +80,7 @@
     })));
     notifs.sort((a, b) => (b.quando || 0) - (a.quando || 0));
     return {
-      bases, sid: doc.id, nome: doc.nome, inicio: doc.inicio, uteis: doc.uteis, arq: doc.arq, int: doc.int, responsavel: doc.responsavel,
+      bases, sid: doc.id, pessoal: !!doc.pessoal, nome: doc.nome, inicio: doc.inicio, uteis: doc.uteis, arq: doc.arq, int: doc.int, responsavel: doc.responsavel,
       ordemGrupos: Array.isArray(doc.ordemGrupos) ? [...doc.ordemGrupos] : [],
       pessoas: [...doc.pessoas], etapas, tarefas, log: [], notifs, refs: []
     };

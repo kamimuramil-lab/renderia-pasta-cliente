@@ -239,7 +239,7 @@ function congelar() {
   });
 }
 
-const naoProg = (t) => t.etapa !== null ? !P.etapas[t.etapa].prog : !t.prazo && (t.grupo === 'reuniao' || ALTERACAO.test(t.nome));
+const naoProg = (t) => t.etapa !== null ? !P.etapas[t.etapa].prog : !t.prazo && (t.grupo === 'reuniao' || (ALTERACAO.test(t.nome) && !P.pessoal));
 // subtarefa que ficou sem fazer numa tarefa mãe concluída
 const ficouDeFora = (t) => !t.feita && !t.ehEtapa && t.etapa !== null && P.etapas[t.etapa].status === 'feito';
 const vivas = () => P.tarefas.filter((t) => !t.removida);

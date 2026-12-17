@@ -12,6 +12,7 @@ const driveLib = require('./lib/drive-arquivo');
 const reunioesLib = require('./lib/reunioes');
 const orcLib = require('./lib/orcamentos');
 const memLib = require('./lib/memorial');
+const trazerLib = require('./lib/trazer');
 const dashLib = require('./lib/dashboard');
 const pedidosLib = require('./lib/pedidos-post');
 const postsNuvem = require('./lib/posts-nuvem');
@@ -439,6 +440,23 @@ const rotaProjeto = (fazer) => async (req, res) => {
 };
 app.get('/api/app/projetos', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.listar(...base)));
 app.get('/api/app/projetos-minhas', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.minhas(...base)));
+// tarefa da própria pessoa, com ou sem projeto; `fotosDaNota` = chaves das fotos da nota que virou tarefa (cada uma vira outra, da tarefa)
+app.post('/api/app/projetos-minhas', ...portasDeProjeto, rotaProjeto(async (req, base) => {
+  const { fotosDaNota, ...dados } = req.body || {};
+  projetosLib.quemEsta(...base); // antes de copiar arquivo
+  const copiadas = [];
+  let semFoto = 0;
+  for (const k of notasFotos.daNota(fotosDaNota, req.licencaUsuario) || []) {
+    const extensao = k.split('.').pop(), nova = projetosFotos.novaChave(req.licencaUsuario, extensao);
+    try {
+      await storage.salvarArquivo(nova, await storage.lerArquivo(k), projetosFotos.EXTENSOES[extensao]);
+      projetosFotos.anotarEnvio(CAMINHO_DADOS, req.licencaUsuario, nova);
+      copiadas.push(nova);
+    } catch (e) { semFoto++; console.error('Foto da nota não foi para a tarefa:', e.message); }
+  }
+  return { ...projetosLib.criarMinha(...base, { ...dados, fotos: copiadas }), semFoto };
+}));
+app.post('/api/app/projetos-minhas/mover', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.moverMinha(...base, req.body || {})));
 app.get('/api/app/projetos-avisos', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.sino(...base)));
 app.post('/api/app/projetos-avisos/ler', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.lerDoSino(...base, (req.body || {}).ids)));
 app.post('/api/app/projetos', ...portasDeProjeto, rotaProjeto((req, base) => projetosLib.criar(...base, req.body || {})));
@@ -488,12 +506,14 @@ app.get('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) 
 app.put('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.salvar(...base, req.body || {})));
 app.put('/api/app/projetos-ajustes', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.salvarAjustes(...base, req.body || {})));
 // NOTAS "SÓ MINHAS" do botão de Notas (lib/notas-minhas.js): de cada pessoa da equipe, em qualquer plano. Ninguém lê as de outra pessoa.
-// `rico` avisa o programa que este servidor guarda cor, checklist e foto; `urls` = endereço temporário de cada foto.
+// `rico` avisa o programa que este servidor guarda cor, checklist e foto; `conclui`, que guarda a conclusão; `tarefas`, que a nota pode
+// virar tarefa nesta conta; `urls` = endereço temporário de cada foto.
 const rotaNotasMinhas = (fazer) => async (req, res) => {
   try {
     const r = fazer(req, [CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)]);
     const urls = await notasFotos.enderecos(r.notas || (r.nota ? [r.nota] : []), req.licencaUsuario, (k) => storage.urlTemporaria(k));
-    res.json({ ok: true, rico: true, ...r, urls });
+    const tarefas = acessoAosProjetos(req) === 'sim' && equipeLib.ler(CAMINHO_DADOS, req.licencaUsuario).pessoas.length > 0;
+    res.json({ ok: true, rico: true, conclui: true, tarefas, ...r, urls });
   } catch (e) {
     if (e instanceof notasMinhasLib.ErroNotasMinhas || e instanceof equipeLib.ErroEquipe) return res.status(e.status).json({ erro: e.message, ...e.extra });
     console.error('Notas pessoais:', e.message);
@@ -601,7 +621,7 @@ function exigirRecurso(recurso) {
 async function anotacoesComUrls(lista) {
   return Promise.all((Array.isArray(lista) ? lista : []).map(async (a) => ({ ...a, imagemUrl: a.imagemR2Key ? await storage.urlTemporaria(a.imagemR2Key) : null })));
 }
-async function galeriaComUrls(galeriaObj) {
+async function galeriaComUrls({ trazidos, ...galeriaObj }) { // `trazidos`: controle interno do "Trazer de outro projeto", não sai para ninguém
   const fotos = await Promise.all(galeriaObj.fotos.map(async (f) => {
     const comentarios = await Promise.all((f.comentarios || []).map(async (c) => ({
       ...c,
@@ -1260,6 +1280,33 @@ app.delete('/api/app/galeria/:projetoId/fotos/:fotoId/versoes/:numero', exigirSe
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ erro: e.message }); }
 });
+// TRAZER DE OUTRO PROJETO da mesma conta o executivo e/ou o memorial (lib/trazer.js). A posse dos DOIS projetos é conferida lá.
+app.get('/api/app/galeria/:projetoId/trazer', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), (req, res) => {
+  try { res.json({ ok: true, projetos: trazerLib.opcoes(CAMINHO_DADOS, req.params.projetoId, req.licencaUsuario) }); }
+  catch (e) { res.status(400).json({ erro: e.message }); }
+});
+app.post('/api/app/galeria/:projetoId/trazer', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), async (req, res) => {
+  try {
+    const corpo = req.body || {};
+    if (corpo.memorial === true && !(req.recursos && req.recursos.memorial === true)) return res.status(403).json({ erro: 'Sua licença não inclui o Memorial de itens.', recurso: 'memorial' });
+    const r = await trazerLib.trazer(CAMINHO_DADOS, req.params.projetoId, corpo, req.licencaUsuario, {
+      copiar: async (de, para) => {
+        let dados;
+        try { dados = await storage.lerArquivo(de); } catch (e) { if (e && (e.code === 'ENOENT' || e.name === 'NoSuchKey')) return false; throw e; } // imagem que já não existia lá
+        await storage.salvarArquivo(para, dados, memLib.mimeDaChave(de));
+        return true;
+      },
+      apagar: (k) => apagarDoArmazenamento(k),
+      tamanho: storage.tamanhoDe,
+      conferirEspaco: (bytes) => conferirEspaco(req.licencaUsuario, req.limiteEspacoGB, bytes)
+    });
+    res.json({ ok: true, ...r });
+  } catch (e) {
+    if (e instanceof espacoLib.ErroEspaco) return responderEspacoCheio(res, e);
+    res.status(400).json({ erro: e.message });
+  }
+});
+
 app.put('/api/app/galeria/:projetoId/documentos-ordem', exigirSessaoArquiteto, exigirRecurso('paginaProjeto'), (req, res) => {
   try {
     const ordem = hubLib.ordenarDocumentos(CAMINHO_DADOS, req.params.projetoId, (req.body || {}).ids, req.licencaUsuario);

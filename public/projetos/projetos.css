@@ -145,10 +145,6 @@ main{max-width:1280px}
 .tl.feita{background:var(--feito);border-color:var(--feito-bd);border-radius:8px;margin:3px 0;border-bottom:1px solid var(--feito-bd)}
 .tl.feita .tl-nome{color:var(--tx);text-decoration:none}
 .sem.feita{color:var(--ok);font-weight:600}
-input[type=checkbox].ok-ck{appearance:none;width:24px;height:24px;border:2px solid var(--dim);border-radius:50%;background:transparent;padding:0;cursor:pointer;display:grid;place-content:center}
-input[type=checkbox].ok-ck:hover{border-color:var(--ok)}
-input[type=checkbox].ok-ck:checked{background:var(--ok);border-color:var(--ok)}
-input[type=checkbox].ok-ck:checked::after{content:"";width:6px;height:11px;border:solid var(--el);border-width:0 3px 3px 0;transform:rotate(45deg) translate(-1px,-1px)}
 .marcas{flex-wrap:wrap;white-space:normal}
 .espera{color:var(--amarelo)!important}
 input[type=checkbox]{width:18px;height:18px}
@@ -999,7 +995,7 @@ main .e-topo.mg>.c-st>.st,main .tl.g>.c-st>.st{padding-left:2px;padding-right:2p
 .av{position:relative;overflow:hidden}
 .av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
 /* ---- o modelo é a tela das tarefas, sem o que só existe no andamento ---- */
-.no-modelo .c-st,.no-modelo .ok-ck,.no-modelo .e-topo .conta,.no-modelo .coment-mae [data-ac="abrir"],.no-modelo .tl-cab span:nth-child(6){visibility:hidden}
+.no-modelo .c-st,.no-modelo .sel-ck,.no-modelo .e-topo .conta,.no-modelo .coment-mae [data-ac="abrir"],.no-modelo .tl-cab span:nth-child(6){visibility:hidden}
 .no-modelo .g-acoes,.no-modelo .g-abas,.no-modelo .avisos,.no-modelo .marca.vazia,.no-modelo .campos>div:has(.st),.no-modelo .filtros>div:has(#fst),.no-modelo .filtros>div:has(#fs),.no-modelo .gt-base-ferr,.no-modelo .gt-leg{display:none}
 .mod-quais{margin-bottom:8px}
 .mod-nota{max-width:720px}

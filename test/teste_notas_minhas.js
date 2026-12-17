@@ -44,6 +44,15 @@ try {
   assert.throws(() => notas.salvar(estado, 'contaA', bia, daBia.id, { projetoId: '../fora' }), (e) => e.status === 400);
   assert.throws(() => notas.salvar(estado, 'contaA', bia, daBia.id, { texto: 'x'.repeat(9000) }), (e) => e.status === 400);
 
+  // concluir, e a tarefa em que ela virou; app antigo (que não manda os campos) não apaga
+  notas.salvar(estado, 'contaA', bia, daBia.id, { feita: true, tarefa: { id: 't_1', projetoId: 'proj_1', lixo: 1 } });
+  dela = notas.ler(estado, 'contaA', bia).notas;
+  assert.deepStrictEqual([dela[0].feita, dela[0].tarefa, !!dela[0].feitaEm], [true, { id: 't_1', projetoId: 'proj_1' }, true]);
+  notas.salvar(estado, 'contaA', bia, daBia.id, { texto: 'programa antigo' });
+  assert.strictEqual(notas.ler(estado, 'contaA', bia).notas[0].feita, true);
+  notas.salvar(estado, 'contaA', bia, daBia.id, { feita: false, tarefa: { id: '../x' } });
+  assert.deepStrictEqual(((n) => [n.feita, n.feitaEm, n.tarefa])(notas.ler(estado, 'contaA', bia).notas[0]), [false, '', null]);
+
   // arquivo estragado usa o .bak; os dois estragados não viram "nenhuma nota"
   const arq = path.join(notas.pastaDaConta(estado, 'contaA'), idBia + '.json');
   fs.writeFileSync(arq, '{quebrado');

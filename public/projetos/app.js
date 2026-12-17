@@ -148,6 +148,7 @@ async function abrirMinhas() {
     await carregarBasico();
     const r = await api('GET', '/api/app/projetos-minhas');
     PROJETOS = r.docs.map((d) => montar(d).P);
+    MEUS_PROJETOS = PROJETOS.filter((p) => !p.pessoal && p.pessoas.includes(EU)).map((p) => ({ id: p.sid, nome: p.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     LIXO = ADMIN ? (await api('GET', '/api/app/projetos/lixeira')).projetos : null;
     TELA = 'minhas'; desenhar();
   } catch (e) { tratarErro(e); }
@@ -156,7 +157,42 @@ async function irAoProjeto(id, numero) {
   await abrirProjeto(id);
   if (numero && ATUAL && tarefa(numero)) { aberta = tarefa(numero).id; desenhar(); }
 }
-// concluir e trocar o status direto na lista: o projeto é carregado por trás, a mudança passa pelo mesmo caminho de sempre
+// ---------------- tarefa nova em "Minhas tarefas", e levar uma sem projeto para um projeto
+let criandoMinha = false;
+['input', 'change'].forEach((tipo) => document.addEventListener(tipo, (ev) => {
+  const k = { novaMinha: 'nome', novaMinhaDia: 'prazo', novaMinhaProj: 'projeto' }[ev.target.id];
+  if (k) NOVA_MINHA[k] = ev.target.value; // a lista pode ser redesenhada no meio: o que foi escrito continua
+}));
+async function adicionarMinha() {
+  const nome = NOVA_MINHA.nome.trim();
+  if (criandoMinha) return;
+  if (!nome) { avisar('Escreva o nome da tarefa.'); return; }
+  criandoMinha = true;
+  // o mesmo identificador até dar certo: se a resposta se perder no caminho, tentar de novo não cria outra
+  NOVA_MINHA.id = NOVA_MINHA.id || Sincronia.novoSid('t');
+  const { id, projeto } = NOVA_MINHA, prazo = NOVA_MINHA.prazo === null ? iso(HOJE) : NOVA_MINHA.prazo;
+  try {
+    await api('POST', '/api/app/projetos-minhas', { id, nome, prazo, ...(projeto ? { projeto } : {}) });
+    Object.assign(NOVA_MINHA, { nome: '', id: '', prazo: null, projeto: '' }); // a próxima começa de novo sem projeto: nada vai para a equipe por engano
+    await abrirMinhas();
+    const onde = (MEUS_PROJETOS.find((p) => p.id === projeto) || {}).nome;
+    if (onde) avisar(`Criada nas tarefas avulsas de ${onde}.`);
+    $('#novaMinha')?.focus(); // pronto para a próxima
+  } catch (e) { avisar(`Não consegui criar a tarefa: ${e.message}`); }
+  finally { criandoMinha = false; }
+}
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.id === 'novaMinha' && !ev.isComposing) { ev.preventDefault(); adicionarMinha(); } });
+async function levarParaProjeto(sids, projeto) {
+  const nome = (MEUS_PROJETOS.find((p) => p.id === projeto) || {}).nome;
+  if (!nome) return avisar('Escolha o projeto.');
+  if (!(await salvoParaSair())) return undefined;
+  let foram = 0, erro = '';
+  for (const tarefa of sids) { try { await api('POST', '/api/app/projetos-minhas/mover', { tarefa, projeto }); foram++; } catch (e) { erro = e.message; break; } }
+  await abrirMinhas();
+  return avisar(erro ? `${foram ? `${foram} de ${sids.length} foram` : 'Não consegui levar'}: ${erro}` : `${foram === 1 ? 'A tarefa foi' : `As ${foram} tarefas foram`} para as tarefas avulsas de ${nome}.`);
+}
+
+// trocar o status direto na lista: o projeto é carregado por trás, a mudança passa pelo mesmo caminho de sempre
 // (com as mesmas perguntas), e a pessoa continua em "Minhas tarefas". Enquanto NA_LISTA existe, o projeto não é desenhado.
 let NA_LISTA = null; // { pronto }: pronto = já pode gravar e voltar assim que não houver menu nem pergunta na tela
 async function mexerDaLista(id, numero, fazer) {
@@ -185,12 +221,6 @@ function fimDaLista() {
 ['click', 'change', 'keyup'].forEach((tipo) => document.addEventListener(tipo, () => { if (NA_LISTA) fimDaLista(); }));
 setInterval(() => { if (NA_LISTA) fimDaLista(); }, 1500);
 desenhar = ((base) => function (...a) { if (NA_LISTA && P) { calcular(P); congelar(); return undefined; } return base(...a); })(desenhar);
-function concluirDaLista(id, numero, feita) {
-  return mexerDaLista(id, numero, (t) => {
-    if (t.ehEtapa) return mudarStatus(t, feita ? 'feito' : 'auto');
-    return feita ? concluir(t, true) : mudarFeita(t, false);
-  });
-}
 function statusDaLista(id, numero, botao) {
   const r = botao.getBoundingClientRect();
   return mexerDaLista(id, numero, (t) => abrirMenuStatus({ dataset: { t: String(t.id) }, getBoundingClientRect: () => r }));
@@ -519,6 +549,8 @@ document.addEventListener('click', async (ev) => {
   try {
     if (ac === 'voltar') { if (await salvoParaSair()) await inicio(); }
     else if (ac === 'criar') await criarNoServidor();
+    else if (ac === 'addMinha') await adicionarMinha();
+    else if (ac === 'levar') { const t = tarefa(id); if (t) { b.disabled = true; try { await levarParaProjeto([t.sid], $('#levarProj').value); } finally { b.disabled = false; } } }
     else if (ac === 'restaurarProjeto') { await api('POST', `/api/app/projetos/${encodeURIComponent(id)}/restaurar`, {}); await inicio(); }
     else if (ac === 'restaurarTarefa') { const t = P.tarefas.find((x) => x.sid === id); if (t) { t.removida = false; desenhar(); } }
     else if (ac === 'verCopia') await perguntarCopia();
@@ -553,7 +585,7 @@ document.addEventListener('change', async (ev) => {
 // ---------------- em "Minhas tarefas" não há projeto aberto: o clique na lista leva ao projeto
 // (na captura, para a tela da prévia não tratar o clique como se o projeto estivesse aberto)
 document.addEventListener('click', (ev) => {
-  if (MODO !== 'minhas' || TELA !== 'minhas') return;
+  if (MODO !== 'minhas' || TELA !== 'minhas' || linhaParaSelecionar(ev)) return; // Ctrl ou Shift: seleciona a linha (lote.js)
   const b = ev.target.closest('[data-ac]');
   if (!b || !['irPara', 'abrirProj', 'stMenu', 'cartao', 'verAvisoG'].includes(b.dataset.ac)) return;
   const projeto = PROJETOS[+b.dataset.p];
@@ -563,13 +595,6 @@ document.addEventListener('click', (ev) => {
   if (!projeto) return;
   if (b.dataset.ac === 'stMenu') statusDaLista(projeto.sid, b.dataset.t, b);
   else irAoProjeto(projeto.sid, b.dataset.t);
-}, true);
-document.addEventListener('change', (ev) => {
-  const c = ev.target;
-  if (MODO !== 'minhas' || TELA !== 'minhas' || c.dataset.mudar !== 'feita') return;
-  ev.stopPropagation();
-  const projeto = PROJETOS[+c.dataset.p];
-  if (projeto) concluirDaLista(projeto.sid, c.dataset.t, c.checked);
 }, true);
 // outra pessoa pode ter mudado alguma coisa: o programa chama isto ao voltar para a tela
 // e isto antes de trocar de projeto no mesmo quadro

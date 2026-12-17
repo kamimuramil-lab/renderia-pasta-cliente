@@ -22,6 +22,8 @@ const CORPOS = (A, orc) => {
     'POST /api/app/projetos/:id/mudancas': { operacoes: [{ op: 'tarefa.mudar', id: 't_a1', campos: { nome: 'Nome trocado' } }] },
     'POST /api/app/projetos/:id/importar': { nome: 'Trazido', mapa: {}, nomes: {}, projeto: { inicio: '2026-01-05', etapas: [{ id: 'e_x1', nome: 'Etapa' }], tarefas: [{ id: 't_x1', nome: 'Tarefa', etapa: 'e_x1' }] } },
     'POST /api/app/projetos-avisos/ler': { ids: [A.avisoTarefaId] },
+    'POST /api/app/projetos-minhas': { id: 't_daNota1', nome: 'Da nota', projeto: A.projetoTarefasId },
+    'POST /api/app/projetos-minhas/mover': { tarefa: 't_solta1', projeto: A.projetoTarefasId },
     'DELETE /api/app/projetos/:id': { confirmacao: 'Projeto do A' },
     'PUT /api/app/projetos-modelo': { modelo: { combinado: { etapas: [{ nome: 'Etapa', atividades: [] }] } } },
     'PUT /api/app/projetos-ajustes': { status: { novo1: 'Novo' } },
@@ -65,6 +67,7 @@ const CORPOS = (A, orc) => {
     ['PUT ' + G + '/fotos/:fotoId/anotacoes']: { anotacoes: [] },
     ['POST ' + G + '/documentos/previa']: doc, ['POST ' + G + '/documentos']: doc, ['PUT ' + G + '/documentos/:docId']: doc,
     ['PUT ' + G + '/documentos-ordem']: { ids: [A.docId, A.docOculto] },
+    ['POST ' + G + '/trazer']: { origem: 'pA2', executivo: true, memorial: true },
     ['PUT ' + G + '/orcamentos/acesso']: { usuario: 'orc', senha: 'senha-nova-orc' },
     ['PUT ' + G + '/orcamentos/meta']: { meta: 1000 },
     ['PUT ' + G + '/orcamentos/ordem']: { ids: orc.itens.map((i) => i.id) },
@@ -145,6 +148,12 @@ const PREPARO = (A, deve, arquivo) => {
   return {
     // para restaurar é preciso que o projeto esteja na lixeira
     'POST /api/app/projetos/:id/restaurar': () => deve('DELETE', `/api/app/projetos/${A.projetoTarefasId}`, { app: 'tokA', pessoa: A.pessoa, admin: A.admin, corpo: { confirmacao: 'Projeto do A' } }),
+    'POST /api/app/projetos-minhas/mover': () => deve('POST', '/api/app/projetos-minhas', { app: 'tokA', pessoa: A.pessoa, admin: A.admin, corpo: { id: 't_solta1', nome: 'Solta' } }),
+    // outro projeto da MESMA conta, com um documento do executivo para trazer
+    'POST /api/app/galeria/:projetoId/trazer': async () => {
+      await deve('POST', '/api/app/galeria', { app: 'tokA', corpo: { projetoId: 'pA2', nomeProjeto: 'CASA A antiga', clienteUsuario: 'cli', clienteSenha: 'senha-cli-2' } });
+      await deve('POST', '/api/app/galeria/pA2/documentos', { app: 'tokA', corpo: { secao: 'executivo', grupo: 'Planta de Forro', titulo: 'Forro', url: 'https://exemplo.com/forro.pdf' } });
+    },
     'POST /api/app/galeria/:projetoId/envios-obra/:envioId/confirmar': async () => {
       await deve('POST', `/api/envio/${A.linkEnvio}/registros/${A.envioId}/concluir`, {});
       await deve('POST', `/api/app/galeria/pA/envios-obra/${A.envioId}/reservar`, { app: 'tokA', corpo: { computador: PC, nome: 'PC' } });
@@ -156,7 +165,7 @@ const PREPARO = (A, deve, arquivo) => {
   };
 };
 // Rotas cujo CORPO (e não o endereço) aponta para algo da A: o intruso tem de ser recusado.
-const APONTA_NO_CORPO = ['POST /api/app/galeria', 'POST /api/app/equipe/entrar', 'POST /api/app/briefing-modelos', 'PUT /api/app/briefing-modelos-padrao'];
+const APONTA_NO_CORPO = ['POST /api/app/projetos-minhas', 'POST /api/app/projetos-minhas/mover', 'POST /api/app/galeria', 'POST /api/app/equipe/entrar', 'POST /api/app/briefing-modelos', 'PUT /api/app/briefing-modelos-padrao'];
 // Rotas só do "modo escritório" (pasta aberta pelo dashboard): o controle usa essa sessão.
 const SO_ESCRITORIO = ['POST /api/cliente/:linkToken/reunioes', 'GET /api/cliente/:linkToken/apresentar/documento/:docId'];
 // Rotas em que o intruso recebe 2xx de propósito, sem tocar em nada da A (explicar o motivo).

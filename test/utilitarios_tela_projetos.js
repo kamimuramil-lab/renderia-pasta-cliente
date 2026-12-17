@@ -13,7 +13,9 @@ function cliente({ estado, conta, tk, hash, hoje, servidor }) {
   els['#dialogo'].querySelector = () => el('x');
   const avisos = [], ouvintes = {}, rel = { agora: hoje ? Date.parse(hoje + 'T13:00:00') : Date.now() };
   const D = class extends Date { constructor(...a) { if (a.length) super(...a); else super(rel.agora); } static now() { return rel.agora; } };
-  const doc = { getElementById: () => el('id'), head: el('head'), body: el('body'), querySelector: (s) => els[s] || null, querySelectorAll: () => [], addEventListener: (t, f) => (ouvintes[t] = ouvintes[t] || []).push(f), createElement: () => { const e = el('novo'); Object.defineProperty(e, 'textContent', { set(v) { avisos.push(v); }, get() { return ''; } }); e.querySelector = () => ({}); return e; }, documentElement: el('html'), visibilityState: 'visible', activeElement: null };
+  const doc = { getElementById: () => el('id'), head: el('head'), body: el('body'), querySelector: (s) => els[s] || null,
+    querySelectorAll: (s) => (s !== '#tela .sel-ck' ? [] : [...els['#tela'].innerHTML.matchAll(/class="sel-ck" data-sel="([^"]+)"/g)].map((m) => ({ dataset: { sel: m[1] }, checked: false, closest: () => null }))), // as caixas de seleção que estão na tela
+    addEventListener: (t, f) => (ouvintes[t] = ouvintes[t] || []).push(f), createElement: () => { const e = el('novo'); Object.defineProperty(e, 'textContent', { set(v) { avisos.push(v); }, get() { return ''; } }); e.querySelector = () => ({}); return e; }, documentElement: el('html'), visibilityState: 'visible', activeElement: null };
   const red = { atraso: 0, fora: false, antes: null, pedidos: [] };
   const base = [estado, conta, tk];
   const rota = (m, c, corpo) => {
@@ -21,7 +23,8 @@ function cliente({ estado, conta, tk, hash, hoje, servidor }) {
     if (p === '/saude') return { ok: true };
     if (p === '/api/app/equipe') return { pessoas: equipe.ler(estado, conta).pessoas.map((x) => ({ id: x.id, nome: x.nome, admin: x.admin, ativo: x.ativo })) };
     if (p === '/api/app/projetos-modelo') return modelo.ver(...base);
-    if (p === '/api/app/projetos-minhas') return lib.minhas(...base);
+    if (p === '/api/app/projetos-minhas') return m === 'POST' ? lib.criarMinha(...base, corpo) : lib.minhas(...base);
+    if (p === '/api/app/projetos-minhas/mover') return lib.moverMinha(...base, corpo);
     if (p === '/api/app/projetos-ajustes') return {};
     if (p === '/api/app/projetos-avisos') return lib.sino(...base);
     if (p === '/api/app/projetos/lixeira') return { projetos: lib.lixeira(...base) };
@@ -32,7 +35,7 @@ function cliente({ estado, conta, tk, hash, hoje, servidor }) {
     throw new Error('rota? ' + c);
   };
   const ctx = { document: doc, location: { hash: hash || '', search: '?app=1' }, sessionStorage: { getItem: () => null }, localStorage: { getItem: () => null, setItem() {} }, console, URLSearchParams, URL, AbortController, FormData: class {}, Blob: class {}, TextEncoder,
-    setTimeout: (f, n) => setTimeout(f, n), clearTimeout, setInterval: (f, n) => { (ctx.__int = ctx.__int || []).push([f, n]); return 0; }, clearInterval() {}, innerHeight: 900, innerWidth: 1500, scrollTo() {}, addEventListener() {}, requestAnimationFrame: (f) => setTimeout(f, 0), CSS: { escape: (x) => x },
+    structuredClone, setTimeout: (f, n) => setTimeout(f, n), clearTimeout, setInterval: (f, n) => { (ctx.__int = ctx.__int || []).push([f, n]); return 0; }, clearInterval() {}, innerHeight: 900, innerWidth: 1500, scrollTo() {}, addEventListener() {}, requestAnimationFrame: (f) => setTimeout(f, 0), CSS: { escape: (x) => x },
     ResizeObserver: class { observe() {} }, MutationObserver: class { observe() {} }, crypto: require('crypto').webcrypto, Date: D, Node: {}, getComputedStyle: () => ({ getPropertyValue: () => '' }), matchMedia: () => ({ matches: false, addEventListener() {} }),
     fetch: async (c, o) => { const corpo = o.body ? JSON.parse(o.body) : undefined; red.pedidos.push([o.method, c, corpo]);
       if (red.fora) throw new Error('rede');
@@ -42,7 +45,7 @@ function cliente({ estado, conta, tk, hash, hoje, servidor }) {
       return { ok: st === 200, status: st, json: async () => j }; } };
   ctx.window = ctx; ctx.globalThis = ctx; ctx.self = ctx;
   vm.createContext(ctx);
-  for (const f of ['conexao.js', 'ordem.js', 'sincronia.js', 'calculo.js', 'tela.js', 'modelo.js', 'app.js']) vm.runInContext(fs.readFileSync(PASTA + f, 'utf8'), ctx, { filename: f });
+  for (const f of ['conexao.js', 'ordem.js', 'sincronia.js', 'calculo.js', 'tela.js', 'modelo.js', 'app.js', 'lote.js']) vm.runInContext(fs.readFileSync(PASTA + f, 'utf8'), ctx, { filename: f });
   const ev = (s) => vm.runInContext(s, ctx);
   return { ev, ctx, els, avisos, ouvintes, rel, red, espera: (n) => new Promise((k) => setTimeout(k, n)), intervalo: (n) => Promise.all(ctx.__int.filter((x) => x[1] === n).map((x) => x[0]())) };
 }
