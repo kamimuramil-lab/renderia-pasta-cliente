@@ -1074,6 +1074,7 @@ function campoData(t, campo) {
 
 // o Google Agenda mora em agenda.js (que pode não estar carregado, como nos testes)
 const agendaBotao = (t) => (typeof AgendaTela === 'undefined' ? '' : AgendaTela.botao(t));
+const agendaIcone = (t) => (typeof AgendaTela === 'undefined' || (t.grupo !== 'reuniao' && !t.aniv) ? '' : AgendaTela.icone(t));
 const agendaBarra = (g) => (g !== 'reuniao' || typeof AgendaTela === 'undefined' ? '' : AgendaTela.barra());
 function linha(t, comOnde, mover) {
   const s = sit(t), espera = t.feita ? [] : pendentes(t), nDep = t.pred.length + sucessoras(t).length;
@@ -1086,7 +1087,7 @@ function linha(t, comOnde, mover) {
     <span class="c-data c-fim">${campoData(t, 'fim')}</span>
     <span class="c-st">${pilula(t)}${iconeAviso(t)}</span>
     <span class="marcas">${marcasDe(t, nDep, itens, nImg)}</span>
-    <button class="x" data-ac="apagar" data-t="${t.id}" aria-label="Excluir ${esc(t.nome)}" title="Excluir tarefa">${ico.x}</button>${t.grupo === 'reuniao' || t.aniv ? agendaBotao(t) : ''}</div>`;
+    <button class="x" data-ac="apagar" data-t="${t.id}" aria-label="Excluir ${esc(t.nome)}" title="Excluir tarefa">${ico.x}</button></div>`;
   return mover ? `<div class="linha-o" data-id="${t.id}">${html}</div>` : html;
 }
 // cada ícone abre a tarefa já no lugar dele; sem nada, sobra o de comentários para começar
@@ -1102,7 +1103,7 @@ function marcasDe(t, nDep, itens, nImg) {
   if (nDep) m += bt('lig', `${ico.elo} ${nDep}`, 'Ligações');
   if (!t.comentarios.length && !itens.length && !nImg) m += bt('com', ico.msg, 'Comentários, checklist e fotos', 'vazia');
   if (t.cliente && t.cliente.length) m += bt('tempo', `${t.cliente.length}ª entrega`, 'Entregas ao cliente');
-  return botaoRelogio(t, 'marca', t.grupo === 'reuniao') + m;
+  return botaoRelogio(t, 'marca', t.grupo === 'reuniao') + agendaIcone(t) + m;
 }
 const cabecaColunas = (bl) => `<div class="colunas ${bl ? 'tem-bloco' : ''}" aria-hidden="true"><span></span><span class="${bl ? 'cab-bloco' : ''}">${bl || 'Atividade'}</span><span title="${P && P.uteis ? 'Dias úteis' : 'Dias corridos'}">Prazo</span><span>Responsável</span><span>Início</span><span>Fim</span><span>Status</span><span></span><span></span></div>`;
 function reordenar(novos) {

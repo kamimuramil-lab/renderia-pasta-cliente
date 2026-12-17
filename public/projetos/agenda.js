@@ -23,6 +23,32 @@ const AgendaTela = (() => {
   }
   const atual = () => { const id = projeto(); if (!id) return null; buscar(); return de === id && estado && estado.disponivel ? estado : null; };
 
+  // Na linha da tarefa é só um ícone, ao lado do reloginho: lançada, ele abre as opções. (botao, com texto, é o da tarefa aberta.)
+  const svg = (miolo) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${miolo}</svg>`;
+  const MAIS = svg('<path d="M16 19h6"/><path d="M16 2v4"/><path d="M19 16v6"/><path d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5"/><path d="M3 10h18"/><path d="M8 2v4"/>');
+  const FEITO = svg('<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/>');
+  function icone(t) {
+    if (!botao(t)) return '';
+    const na = t.sid && Object.prototype.hasOwnProperty.call(atual().tarefas, t.sid);
+    const rotulo = na ? 'Na agenda' : lancando.has(t.id) ? 'Lançando…' : 'Lançar na agenda';
+    return `<button type="button" class="marca ag-ico ${na ? 'na' : 'fora'}" data-agenda="${na ? 'menu' : 'lancar'}" data-t="${t.id}" title="${rotulo}" aria-label="${rotulo}: ${esc(t.nome)}" ${na ? 'aria-haspopup="menu"' : ''} ${lancando.has(t.id) ? 'disabled' : ''}>${na ? FEITO : MAIS}</button>`;
+  }
+  const fecharOpcoes = () => document.querySelector('.ag-menu')?.remove();
+  function opcoes(b, t) {
+    fecharOpcoes();
+    const m = document.createElement('div');
+    m.className = 'ag-menu'; m.setAttribute('role', 'menu');
+    m.innerHTML = `<b>Na agenda</b>${estado.tarefas[t.sid] ? `<button type="button" role="menuitem" data-agenda="abrir" data-t="${t.id}">Abrir no Google</button>` : ''}<button type="button" role="menuitem" data-agenda="tirar" data-t="${t.id}">Tirar da agenda</button>`;
+    document.body.appendChild(m);
+    const r = b.getBoundingClientRect();
+    m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px';
+    m.style.top = (r.bottom + m.offsetHeight + 12 > innerHeight ? r.top - m.offsetHeight - 4 : r.bottom + 4) + 'px';
+    m.querySelector('button').focus();
+  }
+  document.addEventListener('pointerdown', (ev) => { if (!ev.target.closest('.ag-menu')) fecharOpcoes(); }, true);
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fecharOpcoes(); });
+  document.addEventListener('scroll', fecharOpcoes, true);
+
   function botao(t) {
     const a = atual();
     if (!a || (t.grupo !== 'reuniao' && !t.aniv) || t.removida) return '';
@@ -57,7 +83,7 @@ const AgendaTela = (() => {
     const escolhida = c.calendario ? c.calendario.id : (c.agendas.find((x) => x.principal) || {}).id;
     janela(`<p>Conectado com <b>${esc(c.email || 'sua conta')}</b>.</p>
       <label class="ag-campo">As reuniões entram em<select id="agEscolha">${c.agendas.map((x) => `<option value="${esc(x.id)}" ${x.id === escolhida ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
-      <p><button type="button" class="link" data-agenda="desligar">Desconectar esta conta</button></p>`,
+      <p class="ag-conta"><button type="button" class="link" data-agenda="conectar">Conectar de novo</button><button type="button" class="link" data-agenda="desligar">Desconectar esta conta</button></p>`,
     '<button type="button" class="pri" data-agenda="salvar">Usar esta agenda</button>');
   }
   async function config() {
@@ -65,11 +91,14 @@ const AgendaTela = (() => {
     try { mostrar(await api('GET', '/api/app/projetos/agenda')); } catch (e) { janela(`<p>${esc(e.message)}</p>`); }
   }
   async function conectar() {
+    // renovar uma conexão que está de pé: o servidor continua respondendo "conectada", então não há o que esperar aqui
+    const renovando = !!dialogo.querySelector('#agEscolha');
     try {
       const { url } = await api('POST', '/api/app/projetos/agenda/conectar');
       api_.abrirFora(url);
-      mostrar({ conectada: false }, true);
       clearInterval(espera);
+      if (renovando) return janela('<p>Abri o Google no seu navegador. Escolha <b>a mesma conta</b>, clique em <b>Continuar</b> e depois em <b>Ligar a agenda</b>.</p><p class="dim">Quando aparecer "Pronto, agenda conectada", pode fechar esta janela. A agenda escolhida e o que já foi lançado continuam como estão.</p>');
+      mostrar({ conectada: false }, true);
       const ate = Date.now() + 10 * 60000;
       const esta = espera = setInterval(async () => {
         if (!dialogo.querySelector('.ag-janela') || Date.now() > ate) { clearInterval(esta); return; }
@@ -128,6 +157,8 @@ const AgendaTela = (() => {
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-agenda]'); if (!b || b.disabled) return;
     const v = b.dataset.agenda, t = b.dataset.t ? tarefa(b.dataset.t) : null;
+    fecharOpcoes();
+    if (v === 'menu') return t && opcoes(b, t);
     if (v === 'fechar') return fecharJanela();
     if (v === 'config') return config();
     if (v === 'conectar') return conectar();
@@ -141,5 +172,5 @@ const AgendaTela = (() => {
   // o que mudou no Google (um evento apagado, por exemplo) aparece sem precisar reabrir o projeto
   setInterval(() => { if (document.visibilityState !== 'hidden' && estado && estado.disponivel) buscar(); }, 25000);
 
-  return { botao, barra, buscar, _fora: api_ };
+  return { botao, icone, barra, buscar, _fora: api_ };
 })();

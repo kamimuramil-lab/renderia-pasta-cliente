@@ -926,7 +926,8 @@ main .e-topo.mg>.c-st>.st,main .tl.g>.c-st>.st{padding-left:2px;padding-right:2p
 .rel-erro:empty{display:none}
 .caixa.rel [hidden]{display:none}
 .caixa.rel .botoes{flex-wrap:wrap}
-.caixa.rel .rel-tirar{margin-right:auto}
+.caixa.rel .rel-tirar{flex-basis:100%;order:-1;text-align:left;background:transparent;border:0;padding:2px 0 6px;font-size:calc(12px + var(--fz,0px));color:var(--dim);text-decoration:underline;text-underline-offset:2px}
+.caixa.rel .rel-tirar:hover,.caixa.rel .rel-tirar:focus-visible{color:var(--tx)}
 
 /* ---------- um botão só para as notas ---------- */
 .not-fabs{z-index:6;right:16px;bottom:16px;gap:8px}
@@ -1046,7 +1047,16 @@ main .lig.on svg{stroke-width:2.8}
 .abas button.on{background:var(--el);color:var(--tx);font-weight:600;box-shadow:inset 0 3px 0 var(--ac)}
 .abas button.on::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--el)}
 /* Google Agenda */
-main .tl.g>.ag-lin{grid-column:2/-1;justify-self:start}
+.marcas .marca.ag-ico.fora{border-color:transparent;color:var(--dim)}
+.marcas .marca.ag-ico.fora:hover,.marcas .marca.ag-ico.fora:focus-visible{border-color:var(--ac);color:var(--tx)}
+/* preenchidos (tem horário, está na agenda): verdes. O horário escrito continua na cor do texto, por causa do contraste */
+.marcas .marca.relogio.tem,.mae-marcas .relogio.tem,.marcas .marca.ag-ico.na{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--tx)}
+.marcas .marca.relogio.tem svg,.mae-marcas .relogio.tem svg,.marcas .marca.ag-ico.na svg{color:var(--ok)}
+.marcas .marca.ag-ico:disabled{opacity:.45}
+.ag-menu{position:fixed;z-index:60;display:flex;flex-direction:column;gap:2px;min-width:170px;padding:6px;border-radius:10px;border:1px solid var(--bd);background:var(--card,var(--bg));color:var(--tx);box-shadow:0 8px 24px rgba(0,0,0,.22)}
+.ag-menu b{font-size:11px;font-weight:600;color:var(--dim);padding:4px 8px}
+.ag-menu button{text-align:left;font-size:13px;padding:8px;border:0;border-radius:7px;background:transparent;color:inherit}
+.ag-menu button:hover,.ag-menu button:focus-visible{background:color-mix(in srgb,var(--tx) 10%,transparent)}
 .ag-lin{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px}
 .ag-lin.na b{display:inline-flex;align-items:center;gap:5px;font-weight:600;color:var(--tx)}
 .ag-lin.na b svg{width:14px;height:14px}
@@ -1061,3 +1071,4 @@ main .tl.g>.ag-lin{grid-column:2/-1;justify-self:start}
 .anivs .add{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .anivs .add #anNome{flex:1;min-width:180px}
 .anivs .an-data{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
+.ag-conta{display:flex;gap:18px;flex-wrap:wrap}

@@ -247,7 +247,9 @@ async function puxar({ tudo = false, ja = false, descartar = false } = {}) {
     ATUAL = montar(r.projeto); P = ATUAL.P; P.fimAntes = antes;
     // outra pessoa pode ter mudado a ordem das tarefas mãe: a que está aberta continua sendo a mesma
     if (maeAberta) aberta = (P.etapas.find((e) => e.sid === maeAberta) || { id: null }).id;
+    const f = document.activeElement, campo = f && f.id && cursorEsquecido(f) ? f.id : '';
     desenhar();
+    if (campo) document.getElementById(campo)?.focus({ preventScroll: true }); // o cursor continua onde estava
     return;
   }
 }
@@ -586,9 +588,13 @@ window.rkAtualizar = async () => {
 ['click', 'change', 'keydown', 'pointerup', 'paste'].forEach((tipo) => document.addEventListener(tipo, () => { if (ATUAL) agendarGravacao(); gravarAjustes(); }));
 desenhar = ((base) => function (...a) { const r = base(...a); if (ATUAL) agendarGravacao(); return r; })(desenhar);
 // enquanto a pessoa está no meio de alguma coisa, a tela não é redesenhada
+let mexeuEm = 0;
+['keydown', 'input', 'pointerdown', 'compositionstart'].forEach((tipo) => document.addEventListener(tipo, () => { mexeuEm = Date.now(); }, true));
+// O cursor fica em "Nova tarefa" depois de criar uma. Campo de texto vazio e sem ninguém mexendo há 10 s não é alguém escrevendo.
+const cursorEsquecido = (f) => (f.tagName === 'TEXTAREA' || (f.tagName === 'INPUT' && f.type === 'text')) && f.value === '' && f.defaultValue === '' && Date.now() - mexeuEm > 10000;
 function ocupado() {
   const f = document.activeElement;
-  const escrevendo = f && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) && f.type !== 'checkbox';
+  const escrevendo = f && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName) && f.type !== 'checkbox' && !cursorEsquecido(f);
   // com o "Desfazer" na tela também não: ele desfaz em cima do que está aqui
   return escrevendo || !!dialogo.innerHTML || !!menuSt || !!pop || !!menu || !!document.querySelector('.arrastando, .avisoT button');
 }
