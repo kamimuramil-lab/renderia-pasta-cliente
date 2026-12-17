@@ -57,7 +57,7 @@
       if (tipo === 'perguntar') {
         campo = doc.createElement(opcoes && opcoes.linhas ? 'textarea' : 'input');
         if (opcoes && opcoes.linhas) { campo.rows = 5; campo.style.resize = 'vertical'; }
-        if (campo.tagName !== 'TEXTAREA') campo.type = 'text'; campo.className = 'dlg-app-campo'; campo.value = opcoes.valor == null ? '' : String(opcoes.valor);
+        if (campo.tagName !== 'TEXTAREA') campo.type = opcoes.tipo || 'text'; campo.className = 'dlg-app-campo'; campo.value = opcoes.valor == null ? '' : String(opcoes.valor);
         if (opcoes.maxLength) campo.maxLength = opcoes.maxLength;
         caixa.insertBefore(campo, botoes);
       }

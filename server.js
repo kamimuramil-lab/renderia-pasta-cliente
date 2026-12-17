@@ -14,6 +14,7 @@ const orcLib = require('./lib/orcamentos');
 const memLib = require('./lib/memorial');
 const trazerLib = require('./lib/trazer');
 const dashLib = require('./lib/dashboard');
+const arquivadosLib = require('./lib/arquivados');
 const pedidosLib = require('./lib/pedidos-post');
 const postsNuvem = require('./lib/posts-nuvem');
 const enviosLib = require('./lib/envios-obra');
@@ -420,6 +421,11 @@ function soComProjetos(req, res, next) {
   res.status(404).json({ erro: 'Os projetos ainda não estão ligados nesta conta.', semRecurso: 'projetos' });
 }
 const portasDeProjeto = [exigirSessaoArquiteto, soComProjetos];
+// Projetos arquivados no programa: a marca vale para o escritório todo (dashboard, tarefas e notas). Cada conta só enxerga a própria lista.
+app.post('/api/app/arquivados', exigirSessaoArquiteto, (req, res) => {
+  try { res.json({ ok: true, arquivados: arquivadosLib.juntar(CAMINHO_DADOS, req.licencaUsuario, (req.body || {}).projetos) }); }
+  catch (e) { console.error('Falha ao guardar os arquivados:', e.message); res.status(500).json({ erro: 'Não consegui guardar os projetos arquivados.' }); }
+});
 app.get('/api/app/projetos-acesso', exigirSessaoArquiteto, (req, res) => res.json({ ok: true, acesso: acessoAosProjetos(req) }));
 // Endereço temporário de cada foto citada na resposta (só chaves da própria conta chegam a ser gravadas).
 async function comEnderecos(conta, resposta) {
@@ -2389,6 +2395,8 @@ setInterval(limparLixeiraDaObra, 6 * 60 * 60 * 1000).unref();
     const projetos = galeria.lerEstado(CAMINHO_DADOS).galerias
       .filter((g) => g.licencaUsuario === req.licencaUsuario && Array.isArray(g.notas) && g.notas.length)
       .map((g) => ({ projetoId: g.projetoId, nome: g.nomeProjeto || '', notas: g.notas }));
+    const fora = arquivadosLib.ids(CAMINHO_DADOS, req.licencaUsuario);
+    projetos.forEach((p) => { if (fora.has(p.projetoId)) p.arquivado = true; });
     return { projetos, urls: await urlsDe(projetos.flatMap((p) => p.notas), req.licencaUsuario) };
   }));
   const P = '/api/app/galeria/:projetoId/notas';

@@ -216,12 +216,24 @@
     </article>`;
   }
 
+  // Abas "Projetos" e "Arquivados" (arquivar é no programa). Sem nenhum arquivado, as abas nem aparecem.
+  let vendoArquivados = false;
+  $('dashAbas').addEventListener('click', (e) => { const b = e.target.closest('[data-arq]'); if (!b) return; vendoArquivados = b.dataset.arq === '1'; desenhar(); });
+  function desenharAbas() {
+    const n = projetos.filter((p) => p.arquivado).length;
+    if (!n) vendoArquivados = false;
+    $('dashAbas').style.display = n ? '' : 'none';
+    $('dashAbas').innerHTML = [['0', 'Projetos', projetos.length - n], ['1', 'Arquivados', n]].map(([v, nome, q]) => `<button type="button" data-arq="${v}" aria-pressed="${(v === '1') === vendoArquivados}">${nome} <b>${q}</b></button>`).join('');
+  }
+
   function desenhar() {
     const f = lerFiltros();
     const filtrando = !!(f.busca || f.arquiteto || f.tipo || f.situacao);
     $('btnLimparFiltros').style.display = filtrando ? 'inline-flex' : 'none';
-    const lista = projetos.filter((p) => passaNoFiltro(p, f));
-    $('dashResumo').textContent = projetos.length ? `${lista.length} de ${projetos.length} ${projetos.length === 1 ? 'projeto' : 'projetos'}` : '';
+    desenharAbas();
+    const daAba = projetos.filter((p) => !!p.arquivado === vendoArquivados);
+    const lista = daAba.filter((p) => passaNoFiltro(p, f));
+    $('dashResumo').textContent = projetos.length ? `${lista.length} de ${daAba.length} ${daAba.length === 1 ? 'projeto' : 'projetos'}` : '';
     if (!projetos.length) { $('dashLista').innerHTML = '<div class="vazio-galeria">Ainda não há projetos com Pasta do Cliente. Crie a Pasta do Cliente de um projeto no RENDERIA e ele aparece aqui.</div>'; return; }
     if (!lista.length) { $('dashLista').innerHTML = '<div class="vazio-galeria">Nenhum projeto com esses filtros.</div>'; return; }
     const recolhidos = lerRecolhidos();

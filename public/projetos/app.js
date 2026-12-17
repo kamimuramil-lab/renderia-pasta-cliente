@@ -77,6 +77,7 @@ async function carregarBasico() {
   const a = modelo.ajustes || {};
   QUEM = a.quem || { executivo: '', adm: '' };
   Object.assign(STATUS, a.status || {}); Object.assign(CORES, a.cores || {});
+  if (STATUS.entregue === 'Entregue cliente') STATUS.entregue = 'Entregue / Cliente'; // o nome de antes, que ficou salvo nos ajustes
   AJUSTES_SALVOS = JSON.stringify([STATUS, CORES]);
   pintarStatus();
 }
@@ -142,16 +143,24 @@ async function comecarTarefas() {
 }
 
 // ---------------- "Minhas tarefas": o que é da pessoa em todos os projetos
+let PASSO = 0;            // cada troca de tela: o que chegar atrasado de uma troca anterior não entra
+let MINHAS_DE_ANTES = null; // a lista como estava, para voltar na hora
+function listaDeMinhas(projetos) {
+  PROJETOS = MINHAS_DE_ANTES = projetos;
+  MEUS_PROJETOS = PROJETOS.filter((p) => !p.pessoal && p.pessoas.includes(EU)).map((p) => ({ id: p.sid, nome: p.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
 async function abrirMinhas() {
+  const vez = ++PASSO, deProjeto = TELA === 'projeto' && ATUAL ? ATUAL : null;
   await sairDoProjeto();
+  // saindo de um projeto: a lista volta na hora (com o projeto visto já como ficou); o que os outros mudaram chega em seguida
+  if (deProjeto && MINHAS_DE_ANTES && vez === PASSO) { listaDeMinhas(MINHAS_DE_ANTES.map((p) => (p.sid === deProjeto.P.sid ? deProjeto.P : p))); TELA = 'minhas'; desenhar(); }
   try {
-    await carregarBasico();
-    const r = await api('GET', '/api/app/projetos-minhas');
-    PROJETOS = r.docs.map((d) => montar(d).P);
-    MEUS_PROJETOS = PROJETOS.filter((p) => !p.pessoal && p.pessoas.includes(EU)).map((p) => ({ id: p.sid, nome: p.nome })).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-    LIXO = ADMIN ? (await api('GET', '/api/app/projetos/lixeira')).projetos : null;
-    TELA = 'minhas'; desenhar();
-  } catch (e) { tratarErro(e); }
+    const [, r] = await Promise.all([carregarBasico(), api('GET', '/api/app/projetos-minhas')]);
+    const lixo = ADMIN ? (await api('GET', '/api/app/projetos/lixeira')).projetos : null;
+    if (vez !== PASSO) return; // a pessoa já foi para outro lugar
+    listaDeMinhas(r.docs.map((d) => montar(d).P));
+    LIXO = lixo; TELA = 'minhas'; desenhar();
+  } catch (e) { if (vez === PASSO) tratarErro(e); }
 }
 async function irAoProjeto(id, numero) {
   await abrirProjeto(id);
@@ -252,6 +261,7 @@ function mostrarProjeto(doc) {
   desenhar(); window.scrollTo(0, 0);
 }
 async function abrirProjeto(id) {
+  PASSO++;
   try { mostrarProjeto((await api('GET', '/api/app/projetos/' + encodeURIComponent(id))).projeto); }
   catch (e) { tratarErro(e); }
 }

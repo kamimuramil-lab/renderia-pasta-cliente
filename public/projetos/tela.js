@@ -23,7 +23,7 @@ let abaCli = 'andamento', fundoCartao = null, cartaoDe = null;
 const recem = new Set(), avisados = new Set();
 // os mesmos status e cores do Monday
 const STATUS = {
-  np: 'Não programado', afazer: 'A fazer', andamento: 'Em andamento', parado: 'Parado', entregue: 'Entregue cliente', feito: 'Concluído'
+  np: 'Não programado', afazer: 'A fazer', andamento: 'Em andamento', parado: 'Parado', entregue: 'Entregue / Cliente', feito: 'Concluído'
 };
 const stTarefa = (t) => t.feita ? 'feito' : (STATUS[t.status] && !(t.status === 'np' && t.prazo) && t.status) || (naoProg(t) || t.sem ? 'np' : 'afazer'); // status apagado em outro projeto volta ao automático
 // a tarefa mãe calcula o status pelas filhas; dá para escolher outro à mão
@@ -243,7 +243,7 @@ function repetir(t) {
 function textoRep(t) {
   if (!t.repete) return '';
   const r = regraRep(t);
-  let s = t.repete === 'dia' && !P.uteis ? 'todo dia' : REPETE[t.repete].toLowerCase();
+  let s = t.repete === 'dia' && P && !P.uteis ? 'todo dia' : REPETE[t.repete].toLowerCase();
   if (t.repete === 'custom') {
     s = r.cada > 1 ? `a cada ${r.cada} ${UNID[r.un][1]}` : { dia: 'todo dia', semana: 'toda semana', mes: 'todo mês', ano: 'todo ano' }[r.un];
   }
@@ -280,7 +280,7 @@ function abrirRelogio(t) {
   const repetirHtml = sem ? `<p class="dim">${sem}</p>` : `
     <fieldset><legend>Repetir</legend>
       ${mae ? `<small class="dim" id="relNaMae">A 1ª vez é em ${data ? fmt(deIso(data)) : 'hoje'} e repete enquanto durar a tarefa mãe (até ${fmt(mae.teto)}).</small>` : ''}
-      <select id="relRep" aria-label="Repetir">${Object.keys(REPETE).map((v) => op(v, v === 'dia' && !P.uteis ? 'Todo dia' : REPETE[v], t.repete || '')).join('')}</select>
+      <select id="relRep" aria-label="Repetir">${Object.keys(REPETE).map((v) => op(v, v === 'dia' && P && !P.uteis ? 'Todo dia' : REPETE[v], t.repete || '')).join('')}</select>
       <div id="relCustom" class="rel-l">a cada <input type="number" id="relCada" min="1" max="99" value="${r.cada || 1}" aria-label="De quanto em quanto"><select id="relUn" aria-label="Unidade">${Object.entries(UNID).map(([v, n]) => op(v, n[1], r.un || 'semana')).join('')}</select></div>
       <div id="relDias" class="rel-dias" role="group" aria-label="Dias da semana"><span class="dim">Em quais dias:</span>${SEMANA.slice(1, 8).map((n, i) => `<label><input type="checkbox" value="${i + 1}" ${dias.includes(i + 1) ? 'checked' : ''}><span>${n}</span></label>`).join('')}</div></fieldset>
     <fieldset id="relFim"><legend>Termina em</legend>
@@ -289,12 +289,12 @@ function abrirRelogio(t) {
       <label class="rel-r"><input type="radio" name="relFim" value="vezes" ${fim('vezes')}> Após <input type="number" id="relVezes" min="2" max="200" value="${r.vezes || 10}" aria-label="Quantas vezes"> vezes</label></fieldset>`;
   fecharPop(); fecharMenuStatus();
   dialogo.innerHTML = `<div class="veu" role="dialog" aria-modal="true" aria-label="Horário e repetição"><div class="caixa rel">
-    <h2>Horário e repetição</h2><p class="dim">${esc(nomeLig(t))} · ${umDia ? (data ? `dia ${fmt(deIso(data))}` : 'sem data (se repetir, começa hoje)') : periodo(vai.ini, vai.fim)}</p>
+    <h2>Horário e repetição</h2><p class="dim">${t.lote ? `${esc(t.nome)} · o que ficar em branco não muda` : `${esc(nomeLig(t))} · ${umDia ? (data ? `dia ${fmt(deIso(data))}` : 'sem data (se repetir, começa hoje)') : periodo(vai.ini, vai.fim)}`}</p>
     <fieldset><legend>Horário</legend><div class="rel-l"><input type="time" id="relDe" value="${t.hora?.de || ''}" aria-label="Começa às"><span>até</span><input type="time" id="relAte" value="${t.hora?.ate || ''}" aria-label="Termina às"></div>
       <small class="dim">Em branco é o dia inteiro.${umDia ? '' : ' Ela dura vários dias: para uma reunião, deixe o início e o fim no mesmo dia.'}</small></fieldset>
     ${repetirHtml}
     <p id="relResumo" class="rel-resumo" aria-live="polite"></p><p id="relErro" class="rel-erro" role="alert"></p>
-    <div class="botoes">${resumoRel(t) ? '<button class="rel-tirar" data-rel="tirar">Tirar horário e repetição</button>' : ''}<button data-ac="nao">Cancelar</button><button class="pri" data-rel="ok">Concluir</button></div></div></div>`;
+    <div class="botoes">${resumoRel(t) || t.lote ? '<button class="rel-tirar" data-rel="tirar">Tirar horário e repetição</button>' : ''}<button data-ac="nao">Cancelar</button><button class="pri" data-rel="ok">Concluir</button></div></div></div>`;
   ajustarRel();
 }
 function lerRel() {
@@ -318,33 +318,43 @@ function ajustarRel() {
   $('#relErro').textContent = '';
 }
 ['input', 'change'].forEach((tipo) => document.addEventListener(tipo, (ev) => { if (ev.target.closest?.('.caixa.rel')) ajustarRel(); }));
+// a repetição escolhida não cabe na tarefa mãe: devolve o porquê
+function semLugarNaMae(t, v) {
+  const mae = !t.ehEtapa && t.etapa !== null && P.etapas[t.etapa].prog ? P.etapas[t.etapa] : null;
+  return mae && v.rep?.dias?.length && serie({ ...t, repete: v.repete, rep: v.rep, ancora: dataDoRel(t) || iso(HOJE) }).next().value > mae.teto ? `A tarefa mãe termina em ${fmt(mae.teto)}, antes do primeiro desses dias.` : '';
+}
+// põe o horário e a repetição (já conferidos) numa tarefa
+function aplicarRel(t, v) {
+  const primeira = dataDoRel(t) || iso(HOJE), antes = { repete: t.repete, feita: t.feita };
+  t.hora = v.hora;
+  if (motivoSemRep(t)) return;
+  t.repete = v.repete; t.rep = v.rep;
+  if (!t.repete) return;
+  const marcados = porSemana(t.repete, t.rep?.un) && t.rep?.dias?.length;
+  const noDia = (de) => (marcados ? iso(serie({ ...t, ancora: de }).next().value) : de);
+  if (t.etapa === null) { t.prazo = noDia(t.prazo || iso(HOJE)); t.ancora = t.prazo; }
+  else {
+    const vez = noDia(primeira);
+    // quem repete é coisa de um dia só
+    if ((!antes.repete || vez !== primeira) && P.etapas[t.etapa].prog) guardar(t, deIso(vez), deIso(vez));
+    t.ancora = vez;
+  }
+  if (!antes.repete && t.feita) mudarFeita(t, false);
+}
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('[data-rel]'); if (!b || !relT) return;
   const t = relT, primeira = dataDoRel(t) || iso(HOJE), antes = { hora: t.hora, repete: t.repete, rep: t.rep, ancora: t.ancora, prazo: t.prazo, ini: t.ini, di: t.di, df: t.df, sem: t.sem, feita: t.feita };
+  if (b.dataset.rel === 'tirar' && t.lote) { dialogo.innerHTML = ''; relT = null; return void horarioEmLote(null); }
   if (b.dataset.rel === 'tirar') { t.hora = null; if (!t.aniv) { t.repete = ''; t.rep = null; } }
   else {
     const v = lerRel(), erro = !$('#relDe').value && $('#relAte').value ? 'Diga a hora em que começa.'
       : v.hora && v.hora.ate && v.hora.ate <= v.hora.de ? 'O fim precisa ser depois do começo.'
       : v.rep && v.rep.fim === 'data' && !v.rep.ate ? 'Escolha a data em que a repetição termina.' : '';
     if (erro) { $('#relErro').textContent = erro; return; }
-    const mae = !t.ehEtapa && t.etapa !== null && P.etapas[t.etapa].prog ? P.etapas[t.etapa] : null;
-    if (mae && v.rep?.dias?.length && serie({ ...t, repete: v.repete, rep: v.rep, ancora: primeira }).next().value > mae.teto) { $('#relErro').textContent = `A tarefa mãe termina em ${fmt(mae.teto)}, antes do primeiro desses dias.`; return; }
-    t.hora = v.hora;
-    if (!motivoSemRep(t)) {
-      t.repete = v.repete; t.rep = v.rep;
-      if (t.repete) {
-        const marcados = porSemana(t.repete, t.rep?.un) && t.rep?.dias?.length;
-        const noDia = (de) => (marcados ? iso(serie({ ...t, ancora: de }).next().value) : de);
-        if (t.etapa === null) { t.prazo = noDia(t.prazo || iso(HOJE)); t.ancora = t.prazo; }
-        else {
-          const vez = noDia(primeira);
-          // quem repete é coisa de um dia só
-          if ((!antes.repete || vez !== primeira) && P.etapas[t.etapa].prog) guardar(t, deIso(vez), deIso(vez));
-          t.ancora = vez;
-        }
-        if (!antes.repete && t.feita) mudarFeita(t, false);
-      }
-    }
+    if (t.lote) { dialogo.innerHTML = ''; relT = null; return void horarioEmLote(v); }
+    const falta = semLugarNaMae(t, v);
+    if (falta) { $('#relErro').textContent = falta; return; }
+    aplicarRel(t, v);
   }
   const s = resumoRel(t), eraFeita = antes.feita;
   dialogo.innerHTML = ''; relT = null;
@@ -1388,7 +1398,7 @@ function baseDoExemplo(p, quando) {
 let abaGav = 'tarefa', abaDe = null;
 function entregasDe(t) {
   const { acoes } = avisos(t);
-  if (!t.cliente || !t.cliente.length) return `<div class="g-par"><p class="dim">Nenhuma entrega ainda. Cada vez que o status vira "Entregue cliente", ela aparece aqui, com a data em que foi e a que voltou.</p>
+  if (!t.cliente || !t.cliente.length) return `<div class="g-par"><p class="dim">Nenhuma entrega ainda. Cada vez que o status vira "Entregue / Cliente", ela aparece aqui, com a data em que foi e a que voltou.</p>
     ${t.feita ? '' : `<div><button class="peq pri" data-entregar="${t.id}">Entregar ao cliente agora</button></div>`}</div>`;
   const r = rodadaAberta(t);
   return `<div class="g-par">${r ? `<div class="avisos"><p class="av-lin cliente">${iconeNivel('cliente')}<span>${esc(comCliente(t).txt)}. O seu prazo está parado.</span></p><div>${acoes}</div></div>` : t.feita ? '' : `<div><button class="peq" data-entregar="${t.id}">Entregar de novo ao cliente</button></div>`}${secaoTempo(t)}</div>`;

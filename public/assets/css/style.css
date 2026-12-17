@@ -903,6 +903,10 @@ body.visual-novo .btn-tema{ display:flex; }
 .dash-espaco.aviso .dash-espaco-barra > span{ background:#d9a400; }
 .dash-espaco.alerta .dash-espaco-barra > span, .dash-espaco.cheio .dash-espaco-barra > span{ background:#c62828; }
 .dash-espaco-aviso{ color:var(--text); font-weight:600; }
+.dash-abas{ display:flex; gap:4px; width:max-content; max-width:100%; margin-bottom:12px; padding:3px; border:1px solid var(--line); border-radius:999px; }
+.dash-abas button{ border:0; border-radius:999px; padding:8px 16px; background:transparent; color:var(--text-dim); font-family:inherit; font-size:14px; cursor:pointer; }
+.dash-abas button[aria-pressed="true"]{ background:var(--bg-elev-2); color:var(--text); font-weight:600; }
+.dash-abas b{ margin-left:4px; font-weight:600; }
 .dash-resumo{ font-size:14px; color:var(--text-dim); margin:0 4px 6px; min-height:20px; }
 .dash-grupo{ margin-top:22px; }
 .dash-grupo h2{ font-size:14px; text-transform:uppercase; letter-spacing:.08em; color:var(--text-dim); margin-bottom:12px; }

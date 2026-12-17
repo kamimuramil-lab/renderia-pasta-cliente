@@ -134,6 +134,96 @@ const campo = (w, id, k) => { const d = w.doc(), x = d.tarefas.find((y) => y.id 
   assert.strictEqual(loja().tarefas.find((x) => /gesseiro/.test(x.nome)).status, '');
   assert.strictEqual(c.ev('LOTE'), null); assert.strictEqual(c.ev('loteIndo'), false);
   ok('sem internet nada muda e a tela não trava');
+
+  // ---------------- ordem dos botões, todos os status, comentário, ligação, horário e excluir
+  w = novo(3, 3, (d) => { d.inicio = '2026-12-14'; }); c = await w.abrir(w.tkA, HOJE);
+  c.ev('globalThis.__desf = null; desfazer = ((base) => (txt, fn) => { if (!LOTE) globalThis.__desf = { txt, fn }; base(txt, fn); })(desfazer)');
+  const clique = async (dados) => { c.ouvintes.click.forEach((f) => f({ target: { closest: (s) => (s === '[data-lote]' && dados.lote) || (s === '[data-lote-painel]' && dados.lotePainel) ? { dataset: dados } : null } })); await c.espera(80); };
+  const campos = {}; c.ev('globalThis.__campos = {}');
+  c.ctx.document.getElementById = (id) => (id in c.ctx.__campos ? { value: c.ctx.__campos[id] } : null);
+  const escrever = (o) => { c.ctx.__campos = o; };
+  await marcar(c, [t('t0_0'), t('t0_1')]);
+  const barra = c.ev('caixaLote.innerHTML'), ondeEsta = (x) => barra.indexOf(x);
+  const ordem = ['data-lote-painel="quem"', 'data-lote-painel="data"', 'data-lote-painel="status"', 'data-lote-painel="coment"', 'data-lote-painel="liga"', 'data-lote="horario"', 'data-lote-painel="nome"', 'data-lote="concluir"', 'data-lote="excluir"'].map(ondeEsta);
+  assert.ok(ordem.every((x) => x >= 0) && ordem.join() === [...ordem].sort((a, b) => a - b).join(), ordem.join());
+  ok('a barra segue a ordem da tarefa: responsável, datas, status, e depois o resto');
+
+  // comentário nas duas, e desfazer tira só o que o lote pôs
+  c.ev(`comentar(${t('t0_0')}, 'já estava', [], EU, new Date())`); await c.ev('gravar()');
+  escrever({ loteTexto: 'Cliente pediu para esperar' }); await clique({ lote: 'coment' }); await c.ev('gravar()');
+  const textos = (x) => campo(w, x, 'comentarios').map((m) => m.texto);
+  assert.deepStrictEqual([textos('t0_0'), textos('t0_1'), textos('t0_2')], [['já estava', 'Cliente pediu para esperar'], ['Cliente pediu para esperar'], []]);
+  await c.ev('__desf.fn()'); await c.ev('gravar()');
+  assert.deepStrictEqual([textos('t0_0'), textos('t0_1')], [['já estava'], []]);
+  ok('o mesmo comentário em todas as marcadas; "Desfazer" tira só ele');
+
+  // ligação: as duas começam depois de outra, e tirar
+  const sid = (n) => { const x = c.ev(`P.tarefas.find((y) => y.id === ${n}).sid`); return x; };
+  const num = (s) => c.ev(`${t(s)}.id`);
+  await marcar(c, [t('t1_0'), t('t1_1')]);
+  escrever({ loteAntes: String(num('t0_0')) }); await clique({ lote: 'antes' }); await c.ev('gravar()');
+  assert.deepStrictEqual(['t1_0', 't1_1'].map((x) => Object.keys(campo(w, x, 'ligacoes'))), [['t0_0'], ['t0_0']]);
+  await marcar(c, [t('t1_0'), t('t1_1')]);
+  await clique({ lote: 'desligar' }); await c.ev('gravar()');
+  assert.deepStrictEqual(['t1_0', 't1_1'].map((x) => Object.keys(campo(w, x, 'ligacoes'))), [[], []]);
+  await c.ev('__desf.fn()'); await c.ev('gravar()');
+  assert.deepStrictEqual(['t1_0', 't1_1'].map((x) => Object.keys(campo(w, x, 'ligacoes'))), [['t0_0'], ['t0_0']]);
+  ok('antecessora em lote, tirar as ligações e desfazer');
+  await marcar(c, [t('t0_1'), t('t0_2')]);
+  escrever({ loteDepois: String(num('t2_0')) }); await clique({ lote: 'depois' }); await c.ev('gravar()');
+  assert.deepStrictEqual(Object.keys(campo(w, 't2_0', 'ligacoes')).sort(), ['t0_1', 't0_2']);
+  await c.ev('__desf.fn()'); await c.ev('gravar()');
+  assert.deepStrictEqual(Object.keys(campo(w, 't2_0', 'ligacoes')), []);
+  ok('sucessora: a outra passa a esperar as marcadas; desfazer tira');
+
+  // horário e repetição
+  await marcar(c, [t('t2_1'), t('t2_2')]);
+  await clique({ lote: 'horario' });
+  assert.ok(/Horário e repetição/.test(c.els['#dialogo'].innerHTML) && /o que ficar em branco não muda/.test(c.els['#dialogo'].innerHTML), c.avisos.join());
+  c.ev(`relT = null; dialogo.innerHTML = ''; horarioEmLote({ hora: { de: '09:00', ate: '10:00' }, repete: '', rep: null })`); await c.espera(80); await c.ev('gravar()');
+  assert.deepStrictEqual(['t2_1', 't2_2'].map((x) => campo(w, x, 'hora')), [{ de: '09:00', ate: '10:00' }, { de: '09:00', ate: '10:00' }]);
+  await c.ev('__desf.fn()'); await c.ev('gravar()');
+  assert.deepStrictEqual(['t2_1', 't2_2'].map((x) => campo(w, x, 'hora')), [null, null]);
+  ok('horário em lote, e desfazer');
+
+  // status: parado e entregue em quem não tem data; concluir a mãe com tarefas em aberto
+  await c.ev(`${t('t2_1')}.sem = true; gravar()`);
+  await marcar(c, [t('t2_1'), t('t2_2')]);
+  await c.ev(`rodarLote((x) => passosDeStatus(x, 'entregue', HOJE_ISO), HOJE_ISO)`.replace(/HOJE_ISO/g, "'" + HOJE + "'")); await c.ev('gravar()');
+  assert.deepStrictEqual(['t2_1', 't2_2'].map((x) => campo(w, x, 'status')), ['entregue', 'entregue']);
+  ok('entregue / cliente também em quem não tinha data (ganha a do dia escolhido)');
+  await marcar(c, [e('e2')]);
+  await c.ev(`rodarLote((x) => passosDeStatus(x, 'feito', '${HOJE}'), '${HOJE}', { mae: 'mae' })`); await c.ev('gravar()');
+  assert.strictEqual(campo(w, 'e2', 'status'), 'feito');
+  assert.ok(['t2_0', 't2_1', 't2_2'].every((x) => !campo(w, x, 'feita')), 'só a mãe');
+  await c.ev('__desf.fn()'); await c.ev('gravar()');
+  await marcar(c, [e('e2')]);
+  await c.ev(`rodarLote((x) => passosDeStatus(x, 'feito', '${HOJE}'), '${HOJE}', { mae: 'tudo' })`); await c.ev('gravar()');
+  assert.ok(['t2_0', 't2_1', 't2_2'].every((x) => campo(w, x, 'feita')), 'tudo junto');
+  ok('tarefa mãe com coisa em aberto: conclui só ela ou tudo junto, como a pessoa escolher');
+
+  // excluir
+  await marcar(c, [t('t0_0'), t('t0_1')]);
+  await clique({ lote: 'excluir' });
+  assert.ok(/Excluir 2 tarefas\?/.test(c.els['#dialogo'].innerHTML), c.els['#dialogo'].innerHTML.slice(0, 200));
+  c.ouvintes.click.forEach((f) => f({ target: { closest: (s) => (s === '[data-ac]' || s === 'button[data-ac]' || /data-ac/.test(s) ? { dataset: { ac: 'sim' } } : null) } })); await c.espera(120); await c.ev('gravar()');
+  assert.deepStrictEqual(['t0_0', 't0_1', 't0_2'].map((x) => !!(w.doc().tarefas.find((y) => y.id === x) || {}).removida), [true, true, false]);
+  await c.ev('__desf.fn()'); await c.ev('gravar()');
+  assert.deepStrictEqual(['t0_0', 't0_1'].map((x) => !!campo(w, x, 'removida')), [false, false]);
+  ok('excluir várias, com confirmação; quem é admin desfaz');
+
+  // ---------------- entrou num projeto por "Minhas tarefas" e pediu para voltar: a lista aparece na hora, mesmo com o servidor demorando
+  w = novo(2, 2, (d) => { d.etapas.forEach((x) => { x.resps = [d.responsavel]; }); }); c = await w.abrir(w.tkA, HOJE, ''); await c.espera(60);
+  assert.strictEqual(c.ev('TELA'), 'minhas');
+  await c.ev('abrirProjeto("pj_teste1")'); assert.strictEqual(c.ev('TELA'), 'projeto');
+  let soltar; const presa = new Promise((r) => { soltar = r; });
+  c.red.ida = async (m, u) => { if (u.includes('projetos-minhas')) await presa; };
+  c.ev('window.rkAtualizar()'); await c.espera(80);
+  assert.strictEqual(c.ev('TELA'), 'minhas', 'voltou sem esperar o servidor');
+  assert.ok(c.ev('PROJETOS.length') >= 1 && /Tar 0\.0/.test(c.els['#tela'].innerHTML));
+  soltar(); c.red.ida = null; await c.espera(80);
+  assert.strictEqual(c.ev('TELA'), 'minhas');
+  ok('voltar para "Minhas tarefas" é na hora; o que os outros mudaram chega em seguida');
   console.log('\nTUDO CERTO');
   process.exit(0);
 })().catch((err) => { console.error('FALHOU', err); process.exit(1); });
