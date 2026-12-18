@@ -21,15 +21,17 @@
   const ICONE = { aberto: '○', andamento: '◐', concluido: '✓' };
   const NOME = { aberto: 'Em aberto', andamento: 'Em andamento', concluido: 'Concluída' };
   const CORES = ['amarelo', 'azul', 'verde', 'rosa', 'cinza'];
-  const LIM = { notas: 100, itens: 80 };
+  const LIM = { notas: 100, itens: 80, fotos: 12, lado: 2000 };
+  const fmt = window.TextoFormatado;
 
-  const ui = { notas: null, editadas: new Set(), removidas: new Map(), salvando: false, timer: null, retry: null, recolhidas: new Set(), esconder: false };
+  const ui = { notas: null, editadas: new Set(), removidas: new Map(), salvando: false, timer: null, retry: null, editando: null, esconder: false, urls: {} };
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const novoId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const pendentes = (n) => n.itens.filter((i) => i.status !== 'concluido').length;
-  const concluida = (n) => !!n.feita || (n.itens.length > 0 && pendentes(n) === 0);
+  const concluida = (n) => !!n.feita; // só o "Concluir" conclui: marcar todos os itens do check-list não
+  const vazia = (n) => !String(n.titulo || '').trim() && !String(n.texto || '').trim() && !n.itens.some((i) => i.texto.trim()) && !(n.fotos || []).length;
   const atrasada = (n) => !!n.prazo && !concluida(n) && n.prazo < hoje();
   const dataBR = (iso) => String(iso || '').slice(0, 10).split('-').reverse().join('/');
   const diaDe = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR'); };
@@ -86,7 +88,6 @@
       cabecalhoPdf = { nomeProjeto: r.nomeProjeto, nomeEscritorio: r.nomeEscritorio, cliente: r.ficha };
       if (r.nomeProjeto && $('linkVoltar').textContent === '‹ Projeto') $('linkVoltar').textContent = '‹ ' + r.nomeProjeto;
       document.title = `${r.nomeProjeto || 'Projeto'} — Notas`;
-      if (!ui.notas) (r.notas || []).forEach((n) => { if (concluida(n)) ui.recolhidas.add(n.id); });
       ui.notas = (r.notas || []).map((n) => Object.assign({ cor: '', itens: [], aba: '' }, n));
       ui.editadas.clear(); ui.removidas.clear();
       const temPendente = aplicarPendenteGuardado();
@@ -160,45 +161,49 @@
   }
 
   // ---------------------------------------------------------------- desenho
-  function htmlNota(n) {
-    const rec = ui.recolhidas.has(n.id);
-    const pend = pendentes(n);
-    const resumo = n.itens.length ? (pend ? `${pend} de ${n.itens.length} em aberto` : 'Tudo concluído') : (n.feita ? 'Concluída' : '');
-    const livre = rec ? '' : `<textarea class="nt-livre" rows="2" data-livre maxlength="8000" placeholder="Escreva aqui…" aria-label="Texto da nota">${esc(n.texto || '')}</textarea>`;
-    const itens = rec ? '' : `<ul class="nt-itens">${n.itens.map((i) => `
-      <li class="nt-item st-${i.status}" data-item="${esc(i.id)}">
-        <button type="button" class="nt-st" data-st="${esc(i.id)}" aria-label="Status: ${NOME[i.status]} (toque para mudar)">${ICONE[i.status]}</button>
-        <textarea rows="1" data-texto="${esc(i.id)}" maxlength="2000" placeholder="Anotação" aria-label="Anotação">${esc(i.texto)}</textarea>
-        <button type="button" class="nt-x" data-tirar="${esc(i.id)}" aria-label="Tirar anotação">✕</button>
-      </li>`).join('')}</ul>
+  const quando = (iso) => { const d = new Date(iso || ''); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); };
+  const peDa = (n) => {
+    const quem = n.autor && n.autor.nome ? n.autor.nome.split(' ')[0] : '';
+    return `<div class="nt-pe"><span>${esc([quem, quando(n.criadaEm) || dataBR(n.data), n.aba ? nomeSetor(setorDe(n.aba)) : ''].filter(Boolean).join(' · '))}</span>${n.prazo ? `<span class="${atrasada(n) ? 'nt-atraso' : ''}">Prazo ${esc(dataBR(n.prazo))}${atrasada(n) ? ' · ATRASADA' : ''}</span>` : ''}</div>`;
+  };
+  const botaoConcluir = (n) => `<button type="button" class="botao nt-concluir" data-concluir>${n.feita ? 'REABRIR' : 'CONCLUIR'}</button>`;
+  function htmlFotos(n, comTirar) {
+    const l = (n.fotos || []).filter((k) => ui.urls[k]);
+    return l.length ? `<div class="nt-fotos">${l.map((k) => `<span class="nt-foto"><a href="${esc(ui.urls[k])}" target="_blank" rel="noopener"><img src="${esc(ui.urls[k])}" alt="Foto da nota" loading="lazy"></a>${comTirar ? `<button type="button" data-foto-tirar="${esc(k)}" aria-label="Tirar foto">✕</button>` : ''}</span>`).join('')}</div>` : '';
+  }
+  const bolinha = (i) => `<button type="button" class="nt-st" data-st="${esc(i.id)}" aria-label="Status: ${NOME[i.status]} (toque para mudar)">${ICONE[i.status]}</button>`;
+  const moldura = (n, classe, miolo) => `<article class="nt-nota cor-${esc(n.cor || 'nenhuma')}${concluida(n) ? ' concluida' : ''}${atrasada(n) ? ' atrasada' : ''} ${classe}" data-nota="${esc(n.id)}">${miolo}</article>`;
+  // fechada (depois do OK): só para ler; tocar no texto abre para mexer
+  function htmlFechada(n) {
+    const texto = String(n.texto || '');
+    return moldura(n, 'fechada', `
+      ${n.titulo ? `<div class="nt-titulo-lido" data-editar>${esc(n.titulo)}</div>` : ''}
+      ${texto.trim() || (!n.titulo && !n.itens.length) ? `<div class="nt-lido" data-editar>${texto.trim() ? (fmt ? fmt.html(texto) : esc(texto)) : '<span class="nt-nada">Toque para escrever</span>'}</div>` : ''}
+      ${htmlFotos(n, false)}
+      ${n.itens.length ? `<ul class="nt-itens">${n.itens.map((i) => `<li class="nt-item st-${i.status}">${bolinha(i)}<span class="nt-item-lido" data-editar>${fmt ? fmt.html(i.texto) : esc(i.texto)}</span></li>`).join('')}</ul>` : ''}
+      ${peDa(n)}
+      <div class="nt-fim">${botaoConcluir(n)}<button type="button" class="botao" data-editar>Editar</button></div>`);
+  }
+  function htmlEditando(n) {
+    return moldura(n, 'editando', `
+      ${n.titulo ? `<input type="text" class="nt-titulo" data-titulo maxlength="120" value="${esc(n.titulo)}" aria-label="Título">` : ''}
+      <textarea class="nt-livre" rows="3" data-livre maxlength="8000" placeholder="Escreva aqui…" aria-label="Texto da nota">${esc(n.texto || '')}</textarea>
+      ${htmlFotos(n, true)}
+      ${n.itens.length ? `<ul class="nt-itens">${n.itens.map((i) => `<li class="nt-item st-${i.status}" data-item="${esc(i.id)}">${bolinha(i)}<textarea rows="1" data-texto="${esc(i.id)}" maxlength="2000" placeholder="Item" aria-label="Item do check-list">${esc(i.texto)}</textarea><button type="button" class="nt-x" data-tirar="${esc(i.id)}" aria-label="Tirar item">✕</button></li>`).join('')}</ul>` : ''}
       <div class="nt-acoes">
-        <button type="button" class="botao" data-add>＋ Anotação</button>
-        <div class="nt-cores">${CORES.map((c) => `<button type="button" class="nt-cor${n.cor === c ? ' on' : ''}" data-cor="${c}" aria-label="Cor ${c}"></button>`).join('')}</div>
+        <button type="button" class="botao" data-foto="camera">Tirar foto</button>
+        <button type="button" class="botao" data-foto="galeria">Carregar</button>
+        <button type="button" class="botao" data-add>+ Check-list</button>
       </div>
-      <div class="nt-acoes"><button type="button" class="botao botao-discreto nt-apagar" data-apagar>Excluir nota</button></div>`;
-    return `<article class="nt-nota cor-${esc(n.cor || 'nenhuma')}${concluida(n) ? ' concluida' : ''}${atrasada(n) ? ' atrasada' : ''}" data-nota="${esc(n.id)}">
-      <div class="nt-cab">
-        <button type="button" class="nt-rec" data-rec aria-label="${rec ? 'Abrir' : 'Recolher'} a nota">${rec ? '▸' : '▾'}</button>
-        <input type="text" class="nt-titulo" data-titulo maxlength="120" placeholder="Título da nota" value="${esc(n.titulo)}" aria-label="Título">
-      </div>
+      <div class="nt-acoes"><div class="nt-cores">${CORES.map((c) => `<button type="button" class="nt-cor${n.cor === c ? ' on' : ''}" data-cor="${c}" aria-label="Cor ${c}"></button>`).join('')}</div></div>
       <div class="nt-info">
-        <span>Criada em ${esc(diaDe(n.criadaEm) || dataBR(n.data))}</span>
         <label class="nt-prazo">Prazo <input type="date" data-prazo value="${esc(n.prazo || '')}"></label>
-        ${atrasada(n) ? '<strong class="nt-atraso">ATRASADA</strong>' : ''}
-        <label class="nt-feita"><input type="checkbox" data-feita ${n.feita ? 'checked' : ''}> Concluída</label>
         <select class="nt-nota-setor" data-setor aria-label="Setor da nota">${SETORES.map(([id, nome]) => `<option value="${id}"${id === setorDe(n.aba) ? ' selected' : ''}>${esc(nome)}</option>`).join('')}${!n.aba ? '<option value="" selected>Todos os setores</option>' : ''}</select>
-        <span>${esc(resumo)}</span>
       </div>
-      ${livre}
-      ${rec ? '' : htmlFotos(n)}
-      ${itens}
-    </article>`;
+      <div class="nt-fim">${botaoConcluir(n)}<button type="button" class="botao botao-principal" data-ok>OK</button></div>
+      <button type="button" class="botao botao-discreto nt-apagar" data-apagar>Excluir nota</button>`);
   }
-  // fotos anexadas no programa (aqui só se vê; tocar abre em tamanho cheio)
-  function htmlFotos(n) {
-    const l = (n.fotos || []).filter((k) => (ui.urls || {})[k]);
-    return l.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:8px 0;">${l.map((k) => `<a href="${esc(ui.urls[k])}" target="_blank" rel="noopener"><img src="${esc(ui.urls[k])}" alt="Foto da nota" loading="lazy" style="display:block;width:96px;height:96px;object-fit:cover;border-radius:8px;"></a>`).join('')}</div>` : '';
-  }
+  const htmlNota = (n) => (ui.editando === n.id ? htmlEditando(n) : htmlFechada(n));
   function visiveis() {
     const setor = setorEscolhido();
     return ui.notas.filter((n) => (!setor || !n.aba || setorDe(n.aba) === setor) && !(ui.esconder && concluida(n)));
@@ -221,6 +226,7 @@
       : `<p class="nt-vazio">${ui.notas.length ? `Nenhuma nota${setor ? ' em ' + esc(nomeSetor(setor)) : ''} aqui.` : 'Nenhuma nota ainda.'}<br>Toque em "Nova nota" para começar.</p>`;
     if (fora > 0 && lista.length) $('listaNotas').insertAdjacentHTML('beforeend', `<p class="dica nt-vazio">${fora} ${fora === 1 ? 'nota escondida' : 'notas escondidas'} (outro setor ou concluídas).</p>`);
     $('listaNotas').querySelectorAll('textarea').forEach(autoAltura);
+    if (fmt) fmt.atualizar($('listaNotas'), '.nt-item textarea');
     if (foco) {
       const cartao = $('listaNotas').querySelector(`[data-nota="${CSS.escape(foco.nota)}"]`);
       const el = cartao && (foco.livre ? cartao.querySelector('[data-livre]') : foco.titulo ? cartao.querySelector('[data-titulo]') : foco.texto ? cartao.querySelector(`[data-texto="${CSS.escape(foco.texto)}"]`) : null);
@@ -235,20 +241,70 @@
     if (!ui.notas) return;
     if (ui.notas.length >= LIM.notas) { avisar(`Este projeto já tem o máximo de ${LIM.notas} notas.`); return; }
     const agora = new Date().toISOString();
-    const n = { id: novoId('nt_'), titulo: '', data: hoje(), cor: 'amarelo', aba: setorEscolhido() || 'geral', itens: [], criadaEm: agora, atualizadaEm: agora };
-    n.itens.push({ id: novoId('ni_'), texto: '', status: 'aberto' });
+    const n = { id: novoId('nt_'), titulo: '', texto: '', data: hoje(), cor: '', aba: setorEscolhido() || 'geral', itens: [], fotos: [], criadaEm: agora, atualizadaEm: agora };
+    fecharEdicao();
     ui.notas.unshift(n);
+    ui.editando = n.id;
     if (ui.esconder) { ui.esconder = false; $('chkConcluidas').checked = false; }
-    marcar(n); desenhar();
-    const t = $('listaNotas').querySelector(`[data-nota="${CSS.escape(n.id)}"] [data-titulo]`); if (t) t.focus();
+    desenhar();
+    const campo = $('listaNotas').querySelector(`[data-nota="${CSS.escape(n.id)}"] [data-livre]`); if (campo) campo.focus();
+  }
+  // o OK: a nota fecha e sobe. Nota nova sem nada some.
+  function fecharEdicao() {
+    const n = ui.editando && ui.notas && ui.notas.find((x) => x.id === ui.editando);
+    ui.editando = null;
+    if (!n) return;
+    const antes = n.itens.length;
+    n.itens = n.itens.filter((i) => i.texto.trim());
+    if (vazia(n) && !Number.isInteger(n.rev)) { ui.notas = ui.notas.filter((x) => x !== n); ui.editadas.delete(n.id); guardarPendente(); return; }
+    if (antes !== n.itens.length) marcar(n);
+    salvarDepois(0);
   }
   function adicionarItem(nota, depoisDe) {
-    if (nota.itens.length >= LIM.itens) { avisar(`Esta nota já tem o máximo de ${LIM.itens} anotações.`); return; }
+    if (nota.itens.length >= LIM.itens) { avisar(`Esta nota já tem o máximo de ${LIM.itens} itens.`); return; }
     const item = { id: novoId('ni_'), texto: '', status: 'aberto' };
     const i = depoisDe ? nota.itens.findIndex((x) => x.id === depoisDe) : -1;
     if (i >= 0) nota.itens.splice(i + 1, 0, item); else nota.itens.push(item);
     marcar(nota); desenhar();
     const el = $('listaNotas').querySelector(`[data-nota="${CSS.escape(nota.id)}"] [data-texto="${CSS.escape(item.id)}"]`); if (el) el.focus();
+  }
+
+  // a foto é diminuída no próprio celular antes de subir
+  async function diminuir(arquivo) {
+    const bmp = await createImageBitmap(arquivo, { imageOrientation: 'from-image' });
+    const f = Math.min(1, LIM.lado / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * f); c.height = Math.round(bmp.height * f);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return new Promise((ok, erro) => c.toBlob((b) => (b ? ok(b) : erro(new Error('Não consegui ler essa imagem.'))), 'image/jpeg', 0.85));
+  }
+  async function enviarFotos(idDaNota, arquivos) {
+    for (const arquivo of arquivos) {
+      let nota = ui.notas.find((x) => x.id === idDaNota);
+      if (!nota) return;
+      if ((nota.fotos || []).length >= LIM.fotos) { avisar(`No máximo ${LIM.fotos} fotos por nota.`); return; }
+      mostrarStatus('Enviando a foto…');
+      try {
+        const dados = new FormData();
+        dados.append('arquivo', await diminuir(arquivo), 'foto.jpg');
+        const resp = await fetch(`/api/dashboard/${encodeURIComponent(LINK_DASH)}/notas-fotos`, { method: 'POST', headers: { 'x-dashboard-token': token() }, body: dados });
+        const json = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(json.erro || 'Não consegui enviar a foto.');
+        nota = ui.notas.find((x) => x.id === idDaNota);
+        if (!nota) return;
+        ui.urls[json.k] = json.url;
+        nota.fotos = [...(nota.fotos || []), json.k];
+        marcar(nota); desenhar();
+      } catch (e) { mostrarStatus(); avisar(e.message || 'Sem conexão: a foto não subiu. Tente de novo.'); return; }
+    }
+    mostrarStatus();
+  }
+  function escolherFoto(idDaNota, origem) {
+    const campo = document.createElement('input');
+    campo.type = 'file'; campo.accept = 'image/*';
+    if (origem === 'camera') campo.capture = 'environment'; else campo.multiple = true;
+    campo.addEventListener('change', () => enviarFotos(idDaNota, [...campo.files]));
+    campo.click();
   }
 
   $('listaNotas').addEventListener('input', (ev) => {
@@ -262,7 +318,6 @@
   $('listaNotas').addEventListener('change', (ev) => {
     const t = ev.target; const nota = notaDe(t); if (!nota) return;
     if (t.hasAttribute('data-prazo')) { nota.prazo = /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : ''; marcar(nota); desenhar(); }
-    else if (t.hasAttribute('data-feita')) { nota.feita = t.checked; marcar(nota); desenhar(); }
     else if (t.hasAttribute('data-setor')) { nota.aba = t.value; marcar(nota); desenhar(); }
   });
   $('listaNotas').addEventListener('keydown', (ev) => {
@@ -279,9 +334,29 @@
     }
   });
   $('listaNotas').addEventListener('click', async (ev) => {
-    const b = ev.target.closest('button'); if (!b) return;
+    if (ev.target.closest('a')) return;
+    const b = ev.target.closest('button, [data-editar]'); if (!b) return;
     const nota = notaDe(b); if (!nota) return;
     const ds = b.dataset;
+    if (ds.editar !== undefined) {
+      if (ui.editando !== nota.id) fecharEdicao();
+      ui.editando = nota.id; desenhar();
+      const campo = $('listaNotas').querySelector(`[data-nota="${CSS.escape(nota.id)}"] [data-livre]`);
+      if (campo) { campo.focus(); campo.selectionStart = campo.selectionEnd = campo.value.length; }
+      return;
+    }
+    if (ds.ok !== undefined) { fecharEdicao(); desenhar(); return; }
+    if (ds.concluir !== undefined) {
+      nota.feita = !nota.feita;
+      marcar(nota);
+      if (ui.editando === nota.id) fecharEdicao();
+      desenhar(); return;
+    }
+    if (ds.foto) { escolherFoto(nota.id, ds.foto); return; }
+    if (ds.fotoTirar) {
+      if (!(await confirmar('Tirar esta foto da nota?'))) return;
+      nota.fotos = (nota.fotos || []).filter((k) => k !== ds.fotoTirar); marcar(nota); desenhar(); return;
+    }
     if (ds.st) {
       const it = nota.itens.find((x) => x.id === ds.st); if (!it) return;
       it.status = STATUS[(STATUS.indexOf(it.status) + 1) % STATUS.length];
@@ -289,17 +364,16 @@
     }
     if (ds.tirar) {
       const it = nota.itens.find((x) => x.id === ds.tirar);
-      if (it && it.texto.trim() && !(await confirmar('Tirar esta anotação?'))) return;
+      if (it && it.texto.trim() && !(await confirmar('Tirar este item?'))) return;
       nota.itens = nota.itens.filter((x) => x.id !== ds.tirar); marcar(nota); desenhar(); return;
     }
     if (ds.add !== undefined) { adicionarItem(nota); return; }
-    if (ds.rec !== undefined) { if (ui.recolhidas.has(nota.id)) ui.recolhidas.delete(nota.id); else ui.recolhidas.add(nota.id); desenhar(); return; }
-    if (ds.cor) { nota.cor = ds.cor; marcar(nota); desenhar(); return; }
+    if (ds.cor) { nota.cor = nota.cor === ds.cor ? '' : ds.cor; marcar(nota); desenhar(); return; }
     if (ds.apagar !== undefined) {
-      const nome = nota.titulo.trim() || 'sem título';
-      if ((nota.titulo.trim() || String(nota.texto || '').trim() || nota.itens.some((i) => i.texto.trim())) && !await confirmar(`Excluir a nota "${nome}"?\n\nAs anotações dela serão apagadas e não dá para desfazer.`)) return;
+      const nome = nota.titulo.trim() || String(nota.texto || '').trim().split('\n')[0].slice(0, 40) || 'sem texto';
+      if (!vazia(nota) && !await confirmar(`Excluir a nota "${nome}"?\n\nEla será apagada e não dá para desfazer.`)) return;
       ui.notas = ui.notas.filter((n) => n.id !== nota.id);
-      ui.editadas.delete(nota.id);
+      ui.editadas.delete(nota.id); ui.editando = null;
       if (Number.isInteger(nota.rev)) ui.removidas.set(nota.id, nota.rev);
       marcar(); desenhar();
     }

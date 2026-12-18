@@ -14,13 +14,25 @@
 .nt-nota.cor-amarelo{ border-left-color:#e2b227; } .nt-nota.cor-azul{ border-left-color:#4a8fe7; } .nt-nota.cor-verde{ border-left-color:#3aa76d; }
 .nt-nota.cor-rosa{ border-left-color:#de6c9e; } .nt-nota.cor-cinza{ border-left-color:#8a929c; }
 .nt-nota.concluida{ opacity:.65; }
-.nt-cab{ display:flex; align-items:center; gap:6px; }
-.nt-rec{ flex:none; width:34px; height:40px; border:0; background:none; color:var(--apagado); font-size:16px; }
-.nt-titulo{ flex:1; min-width:0; }
-.nt-nota input.nt-titulo{ margin:0; font-weight:700; padding:9px 10px; }
-.nt-info{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:8px 0 4px 40px; font-size:13px; color:var(--apagado); }
+.nt-nota input.nt-titulo{ display:block; width:100%; margin:0 0 8px; font-weight:700; padding:9px 10px; }
+.nt-titulo-lido{ font-weight:700; overflow-wrap:anywhere; margin-bottom:4px; }
+.nt-lido{ white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; }
+.nt-nada{ color:var(--apagado); }
+.nt-item-lido{ flex:1; min-width:0; align-self:center; white-space:pre-wrap; overflow-wrap:anywhere; }
+.nt-item.st-concluido .nt-item-lido{ text-decoration:line-through; color:var(--apagado); }
+.nt-info{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:10px 0 0; font-size:13px; color:var(--apagado); }
 .nt-info input[type=date]{ width:auto; min-height:38px; margin:0; padding:6px 8px; font-size:14px; }
 .nt-info .nt-nota-setor{ width:auto; min-height:38px; margin:0; padding:6px 8px; font-size:14px; }
+.nt-pe{ display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 10px; margin-top:8px; font-size:12px; color:var(--apagado); }
+.nt-fim{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+.nt-fim .botao{ min-height:44px; padding:8px 10px; font-weight:700; }
+.nt-fim .nt-concluir{ background:#c3e8cf; border-color:#8cc7a2; color:#14532d; }
+.nt-fotos{ display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 0; }
+.nt-foto{ position:relative; width:96px; height:96px; }
+.nt-foto img{ display:block; width:100%; height:100%; object-fit:cover; border-radius:8px; }
+.nt-foto button{ position:absolute; top:4px; right:4px; width:28px; height:28px; border-radius:50%; border:0; background:rgba(0,0,0,.65); color:#fff; font-size:13px; }
+.fmt-escondido{ display:none !important; }
+.nt-item .fmt-visao{ flex:1; min-width:0; align-self:center; white-space:pre-wrap; overflow-wrap:anywhere; }
 .nt-itens{ list-style:none; margin:8px 0 0; }
 .nt-item{ display:flex; align-items:flex-start; gap:6px; padding:3px 0; }
 .nt-st{ flex:none; width:40px; height:40px; border:1px solid var(--linha); border-radius:50%; background:var(--fundo); color:var(--texto); font-size:18px; line-height:1; }
@@ -31,7 +43,7 @@
 .nt-x{ flex:none; width:36px; height:40px; border:0; background:none; color:var(--apagado); font-size:16px; }
 .nt-acoes{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:10px; }
 .nt-acoes .botao{ width:auto; min-height:42px; padding:8px 14px; font-size:14px; }
-.nt-cores{ display:flex; gap:8px; margin-left:auto; }
+.nt-cores{ display:flex; gap:10px; }
 .nt-cor{ width:28px; height:28px; border-radius:50%; border:1px solid var(--linha); padding:0; background:transparent; }
 .nt-cor.on{ outline:2px solid var(--texto); outline-offset:2px; }
 .nt-cor[data-cor=amarelo]{ background:#e2b227; } .nt-cor[data-cor=azul]{ background:#4a8fe7; } .nt-cor[data-cor=verde]{ background:#3aa76d; }
@@ -43,6 +55,5 @@
 .nt-aviso-atraso .botao{ width:auto; min-height:38px; padding:6px 12px; font-size:13px; background:#fff; color:#b3261e; border:0; }
 .nt-nota.atrasada{ border-color:#b3261e; border-width:2px; border-left-width:5px; }
 .nt-atraso{ color:#b3261e; }
-.nt-prazo, .nt-feita{ display:flex; align-items:center; gap:6px; }
-.nt-feita input{ width:20px; height:20px; }
+.nt-prazo{ display:flex; align-items:center; gap:6px; }
 .nt-nota textarea.nt-livre{ display:block; width:100%; margin:8px 0 0; padding:9px 10px; min-height:60px; resize:none; overflow:hidden; font:inherit; font-size:16px; color:var(--texto); background:var(--fundo); border:1px solid var(--linha); border-radius:10px; }
