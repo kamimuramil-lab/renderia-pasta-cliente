@@ -14,8 +14,6 @@
 .nt-nota.cor-amarelo{ border-left-color:#e2b227; } .nt-nota.cor-azul{ border-left-color:#4a8fe7; } .nt-nota.cor-verde{ border-left-color:#3aa76d; }
 .nt-nota.cor-rosa{ border-left-color:#de6c9e; } .nt-nota.cor-cinza{ border-left-color:#8a929c; }
 .nt-nota.concluida{ opacity:.65; }
-.nt-nota input.nt-titulo{ display:block; width:100%; margin:0 0 8px; font-weight:700; padding:9px 10px; }
-.nt-titulo-lido{ font-weight:700; overflow-wrap:anywhere; margin-bottom:4px; }
 .nt-lido{ white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.5; }
 .nt-nada{ color:var(--apagado); }
 .nt-item-lido{ flex:1; min-width:0; align-self:center; white-space:pre-wrap; overflow-wrap:anywhere; }

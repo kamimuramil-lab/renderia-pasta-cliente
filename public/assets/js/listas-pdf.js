@@ -14,7 +14,7 @@
       .map((n) => {
         const meta = [SETORES[n.aba] || '', n.data ? dataBR(n.data) : '', n.prazo ? 'Prazo ' + dataBR(n.prazo) : '', n.feita ? 'Concluída' : ''].filter(Boolean).join('  ·  ');
         return {
-          tipo: 'texto', titulo: limpo(n.titulo) || 'Nota sem título',
+          tipo: 'texto', titulo: limpo(n.titulo), // nota não tem título: sem ele a folha mostra só a data e o texto
           texto: [meta, limpo(n.texto)].filter(Boolean).join('\n'),
           checklist: (n.itens || []).map((i) => ({ texto: limpo(i.texto) + (i.status === 'andamento' ? ' (em andamento)' : ''), feito: i.status === 'concluido' }))
         };

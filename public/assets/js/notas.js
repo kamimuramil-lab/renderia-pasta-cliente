@@ -32,6 +32,13 @@
   const pendentes = (n) => n.itens.filter((i) => i.status !== 'concluido').length;
   const concluida = (n) => !!n.feita; // só o "Concluir" conclui: marcar todos os itens do check-list não
   const vazia = (n) => !String(n.titulo || '').trim() && !String(n.texto || '').trim() && !n.itens.some((i) => i.texto.trim()) && !(n.fotos || []).length;
+  // nota não tem título (dez/2026): o que as antigas tinham vira a primeira linha do texto, sem apagar nada
+  const juntarTitulo = (n) => {
+    const t = String(n.titulo || '').trim(), texto = String(n.texto || '');
+    const junto = texto.trim() ? t + '\n' + texto : t;
+    if (t && junto.length <= 8000) { n.texto = junto; n.titulo = ''; }
+    return n;
+  };
   const atrasada = (n) => !!n.prazo && !concluida(n) && n.prazo < hoje();
   const dataBR = (iso) => String(iso || '').slice(0, 10).split('-').reverse().join('/');
   const diaDe = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR'); };
@@ -69,6 +76,7 @@
     (p.removidas || []).forEach((r) => { if (r && r.id) { ui.removidas.set(r.id, r.rev); ui.notas = ui.notas.filter((n) => n.id !== r.id); } });
     (p.editadas || []).forEach((n) => {
       if (!n || !n.id) return;
+      juntarTitulo(n);
       const i = ui.notas.findIndex((x) => x.id === n.id);
       if (i >= 0) ui.notas[i] = n; else ui.notas.unshift(n);
       ui.editadas.add(n.id);
@@ -88,7 +96,7 @@
       cabecalhoPdf = { nomeProjeto: r.nomeProjeto, nomeEscritorio: r.nomeEscritorio, cliente: r.ficha };
       if (r.nomeProjeto && $('linkVoltar').textContent === '‹ Projeto') $('linkVoltar').textContent = '‹ ' + r.nomeProjeto;
       document.title = `${r.nomeProjeto || 'Projeto'} — Notas`;
-      ui.notas = (r.notas || []).map((n) => Object.assign({ cor: '', itens: [], aba: '' }, n));
+      ui.notas = (r.notas || []).map((n) => juntarTitulo(Object.assign({ cor: '', itens: [], aba: '' }, n)));
       ui.editadas.clear(); ui.removidas.clear();
       const temPendente = aplicarPendenteGuardado();
       $('erroGeral').classList.add('escondido');
@@ -153,7 +161,7 @@
     const antes = visto(ui.notas);
     const lista = doServidor.filter((s) => !ui.removidas.has(s.id)).map((s) => {
       const l = locais.get(s.id);
-      return l && ui.editadas.has(s.id) ? Object.assign(l, { rev: s.rev }) : Object.assign({ cor: '', itens: [], aba: '' }, s);
+      return l && ui.editadas.has(s.id) ? Object.assign(l, { rev: s.rev }) : juntarTitulo(Object.assign({ cor: '', itens: [], aba: '' }, s));
     });
     ui.notas.filter((n) => ui.editadas.has(n.id) && !lista.some((s) => s.id === n.id)).forEach((n) => lista.unshift(n));
     ui.notas = lista;
@@ -177,8 +185,7 @@
   function htmlFechada(n) {
     const texto = String(n.texto || '');
     return moldura(n, 'fechada', `
-      ${n.titulo ? `<div class="nt-titulo-lido" data-editar>${esc(n.titulo)}</div>` : ''}
-      ${texto.trim() || (!n.titulo && !n.itens.length) ? `<div class="nt-lido" data-editar>${texto.trim() ? (fmt ? fmt.html(texto) : esc(texto)) : '<span class="nt-nada">Toque para escrever</span>'}</div>` : ''}
+      ${texto.trim() || !n.itens.length ? `<div class="nt-lido" data-editar>${texto.trim() ? (fmt ? fmt.html(texto) : esc(texto)) : '<span class="nt-nada">Toque para escrever</span>'}</div>` : ''}
       ${htmlFotos(n, false)}
       ${n.itens.length ? `<ul class="nt-itens">${n.itens.map((i) => `<li class="nt-item st-${i.status}">${bolinha(i)}<span class="nt-item-lido" data-editar>${fmt ? fmt.html(i.texto) : esc(i.texto)}</span></li>`).join('')}</ul>` : ''}
       ${peDa(n)}
@@ -186,7 +193,6 @@
   }
   function htmlEditando(n) {
     return moldura(n, 'editando', `
-      ${n.titulo ? `<input type="text" class="nt-titulo" data-titulo maxlength="120" value="${esc(n.titulo)}" aria-label="Título">` : ''}
       <textarea class="nt-livre" rows="3" data-livre maxlength="8000" placeholder="Escreva aqui…" aria-label="Texto da nota">${esc(n.texto || '')}</textarea>
       ${htmlFotos(n, true)}
       ${n.itens.length ? `<ul class="nt-itens">${n.itens.map((i) => `<li class="nt-item st-${i.status}" data-item="${esc(i.id)}">${bolinha(i)}<textarea rows="1" data-texto="${esc(i.id)}" maxlength="2000" placeholder="Item" aria-label="Item do check-list">${esc(i.texto)}</textarea><button type="button" class="nt-x" data-tirar="${esc(i.id)}" aria-label="Tirar item">✕</button></li>`).join('')}</ul>` : ''}
@@ -310,7 +316,6 @@
   $('listaNotas').addEventListener('input', (ev) => {
     const t = ev.target; const nota = notaDe(t); if (!nota) return;
     if (t.dataset.texto) { const it = nota.itens.find((x) => x.id === t.dataset.texto); if (it) it.texto = t.value; autoAltura(t); }
-    else if (t.hasAttribute('data-titulo')) nota.titulo = t.value;
     else if (t.hasAttribute('data-livre')) { nota.texto = t.value; autoAltura(t); }
     else return;
     marcar(nota);
@@ -370,7 +375,7 @@
     if (ds.add !== undefined) { adicionarItem(nota); return; }
     if (ds.cor) { nota.cor = nota.cor === ds.cor ? '' : ds.cor; marcar(nota); desenhar(); return; }
     if (ds.apagar !== undefined) {
-      const nome = nota.titulo.trim() || String(nota.texto || '').trim().split('\n')[0].slice(0, 40) || 'sem texto';
+      const nome = String(nota.texto || '').trim().split('\n')[0].slice(0, 40) || 'sem texto';
       if (!vazia(nota) && !await confirmar(`Excluir a nota "${nome}"?\n\nEla será apagada e não dá para desfazer.`)) return;
       ui.notas = ui.notas.filter((n) => n.id !== nota.id);
       ui.editadas.delete(nota.id); ui.editando = null;
