@@ -1,0 +1,362 @@
+// LANÇAMENTOS (tudo que entra e sai), contas do escritório, fixos, RT e reembolsos. app.js entrega as ferramentas da tela e
+// este arquivo devolve as telas e o que cada botão faz. As contas são de calculo.js. O RENDERIA não movimenta dinheiro.
+window.FinanceiroLancamentos = function (t) {
+  'use strict';
+  const { K, $, esc, R, D, pc, mesNome, lerValor, emTexto, opcoes, janela, confirmar, erroNaJanela, fecharJanela, fazer, avisar, desenhar } = t;
+  const d = () => t.E().dados, hoje = () => t.E().hoje, urls = () => t.E().urls || {};
+  const ROTA_ANEXO = '/api/app/financeiro/anexo';
+  const ACEITA = 'image/*,application/pdf';
+
+  let mesLan = '', lanAberto = '', fixos = false;
+  const filtro = { q: '', tipo: '', cat: '', sit: '' };
+  let rascunho = null; // { id, campos }: o que foi digitado no lançamento aberto e ainda não foi salvo
+  let nota = '';       // anotação sendo escrita
+
+  const nomeDe = (id) => (t.pessoa(id) ? t.pessoa(id).nome : 'Pessoa removida');
+  const todos = (ate) => K.lancamentos(d(), ate, nomeDe);
+  const achar = (id) => todos(K.mesMais(hoje().slice(0, 7), 24)).find((x) => x.id === id);
+  const emUso = () => d().contas.filter((c) => !c.fora);
+  const contaNome = (id) => (d().contas.find((c) => c.id === id) || {}).nome || '';
+  const contaPadrao = () => ((emUso().find((c) => c.receber) || emUso()[0]) || {}).id || '';
+  const listaContas = (atual) => d().contas.filter((c) => !c.fora || c.id === atual).map((c) => [c.id, c.nome]);
+  const campoConta = (nome, rotulo, atual) => (emUso().length ? `<div><label>${rotulo}</label><select name="${nome}">${opcoes(listaContas(atual), atual || contaPadrao())}</select></div>` : '');
+  const projetos = () => [...new Set(d().contratos.map((c) => c.proj))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const campoProjeto = (atual) => `<div><label>Projeto (se tiver)</label><input name="proj" value="${esc(atual || '')}" list="projetos-fin" maxlength="80"><datalist id="projetos-fin">${projetos().map((p) => `<option>${esc(p)}</option>`).join('')}</datalist></div>`;
+  const semFixas = (tipo) => K.CATEGORIAS[tipo].filter((c) => !['Comissões', 'Projeto', 'RT', 'Reembolso'].includes(c)).map((c) => [c, c]);
+  const lerPct = (s) => { const v = String(s || '').replace('%', '').trim(); if (!v) return 0; if (!/^\d{1,3}([.,]\d{1,2})?$/.test(v)) return null; const n = Number(v.replace(',', '.')); return n <= 100 ? n : null; };
+  const comSinal = (s) => (String(s).trim().startsWith('-') ? -1 : 1) * lerValor(s);
+  const situacao = (x) => (x.pagoEm ? `<span class="selo ok">${x.tipo === 'E' ? 'recebido' : x.tipo === 'T' ? 'feita' : 'pago'} ${D(x.pagoEm)}</span>` : x.venc < hoje() ? '<span class="selo ruim">atrasado</span>' : '<span class="selo">a vencer</span>');
+  const sinal = (x) => (x.tipo === 'E' ? '+ ' : x.tipo === 'S' ? '− ' : '');
+  const resumo = (x) => {
+    if (!x.itens) return '';
+    const p = [...new Set(x.itens.map((i) => i.proj))];
+    return `${x.itens.length} ${x.itens.length === 1 ? 'item' : 'itens'}: ${p.slice(0, 4).join(', ')}${p.length > 4 ? ' e outros' : ''}`;
+  };
+  const notasDe = (chave) => (Object.prototype.hasOwnProperty.call(d().notas, chave) ? d().notas[chave] : []);
+
+  // ---------------------------------------------------------------- anexos
+  const ehPdf = (k) => /\.pdf$/.test(k);
+  const anexoHtml = (k) => {
+    if (!k || !urls()[k]) return '';
+    return ehPdf(k) ? `<button type="button" class="peq" data-ac="abrirAnexo" data-v="${esc(k)}">Abrir o PDF anexado</button>`
+      : `<button type="button" class="foto" data-ac="abrirAnexo" data-v="${esc(k)}" title="Abrir a imagem inteira"><img src="${esc(urls()[k])}" alt="Anexo"></button>`;
+  };
+  // arquivo escolhido numa janela: sobe antes da operação; erro aparece na própria janela
+  async function enviarDaJanela(campo) {
+    if (!campo || !campo.files[0]) return '';
+    erroNaJanela('');
+    try { return await window.rkAnexo.enviar(ROTA_ANEXO, campo.files[0]); } catch (e) { erroNaJanela(e.message); return null; }
+  }
+
+  // ---------------------------------------------------------------- lista
+  function doMes() {
+    const este = mesLan === hoje().slice(0, 7);
+    // no mês de hoje, o que ficou em aberto para trás continua aparecendo
+    return todos(mesLan).filter((x) => x.dia.slice(0, 7) === mesLan || (este && !x.pagoEm && x.dia.slice(0, 7) < mesLan));
+  }
+  function filtrados() {
+    const q = filtro.q.trim().toLowerCase();
+    return doMes().filter((x) => (!filtro.tipo || x.tipo === filtro.tipo) && (!filtro.cat || x.cat === filtro.cat)
+      && (!filtro.sit || (filtro.sit === 'pago' ? !!x.pagoEm : filtro.sit === 'atrasado' ? !x.pagoEm && x.venc < hoje() : !x.pagoEm))
+      && (!q || [x.desc, x.proj, x.cat, resumo(x), ...notasDe(K.chaveDaNota(x)).map((n) => n.texto)].join(' ').toLowerCase().includes(q)));
+  }
+  const ORIGEM = { parcela: 'do contrato', fixo: 'fixo' };
+  function corpoDaLista() {
+    const l = filtrados();
+    const botao = (x) => (x.pagoEm ? '' : x.origem === 'comissao' ? `<button class="peq" data-ac="irPagar" data-v="${esc(x.mesCom + '|' + x.pessoa)}">Pagar</button>` : `<button class="peq" data-ac="lancPagar" data-v="${esc(x.id)}">${x.tipo === 'E' ? 'Recebi' : 'Paguei'}</button>`);
+    return l.map((x) => {
+      const n = notasDe(K.chaveDaNota(x)).length;
+      return `<tr class="clica" data-ac="lanc" data-v="${esc(x.id)}"><td><button class="lk" data-ac="lanc" data-v="${esc(x.id)}">${esc(x.desc)}</button>${x.proj ? ` <span class="dim">${esc(x.proj)}</span>` : ''}${x.anexo ? ' <span class="dim men">· com anexo</span>' : ''}${n ? ` <span class="dim men">· ${n} ${n === 1 ? 'anotação' : 'anotações'}</span>` : ''}${ORIGEM[x.origem] ? ` <span class="dim men">· ${ORIGEM[x.origem]}</span>` : ''}${x.itens ? `<div class="dim men">${esc(resumo(x))}</div>` : ''}</td><td>${esc(x.cat)}</td><td class="n">${D(x.dia)}</td><td>${situacao(x)}</td><td class="d n ${x.tipo === 'E' ? 'ent' : ''}"><b>${sinal(x)}${R(x.valor)}</b></td><td class="acao">${botao(x)}</td></tr>`;
+    }).join('') || '<tr><td colspan="6" class="dim">Nada neste mês com esse filtro.</td></tr>';
+  }
+  function totais() {
+    const l = filtrados(), e = K.soma(l.filter((x) => x.tipo === 'E')), s = K.soma(l.filter((x) => x.tipo === 'S'));
+    return `<span>Entra <b class="n ent">${R(e)}</b></span><span>Sai <b class="n sai">${R(s)}</b></span><span>Resultado <b class="n">${R(e - s)}</b></span>`;
+  }
+  function cartoes() {
+    if (!emUso().length) return `<div class="alerta"><div>Cadastre as contas do escritório para ver o saldo e ter a chave Pix à mão.</div><button class="peq" data-ac="conta" data-v="">+ Conta</button></div>`;
+    const s = K.saldos(d(), hoje());
+    const fora = d().contas.filter((c) => c.fora);
+    return `<div class="contas">${emUso().map((c) => `<div class="conta"><div class="topo"><b>${esc(c.nome)}${c.receber ? ' <span class="selo ok">para clientes</span>' : ''}</b><b class="n">${R(s[c.id])}</b></div><div class="dim men">${c.pix ? `Pix (${esc(c.tipoPix)}): ${esc(c.pix)}` : 'Sem chave Pix cadastrada'}</div><div class="lin"><button class="peq" data-ac="copiarPix" data-v="${esc(c.id)}"${c.pix ? '' : ' disabled'}>Copiar o Pix</button><button class="peq" data-ac="mensagem" data-v="${esc(c.id)}"${c.pix ? '' : ' disabled'}>Mensagem para o cliente</button><button class="peq" data-ac="conta" data-v="${esc(c.id)}">Editar</button></div></div>`).join('')}</div>
+      <div class="lin" style="margin:-4px 0 14px"><button class="peq" data-ac="conta" data-v="">+ Conta</button>${fora.length ? `<span class="dim men">Fora de uso: ${fora.map((c) => `<button class="lk" data-ac="conta" data-v="${esc(c.id)}">${esc(c.nome)}</button>`).join(', ')}</span>` : ''}</div>`;
+  }
+  function tela() {
+    if (!mesLan) mesLan = hoje().slice(0, 7);
+    if (lanAberto) { const x = achar(lanAberto); if (x) return detalhe(x); lanAberto = ''; }
+    if (fixos) return telaFixos();
+    const cats = [...new Set([...K.CATEGORIAS.E, ...K.CATEGORIAS.S, 'Transferência'])].map((c) => [c, c]);
+    return `${cartoes()}
+      <div class="cab"><span class="mes"><button class="peq" data-ac="mesLan" data-v="-1" aria-label="Mês anterior">‹</button><b>${mesNome(mesLan)}</b><button class="peq" data-ac="mesLan" data-v="1" aria-label="Próximo mês">›</button></span>
+      <div class="lin"><button data-ac="novo" data-v="E">+ Entrada</button><button data-ac="novo" data-v="S">+ Saída</button><button data-ac="novo" data-v="RT">+ RT</button><button data-ac="novoRe">+ Reembolso</button>${emUso().length > 1 ? '<button data-ac="novo" data-v="T">+ Entre contas</button>' : ''}<button data-ac="verFixos">Fixos</button></div></div>
+      <div class="filtros"><input data-f="q" placeholder="Procurar" value="${esc(filtro.q)}" aria-label="Procurar">
+        <select data-f="tipo" aria-label="Entrada ou saída">${opcoes([['', 'Entradas e saídas'], ['E', 'Só entradas'], ['S', 'Só saídas'], ['T', 'Entre contas']], filtro.tipo)}</select>
+        <select data-f="cat" aria-label="Categoria">${opcoes([['', 'Todas as categorias'], ...cats], filtro.cat)}</select>
+        <select data-f="sit" aria-label="Situação">${opcoes([['', 'Pagos e a vencer'], ['aberto', 'Em aberto'], ['atrasado', 'Atrasados'], ['pago', 'Pagos']], filtro.sit)}</select></div>
+      <div class="caixa rola"><table class="tab"><thead><tr><th>O quê</th><th>Categoria</th><th>Dia</th><th>Situação</th><th class="d">Valor</th><th></th></tr></thead><tbody id="lan-corpo">${corpoDaLista()}</tbody></table></div>
+      <div class="lin totais" id="lan-totais">${totais()}</div>`;
+  }
+  function filtrar(campo, valor) {
+    filtro[campo] = valor;
+    const corpo = $('#lan-corpo');
+    if (corpo) { corpo.innerHTML = corpoDaLista(); $('#lan-totais').innerHTML = totais(); }
+  }
+
+  // ---------------------------------------------------------------- um lançamento aberto
+  function detalhe(x) {
+    const avulso = x.origem === 'avulso', rt = avulso && x.cat === 'RT' && x.tipo === 'E';
+    const preso = rt && K.comissoes(d()).some((c) => c.paga && c.rt === x.id);
+    const v = (k, base) => (rascunho && rascunho.id === x.id && rascunho.campos[k] !== undefined ? rascunho.campos[k] : base);
+    const campo = (rotulo, k, base, extra = '') => `<div><label>${rotulo}</label><input data-l="${k}" value="${esc(v(k, base))}" ${extra}></div>`;
+    const lista = (rotulo, k, base, op) => `<div><label>${rotulo}</label><select data-l="${k}">${opcoes(op, v(k, base))}</select></div>`;
+    const campos = avulso ? `<div class="campos">
+      <div class="tudo"><label>O quê</label><input data-l="desc" value="${esc(v('desc', x.desc))}" maxlength="140"></div>
+      ${x.tipo === 'T' || rt ? '' : lista('Categoria', 'cat', x.cat, semFixas(x.tipo))}
+      ${x.tipo === 'T' ? '' : campo('Projeto', 'proj', x.proj, 'maxlength="80"')}
+      ${preso ? '' : campo('Valor', 'valor', emTexto(x.valor), 'inputmode="decimal"')}
+      ${x.pagoEm ? '' : campo('Vence em', 'venc', x.venc, 'type="date"')}
+      ${x.pagoEm && !preso ? campo(x.tipo === 'E' ? 'Recebido em' : x.tipo === 'T' ? 'Feita em' : 'Pago em', 'pagoEm', x.pagoEm, `type="date" max="${esc(hoje())}"`) : ''}
+      ${x.pagoEm && d().contas.length ? lista(x.tipo === 'T' ? 'Saiu de' : 'Conta', 'conta', x.conta, listaContas(x.conta)) : ''}
+      ${x.tipo === 'T' ? lista('Foi para', 'destino', x.destino, listaContas(x.destino)) : ''}
+      ${rt && !preso ? campo('% desta RT para a equipe', 'rtPct', String(x.rtPct || 0).replace('.', ','), 'inputmode="decimal"') : ''}
+    </div>` : '';
+    let explica = '';
+    if (rt) {
+      const n = (x.time || []).length;
+      if (!x.rtPct) explica = 'A equipe não recebe nada desta RT: o valor todo fica no escritório.';
+      else if (!x.pagoEm) explica = `${pc(x.rtPct)} vai para a equipe quando você marcar que recebeu.`;
+      else if (!n) explica = 'Ninguém marcado em "Divide a equipe" (Ajustes) no dia em que ela entrou: o valor todo ficou no escritório.';
+      else explica = `${pc(x.rtPct)} de ${R(x.valor)} = ${R(K.parte(x.valor, x.rtPct))}, dividido entre ${n}: ${R(K.parte(x.valor, x.rtPct, n))} para cada pessoa, em 1º de ${mesNome(K.mesMais(x.pagoEm.slice(0, 7), 1))}.`;
+    }
+    const itens = x.itens ? `<div class="caixa rola"><h2>O que tem neste pagamento</h2><table class="tab"><thead><tr><th>Projeto</th><th>Item</th><th>Parcela ou gasto</th><th class="d">Valor</th></tr></thead><tbody>${x.itens.slice().sort((a, b) => a.proj.localeCompare(b.proj, 'pt-BR') || a.np - b.np).map((i) => `<tr><td><b>${esc(i.proj)}</b></td><td>${esc(i.item)}</td><td>${esc(i.parcela)}</td><td class="d n">${R(i.valor)}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const podeAnexar = avulso || (x.origem === 'comissao' && x.pagoEm);
+    const anexo = podeAnexar ? `<div class="caixa"><h2>Comprovante ou nota</h2>${x.anexo ? anexoHtml(x.anexo) : '<p class="dim men">Nada anexado.</p>'}<div class="lin" style="margin-top:8px"><label class="arquivo">${x.anexo ? 'Trocar o arquivo' : 'Anexar arquivo'}<input type="file" accept="${ACEITA}" data-arquivo="${esc(x.id)}"></label>${x.anexo && avulso ? `<button class="peq" data-ac="tirarAnexo" data-v="${esc(x.id)}">Tirar</button>` : ''}</div></div>` : '';
+    const chave = K.chaveDaNota(x);
+    const botoes = [
+      !x.pagoEm && x.origem !== 'comissao' ? `<button class="pri" data-ac="lancPagar" data-v="${esc(x.id)}">${x.tipo === 'E' ? 'Recebi' : 'Paguei'}</button>` : '',
+      x.origem === 'comissao' ? `<button class="${x.pagoEm ? '' : 'pri'}" data-ac="irPagar" data-v="${esc(x.mesCom + '|' + x.pessoa)}">${x.pagoEm ? 'Abrir em Comissões' : 'Ir pagar'}</button>` : '',
+      x.origem === 'parcela' ? `<button data-ac="abrir" data-v="${esc(x.contrato)}">Abrir o contrato</button>` : '',
+      x.origem === 'fixo' ? '<button data-ac="verFixos">Abrir os fixos</button>' : '',
+      x.pagoEm && x.origem !== 'comissao' && x.tipo !== 'T' && !preso ? `<button data-ac="engano" data-v="${esc(x.id)}">Marquei por engano</button>` : '',
+      avulso && !preso ? `<button data-ac="excluirLanc" data-v="${esc(x.id)}">Excluir</button>` : ''
+    ].join('');
+    return `<div class="cab"><div class="lin"><button class="peq" data-ac="fecharLanc">‹ Lançamentos</button><h1>${esc(x.desc)}</h1></div></div>
+      <div class="lin" style="margin-bottom:12px"><b class="n grande ${x.tipo === 'E' ? 'ent' : ''}">${sinal(x)}${R(x.valor)}</b>${situacao(x)}<span class="dim">${esc([x.cat, x.proj, x.pagoEm && x.conta ? contaNome(x.conta) : ''].filter(Boolean).join(' · '))}</span></div>
+      ${explica ? `<p class="cita">${esc(explica)}</p>` : ''}${preso ? '<p class="dim men" style="margin-bottom:12px">As comissões deste recebimento já foram pagas, então o valor e a data não mudam mais.</p>' : ''}
+      ${itens}${campos ? `<div class="caixa">${campos}<button class="peq pri" data-ac="salvarLanc" data-v="${esc(x.id)}"${rascunho && rascunho.id === x.id ? '' : ' disabled'}>Salvar alterações</button></div>` : ''}
+      <div class="lin" style="margin-bottom:12px">${botoes}</div>
+      ${anexo}
+      <div class="caixa"><h2>Anotações</h2>${notasDe(chave).map((n) => `<div class="nota"><div class="dim men"><b>${esc(n.n)}</b> · ${esc(new Date(n.em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${n.p === t.E().eu ? ` · <button class="lk men" data-ac="apagarNota" data-v="${esc(n.id)}">apagar</button>` : ''}</div><div class="texto">${esc(n.texto)}</div></div>`).join('')}
+        <textarea data-nota rows="2" maxlength="2000" placeholder="Escreva o que quiser sobre este lançamento" aria-label="Nova anotação">${esc(nota)}</textarea><div class="lin" style="margin-top:8px"><button class="peq" data-ac="anotar" data-v="${esc(chave)}">Anotar</button></div></div>`;
+  }
+  function digitou(campo, valor) {
+    if (!rascunho || rascunho.id !== lanAberto) rascunho = { id: lanAberto, campos: {} };
+    rascunho.campos[campo] = valor;
+    const b = $('[data-ac="salvarLanc"]');
+    if (b) b.disabled = false;
+  }
+  async function anexarNoAberto(arquivo, id) {
+    const x = achar(id);
+    if (!x || !arquivo) return;
+    let k;
+    try { avisar('Enviando o arquivo...'); k = await window.rkAnexo.enviar(ROTA_ANEXO, arquivo); } catch (e) { avisar(e.message, true); return; }
+    fazer(x.origem === 'comissao' ? 'pagamento.anexo' : 'lanc.mudar', { id, anexo: k }, 'Arquivo anexado.');
+  }
+
+  // ---------------------------------------------------------------- lançar e pagar
+  const TITULOS = { E: 'Nova entrada', S: 'Nova saída', T: 'Passar de uma conta para outra', RT: 'Nova RT' };
+  function novo(qual) {
+    const rt = qual === 'RT', tipo = rt ? 'E' : qual, contas = emUso();
+    const pct = d().rt.liga ? d().rt.pct : 0, noTime = () => t.E().pessoas.filter((p) => p.ativo && t.ficha(p.id).noTime).length;
+    janela(TITULOS[qual], `<div class="campos"><div class="tudo"><label>${rt ? 'Loja ou fornecedor' : 'O quê'}</label><input name="desc" maxlength="130"></div>
+      ${tipo === 'T' ? `${campoConta('conta', 'Sai de')}<div><label>Vai para</label><select name="destino">${opcoes(contas.map((c) => [c.id, c.nome]), (contas.find((c) => c.id !== contaPadrao()) || {}).id)}</select></div>` : `${rt ? '' : `<div><label>Categoria</label><select name="cat">${opcoes(semFixas(tipo), '')}</select></div>`}${campoProjeto('')}`}
+      <div><label>Valor${rt ? ' total da RT' : ''} (R$)</label><input name="valor" inputmode="decimal"></div>
+      <div><label>${tipo === 'T' ? 'Dia' : rt ? 'Dia em que caiu' : 'Vence em'}</label><input name="venc" type="date" value="${esc(hoje())}"></div>
+      ${tipo === 'T' ? '' : campoConta('conta', 'Conta')}
+      ${rt ? `<div><label>% para a equipe</label><input name="rtPct" inputmode="decimal" value="${String(pct).replace('.', ',')}"></div>` : ''}
+      <div class="tudo"><label>Anotação (opcional)</label><textarea name="nota" rows="2" maxlength="2000"></textarea></div>
+      <div class="tudo"><label>Comprovante ou nota (opcional)</label><input name="arq" type="file" accept="${ACEITA}"></div></div>
+      ${tipo === 'T' ? '' : `<label class="marcar"><input type="checkbox" name="pago"${rt ? ' checked' : ''}> ${tipo === 'E' ? 'Já recebi' : 'Já paguei'}</label>`}
+      ${rt ? '<p class="cita" id="conta-rt"></p>' : ''}`, 'Lançar', async (f) => {
+      const x = { tipo, desc: f.desc.value.trim(), cat: rt ? 'RT' : f.cat ? f.cat.value : '', proj: f.proj ? f.proj.value.trim() : '', valor: lerValor(f.valor.value), venc: f.venc.value, conta: f.conta ? f.conta.value : '', destino: f.destino ? f.destino.value : '', pago: !!(f.pago && f.pago.checked), nota: f.nota.value };
+      if (!x.desc) return erroNaJanela('Diga o que é.');
+      if (!x.valor) return erroNaJanela('Confira o valor.');
+      if (!x.venc) return erroNaJanela('Escolha o dia.');
+      if (tipo === 'T' && x.conta === x.destino) return erroNaJanela('Escolha duas contas diferentes.');
+      if ((tipo === 'T' || x.pago) && x.venc > hoje()) return erroNaJanela(`O dia ${D(x.venc)} ainda não chegou.${tipo === 'T' ? '' : ' Desmarque que já foi pago, ou mude o dia.'}`);
+      if (rt) { x.rtPct = lerPct(f.rtPct.value); if (x.rtPct === null) return erroNaJanela('A porcentagem da RT vai de 0 a 100.'); }
+      const anexo = await enviarDaJanela(f.arq);
+      if (anexo === null) return false;
+      const r = await fazer('lanc.criar', { ...x, anexo }, 'Lançado.');
+      if (r) { mesLan = x.venc.slice(0, 7); desenhar(); }
+      return !!r;
+    });
+    if (rt) {
+      const f = $('#janela form');
+      const conta = () => {
+        const v = lerValor(f.valor.value), p = lerPct(f.rtPct.value), n = noTime();
+        $('#conta-rt').textContent = p === null ? 'A porcentagem vai de 0 a 100.' : !p ? 'A equipe não recebe nada desta RT: o valor todo fica no escritório.' : !n ? 'Ninguém está marcado em "Divide a equipe" (Ajustes).' : `${pc(p)}${v ? ` de ${R(v)} = ${R(K.parte(v, p))}` : ' do valor'}, dividido entre ${n}${v ? `: ${R(K.parte(v, p, n))} para cada pessoa` : ''}.`;
+      };
+      f.addEventListener('input', conta); conta();
+    }
+  }
+  function pagar(id) {
+    const x = achar(id); if (!x) return;
+    const entrada = x.tipo === 'E';
+    janela(entrada ? 'O dinheiro entrou' : 'Conta paga', `<p><b>${esc([x.proj, x.desc].filter(Boolean).join(': '))}</b></p><div class="campos"><div><label>${entrada ? 'Caiu em' : 'Paga em'}</label><input name="data" type="date" value="${esc(hoje())}" max="${esc(hoje())}"></div><div><label>Valor (R$)</label><input name="valor" inputmode="decimal" value="${emTexto(x.valor)}"${x.origem === 'parcela' ? ' readonly' : ''}></div>${campoConta('conta', 'Conta', x.conta)}</div>`, 'Confirmar', async (f) => {
+      const valor = lerValor(f.valor.value);
+      if (!valor) return erroNaJanela('Confira o valor.');
+      return !!(await fazer('lanc.pagar', { id, data: f.data.value, conta: f.conta ? f.conta.value : '', ...(x.origem === 'parcela' ? {} : { valor }) }, entrada ? 'Recebido.' : 'Pago.'));
+    });
+  }
+
+  // ---------------------------------------------------------------- contas e Pix
+  function janelaConta(id) {
+    const c = d().contas.find((x) => x.id === id) || { nome: '', saldo: 0, desde: hoje(), titular: '', doc: '', ag: '', num: '', tipoPix: 'CNPJ', pix: '', receber: !emUso().length, fora: false };
+    const campo = (rotulo, nome, valor, extra = '') => `<div><label>${rotulo}</label><input name="${nome}" value="${esc(valor)}" ${extra}></div>`;
+    janela(id ? 'Editar conta' : 'Nova conta', `<div class="campos">${campo('Nome da conta', 'nome', c.nome, 'maxlength="40"')}${campo('Em nome de', 'titular', c.titular, 'maxlength="120"')}${campo('CPF ou CNPJ', 'doc', c.doc, 'maxlength="25"')}${campo('Agência', 'ag', c.ag, 'maxlength="15"')}${campo('Número da conta', 'num', c.num, 'maxlength="25"')}<div><label>Tipo da chave Pix</label><select name="tipoPix">${opcoes(['CNPJ', 'CPF', 'E-mail', 'Telefone', 'Chave aleatória'].map((v) => [v, v]), c.tipoPix)}</select></div>${campo('Chave Pix', 'pix', c.pix, 'maxlength="100"')}${campo('Saldo para começar (R$)', 'saldo', emTexto(c.saldo), 'inputmode="decimal"')}${campo('Saldo no começo do dia', 'desde', c.desde, 'type="date"')}</div>
+      <p class="dim men">O saldo mostrado é esse valor mais o que for marcado como pago daquele dia em diante. O RENDERIA não se liga ao banco.</p>
+      <label class="marcar"><input type="checkbox" name="receber"${c.receber ? ' checked' : ''}> É a conta que vai na cobrança dos clientes</label>${id ? `<label class="marcar"><input type="checkbox" name="fora"${c.fora ? ' checked' : ''}> Não usamos mais esta conta (o histórico continua)</label>` : ''}`, 'Salvar', async (f) => {
+      if (!f.nome.value.trim()) return erroNaJanela('Dê um nome à conta.');
+      return !!(await fazer('conta.salvar', { id: id || '', nome: f.nome.value, titular: f.titular.value, doc: f.doc.value, ag: f.ag.value, num: f.num.value, tipoPix: f.tipoPix.value, pix: f.pix.value.trim(), saldo: comSinal(f.saldo.value), desde: f.desde.value, receber: f.receber.checked, fora: !!(f.fora && f.fora.checked) }, 'Conta salva.'));
+    });
+  }
+  function copiar(texto, dito) {
+    const antigo = () => {
+      const a = document.createElement('textarea');
+      a.value = texto; document.body.appendChild(a); a.select();
+      const ok = document.execCommand('copy');
+      a.remove();
+      avisar(ok ? dito : 'Não consegui copiar. Selecione o texto e copie.', !ok);
+    };
+    if (navigator.clipboard) navigator.clipboard.writeText(texto).then(() => avisar(dito), antigo); else antigo();
+  }
+  const mensagemPix = (c, p) => [p ? `Olá! Seguem os dados para o pagamento da parcela ${p.parcela} do projeto ${p.proj}.` : 'Olá! Seguem os nossos dados para pagamento.', '',
+    ...(p ? [`Valor: ${R(p.valor)}`, `Vencimento: ${D(p.venc)}`] : []), `Chave Pix (${c.tipoPix}): ${c.pix}`, ...(c.titular ? [`Em nome de: ${c.titular}`] : []), '', 'Depois do pagamento, pode enviar o comprovante por aqui. Obrigado!'].join('\n');
+  function mensagem(contaId, parcela) {
+    const comPix = emUso().filter((c) => c.pix);
+    if (!comPix.length) return avisar('Cadastre a chave Pix numa conta, em Lançamentos.', true);
+    const conta = (id) => comPix.find((c) => c.id === id) || comPix.find((c) => c.receber) || comPix[0];
+    janela(parcela ? `Cobrar a parcela ${parcela.parcela}` : 'Dados para o cliente pagar', `<div class="campos"><div><label>Receber em</label><select name="conta">${opcoes(comPix.map((c) => [c.id, c.nome]), conta(contaId).id)}</select></div></div><label>Mensagem (pode mudar antes de copiar)</label><textarea name="msg" rows="10">${esc(mensagemPix(conta(contaId), parcela))}</textarea><div class="lin" style="margin-top:8px"><button type="button" class="peq" data-ac="soPix">Copiar só a chave</button></div>`, 'Copiar a mensagem', async (f) => { copiar(f.msg.value, 'Mensagem copiada. É só colar no WhatsApp ou no e-mail.'); return true; });
+    const f = $('#janela form');
+    f.conta.addEventListener('change', () => { f.msg.value = mensagemPix(conta(f.conta.value), parcela); });
+    return undefined;
+  }
+
+  // ---------------------------------------------------------------- fixos
+  function telaFixos() {
+    const agora = hoje().slice(0, 7), prox = K.mesMais(agora, 1);
+    const linhas = d().fixos.map((f) => {
+      const atual = K.valorDoFixo(f, agora), depois = K.valorDoFixo(f, prox);
+      const pago = Object.keys(d().fixosPagos).some((k) => k.split('|')[1] === f.id);
+      return `<tr><td>${esc(f.desc)} <span class="dim men">${esc(f.cat)}${f.ate ? ` · encerrado em ${mesNome(f.ate)}` : ''}</span></td><td class="dim">${f.cada === 'ano' ? 'todo ano' : 'todo mês'}</td><td class="n">dia ${f.dia}</td><td class="d n">${R(atual)}${depois !== atual ? `<br><span class="dim men">${R(depois)} a partir de ${mesNome(prox)}</span>` : ''}</td><td class="acao">${f.ate ? '' : `<button class="peq" data-ac="valorFixo" data-v="${esc(f.id)}">Mudar valor</button> <button class="peq" data-ac="${pago ? 'encerrarFixo' : 'excluirFixo'}" data-v="${esc(f.id)}">${pago ? 'Encerrar' : 'Excluir'}</button>`}</td></tr>`;
+    }).join('');
+    return `<div class="cab"><div class="lin"><button class="peq" data-ac="fecharFixos">‹ Lançamentos</button><h1>Fixos</h1></div><button class="pri" data-ac="novoFixo">+ Novo fixo</button></div>
+      <div class="caixa rola"><p class="dim men" style="margin-bottom:8px">Cadastre uma vez e ele aparece sozinho todo mês (ou todo ano). Mudar o valor vale do mês que vem em diante.</p>${linhas ? `<table class="tab"><thead><tr><th>O quê</th><th>Repete</th><th>Dia</th><th class="d">Valor</th><th></th></tr></thead><tbody>${linhas}</tbody></table>` : '<p class="vazio">Nenhum fixo ainda.</p>'}</div>`;
+  }
+  function janelaFixo() {
+    janela('Novo fixo', `<div class="campos"><div class="tudo"><label>O quê</label><input name="desc" maxlength="140"></div><div><label>Valor (R$)</label><input name="valor" inputmode="decimal"></div><div><label>Dia do vencimento</label><input name="dia" type="number" min="1" max="31" value="10"></div><div><label>Repete</label><select name="cada">${opcoes([['mes', 'todo mês'], ['ano', 'todo ano']], 'mes')}</select></div><div><label>Categoria</label><select name="cat">${opcoes(semFixas('S'), 'Custo fixo')}</select></div>${campoConta('conta', 'Sai da conta')}</div>`, 'Adicionar', async (f) => {
+      if (!f.desc.value.trim()) return erroNaJanela('Dê um nome ao fixo.');
+      if (!lerValor(f.valor.value)) return erroNaJanela('Confira o valor.');
+      return !!(await fazer('fixo.criar', { desc: f.desc.value, valor: lerValor(f.valor.value), dia: Number(f.dia.value), cada: f.cada.value, cat: f.cat.value, conta: f.conta ? f.conta.value : '' }, 'Fixo cadastrado.'));
+    });
+  }
+
+  // ---------------------------------------------------------------- reembolsos
+  const rePago = (id) => Object.prototype.hasOwnProperty.call(d().pagos, 're|' + id);
+  const camposRe = (r) => `<div><label>Tipo</label><select name="tipo">${opcoes(K.TIPOS_DE_REEMBOLSO.map((v) => [v, v]), r.tipo)}</select></div><div><label>Dia do gasto</label><input name="data" type="date" value="${esc(r.data)}" max="${esc(hoje())}"></div><div><label>Valor (R$)</label><input name="valor" inputmode="decimal" value="${r.valor ? emTexto(r.valor) : ''}"></div>${campoProjeto(r.proj)}<div class="tudo"><label>O que foi</label><input name="desc" value="${esc(r.desc)}" maxlength="140"></div>`;
+  const lerRe = (f) => ({ tipo: f.tipo.value, data: f.data.value, valor: lerValor(f.valor.value), proj: f.proj.value.trim(), desc: f.desc.value.trim() });
+  const faltaRe = (x) => (!x.valor ? 'Confira o valor.' : !x.data ? 'Escolha o dia do gasto.' : !x.desc ? 'Diga o que foi.' : '');
+  function novoReembolso() {
+    janela('Lançar um reembolso', `<div class="campos"><div class="tudo"><label>Para quem</label><select name="quem">${opcoes([['', 'escolher'], ...t.E().pessoas.filter((p) => p.ativo).map((p) => [p.id, p.nome])], '')}</select></div>${camposRe({ tipo: 'Almoço', data: hoje(), valor: 0, proj: '', desc: '' })}<div class="tudo"><label>Foto da notinha ou comprovante</label><input name="arq" type="file" accept="${ACEITA}"></div></div><p class="dim men">Sai junto com as comissões da pessoa, no dia 1º do mês seguinte ao do gasto.</p>`, 'Lançar', async (f) => {
+      const x = { quem: f.quem.value, ...lerRe(f) };
+      if (!x.quem) return erroNaJanela('Escolha para quem.');
+      if (faltaRe(x)) return erroNaJanela(faltaRe(x));
+      if (!f.arq.files[0]) return erroNaJanela('Anexe a notinha ou o comprovante.');
+      const anexo = await enviarDaJanela(f.arq);
+      if (!anexo) return false;
+      return !!(await fazer('reembolso.lancar', { ...x, anexo }, 'Reembolso lançado.'));
+    });
+  }
+  function abrirReembolso(id) {
+    const r = d().reembolsos.find((x) => x.id === id); if (!r) return;
+    const topo = `${anexoHtml(r.anexo)}<p style="margin-top:10px"><b>${esc(nomeDe(r.quem))}</b> <span class="selo ${r.sit === 'nao' ? 'ruim' : r.sit === 'ok' ? 'ok' : ''}">${r.sit === 'conferir' ? 'esperando conferir' : r.sit === 'nao' ? 'recusado' : rePago(id) ? 'pago' : 'aprovado'}</span></p>`;
+    if (rePago(id)) { janela(`${r.tipo}, ${R(r.valor)}`, `${topo}<p>${esc(r.desc)}, ${D(r.data)}${r.proj ? ', ' + esc(r.proj) : ''}</p>`, '', null); return; }
+    janela(r.sit === 'ok' ? 'Reembolso' : 'Conferir o reembolso', `${topo}<div class="campos">${camposRe(r)}<div class="tudo"><label>Motivo (só se for recusar)</label><input name="motivo" value="${esc(r.motivo)}" maxlength="300"></div></div><button type="button" class="peq" data-ac="recusarRe" data-v="${esc(id)}">${r.sit === 'ok' ? 'Não vou pagar' : 'Recusar'}</button>`, r.sit === 'ok' ? 'Salvar' : 'Aprovar', async (f) => {
+      const x = lerRe(f);
+      if (faltaRe(x)) return erroNaJanela(faltaRe(x));
+      return !!(await fazer('reembolso.conferir', { id, ...x }, r.sit === 'ok' ? 'Salvo.' : 'Aprovado.'));
+    });
+  }
+  const paraConferir = () => {
+    const l = d().reembolsos.filter((r) => r.sit === 'conferir');
+    return l.length ? `<div class="caixa rola"><h2>Reembolsos para conferir (${l.length})</h2><table class="tab"><tbody>${l.map((r) => `<tr class="clica" data-ac="reembolso" data-v="${esc(r.id)}"><td>${esc(nomeDe(r.quem))}</td><td><b>${esc(r.tipo)}</b> <span class="dim">${esc(r.desc)}</span></td><td>${esc(r.proj || 'Escritório')}</td><td class="n">${D(r.data)}</td><td class="d n">${R(r.valor)}</td><td class="acao"><button class="peq" data-ac="reembolso" data-v="${esc(r.id)}">Conferir</button></td></tr>`).join('')}</tbody></table></div>` : '';
+  };
+  // a parte de reembolsos de um pagamento (na tela de Comissões e no extrato)
+  const tabelaRe = (l, papel) => `<table class="tab"><thead><tr><th>Projeto</th><th>Reembolso</th><th>O que foi</th><th>Dia do gasto</th>${papel ? '' : '<th></th>'}<th class="d">Valor</th></tr></thead><tbody>${l.map((x) => `<tr><td><b>${esc(x.proj)}</b></td><td>${esc(x.tipoRe)}</td><td>${esc(x.parcela)}</td><td class="n dim">${D(x.clientePagou)}</td>${papel ? '' : `<td><button class="peq" data-ac="reembolso" data-v="${esc(x.re)}">Notinha</button></td>`}<td class="d n">${R(x.valor)}</td></tr>`).join('')}</tbody></table>`;
+
+  // ---------------------------------------------------------------- botões
+  const acoes = {
+    mesLan: (v) => { mesLan = K.mesMais(mesLan, Number(v)); desenhar(); },
+    lanc: (v) => { lanAberto = v; rascunho = null; nota = ''; fixos = false; desenhar(); window.scrollTo(0, 0); },
+    fecharLanc: () => {
+      const sair = () => { lanAberto = ''; rascunho = null; nota = ''; desenhar(); };
+      if (rascunho || nota.trim()) confirmar('Sair sem salvar?', 'O que você digitou neste lançamento ainda não foi salvo.', 'Sair sem salvar', async () => { sair(); return true; }); else sair();
+    },
+    salvarLanc: async (id) => {
+      if (!rascunho || rascunho.id !== id) return;
+      const c = { ...rascunho.campos };
+      if (c.valor !== undefined) { c.valor = lerValor(c.valor); if (!c.valor) { avisar('Confira o valor.', true); return; } }
+      if (c.rtPct !== undefined) { c.rtPct = lerPct(c.rtPct); if (c.rtPct === null) { avisar('A porcentagem da RT vai de 0 a 100.', true); return; } }
+      for (const k of ['venc', 'pagoEm']) if (c[k] === '') { avisar('Confira a data.', true); return; }
+      const antes = rascunho;
+      rascunho = null;
+      if (!(await fazer('lanc.mudar', { id, ...c }, 'Salvo.'))) { rascunho = antes; desenhar(); }
+    },
+    lancPagar: (v) => pagar(v),
+    engano: (v) => confirmar('Marquei por engano', 'Voltar este lançamento para "em aberto"? Se ele gerou comissão ainda não paga, ela sai da lista.', 'Voltar para em aberto', async () => !!(await fazer('lanc.desfazer', { id: v }, 'Desfeito.'))),
+    excluirLanc: (v) => confirmar('Excluir lançamento', 'Excluir este lançamento, com as anotações e o anexo dele? Não dá para desfazer.', 'Excluir', async () => {
+      const ok = !!(await fazer('lanc.excluir', { id: v }, 'Excluído.'));
+      if (ok) { lanAberto = ''; rascunho = null; desenhar(); }
+      return ok;
+    }),
+    tirarAnexo: (v) => confirmar('Tirar o anexo', 'O arquivo é apagado. Não dá para desfazer.', 'Tirar', async () => !!(await fazer('lanc.mudar', { id: v, anexo: '' }, 'Anexo tirado.'))),
+    anotar: async (chave) => {
+      const texto = nota;
+      if (!texto.trim()) return;
+      nota = '';
+      if (!(await fazer('nota.criar', { chave, texto }))) { nota = texto; desenhar(); }
+    },
+    apagarNota: (v) => { const x = achar(lanAberto); if (x) confirmar('Apagar anotação', 'Apagar esta anotação? Não dá para desfazer.', 'Apagar', async () => !!(await fazer('nota.excluir', { chave: K.chaveDaNota(x), id: v }))); },
+    abrirAnexo: (k) => { if (urls()[k]) t.abrirLink(urls()[k]); },
+    novo: (v) => novo(v),
+    conta: (v) => janelaConta(v),
+    copiarPix: (v) => { const c = d().contas.find((x) => x.id === v); if (c) copiar(c.pix, 'Chave Pix copiada.'); },
+    mensagem: (v) => mensagem(v),
+    soPix: () => { const c = d().contas.find((x) => x.id === $('#janela form').conta.value); if (c) copiar(c.pix, 'Chave Pix copiada.'); },
+    verFixos: () => { fixos = true; lanAberto = ''; desenhar(); },
+    fecharFixos: () => { fixos = false; desenhar(); },
+    novoFixo: () => janelaFixo(),
+    valorFixo: (v) => {
+      const f = d().fixos.find((x) => x.id === v); if (!f) return;
+      janela('Mudar o valor', `<div class="campos"><div><label>${esc(f.desc)} (R$)</label><input name="valor" inputmode="decimal" value="${emTexto(K.valorDoFixo(f, '9999-12'))}"></div></div><p class="dim men">Vale do mês que vem em diante. O que já passou não muda.</p>`, 'Salvar', async (form) => (lerValor(form.valor.value) ? !!(await fazer('fixo.valor', { id: v, valor: lerValor(form.valor.value) }, 'Salvo.')) : erroNaJanela('Confira o valor.')));
+    },
+    encerrarFixo: (v) => confirmar('Encerrar fixo', 'Ele deixa de aparecer a partir do mês que vem. O que já passou continua.', 'Encerrar', async () => !!(await fazer('fixo.encerrar', { id: v }, 'Encerrado.'))),
+    excluirFixo: (v) => confirmar('Excluir fixo', 'Ele some de todos os meses. Não dá para desfazer.', 'Excluir', async () => !!(await fazer('fixo.excluir', { id: v }, 'Excluído.'))),
+    novoRe: () => novoReembolso(),
+    reembolso: (v) => abrirReembolso(v),
+    recusarRe: async (v) => {
+      const motivo = $('#janela form').motivo.value.trim();
+      if (!motivo) { erroNaJanela('Diga o motivo, para a pessoa saber.'); $('#janela form').motivo.focus(); return; }
+      if (await fazer('reembolso.recusar', { id: v, motivo }, 'Recusado.')) fecharJanela();
+    }
+  };
+
+  return {
+    tela, filtrar, digitou, anexarNoAberto, acoes, paraConferir, tabelaRe, mensagem, campoConta, enviarDaJanela, ACEITA,
+    anotacao: (v) => { nota = v; },
+    // a Saúde da empresa abre um mês daqui (sem filtro, para aparecer tudo)
+    irMes: (m) => { mesLan = m; lanAberto = ''; fixos = false; filtro.q = filtro.tipo = filtro.cat = filtro.sit = ''; },
+    sair: () => { lanAberto = ''; fixos = false; rascunho = null; nota = ''; },
+    pendente: () => !!rascunho || !!nota.trim()
+  };
+};

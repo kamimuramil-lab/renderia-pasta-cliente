@@ -160,6 +160,7 @@ async function abrirMinhas() {
     if (vez !== PASSO) return; // a pessoa já foi para outro lugar
     listaDeMinhas(r.docs.map((d) => montar(d).P));
     LIXO = lixo; TELA = 'minhas'; desenhar();
+    if (window.rkReembolsoConferir) window.rkReembolsoConferir(); // o botão "Reembolsos" (reembolso.js)
   } catch (e) { if (vez === PASSO) tratarErro(e); }
 }
 async function irAoProjeto(id, numero) {

@@ -958,7 +958,7 @@ function minhasDeTudo() {
   });
   const alertas = [...porDia].filter(([, m]) => m.size >= MUITAS).sort().map(([d, m]) => `<div class="alerta" role="alert">${ico.sino}<div><b>${fmt(deIso(d))}: ${m.size} entregas no mesmo dia</b><br>${[...m.values()].map(esc).join(' · ')}</div></div>`).join('');
   return `<p style="margin-bottom:10px"><span class="sem atrasada">${quantas('atrasadas')} ${quantas('atrasadas') === 1 ? 'atrasada' : 'atrasadas'}</span> · <span class="sem semana">${quantas('hoje', 'semana')} para hoje e esta semana</span> · <span class="sem noprazo">${feitas.length} concluídas na semana</span></p>
-    ${campoNovaMinha()}${nivers.join('')}${orfas.length ? `<div class="orfas"><span class="sem semana">Sem responsável:</span>${orfas.join('')}</div>` : ''}${alertas}${gruposDeMinhas(itens, true)}
+    ${campoNovaMinha()}${window.rkPropostasDeMinhas ? window.rkPropostasDeMinhas() : ''}${nivers.join('')}${orfas.length ? `<div class="orfas"><span class="sem semana">Sem responsável:</span>${orfas.join('')}</div>` : ''}${alertas}${gruposDeMinhas(itens, true)}
     ${feitas.length ? `<div class="gr feitas">Concluídas nesta semana<span>${feitas.length}</span></div><div class="etapa">${feitas.map((x) => x.html).join('')}</div>` : ''}`;
 }
 
@@ -993,7 +993,7 @@ function painelSinoGeral() {
 function desenharGeral() {
   const n = urgentes(coletarMinhas());
   const novos = avisosGerais().filter(({ n: a }) => !a.lida).length;
-  tela.innerHTML = `<main><div class="cab"><div><p class="dim">As suas tarefas em todos os projetos</p><h1>Olá, ${U(EU).nome}</h1></div><div class="cab-dir">${botaoSino(novos)}</div></div>
+  tela.innerHTML = `<main><div class="cab"><div><p class="dim">As suas tarefas em todos os projetos</p><h1>Olá, ${U(EU).nome}</h1></div><div class="cab-dir"><span id="reembBotao">${window.rkReembolsoBotao ? window.rkReembolsoBotao() : ''}</span>${botaoSino(novos)}</div></div>
     <div class="abas"><button class="${abaGeral === 'minhas' ? 'on' : ''}" data-ac="abaGeral" data-v="minhas">Minhas tarefas${n ? `<i>${n}</i>` : ''}</button><button class="${abaGeral === 'projetos' ? 'on' : ''}" data-ac="abaGeral" data-v="projetos">Projetos</button></div>
     ${abaGeral === 'minhas' ? minhasDeTudo() : cartoesDeProjetos()}</main>`;
   if (sino) extra.insertAdjacentHTML('beforeend', painelSinoGeral());

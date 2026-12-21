@@ -35,7 +35,7 @@ const MARCAS = {
   briefing: 'MARCA-BRIEFING-SIGILO', modelo: 'MARCA-MODELO-SIGILO', nota: 'MARCA-NOTA-SIGILO', obra: 'MARCA-OBRA-SIGILO',
   controle: 'MARCA-CONTROLE-SIGILO', visita: 'MARCA-VISITA-SIGILO', envio: 'MARCA-ENVIO-SIGILO', reuniao: 'MARCA-ATA-SIGILO',
   ocultaCategoria: 'MARCA-AMBIENTE-OCULTO', ocultaFoto: 'MARCA-FOTO-OCULTA', ocultaPlanta: 'MARCA-PAVIMENTO-OCULTO',
-  ocultoDocumento: 'MARCA-DOCUMENTO-OCULTO', antiga: 'MARCA-ITEM-ANTIGO', projeto: 'MARCA-PROJETO-SIGILO', notaMinha: 'MARCA-NOTA-PESSOAL-SIGILO', agenda: 'MARCA-AGENDA-SIGILO'
+  ocultoDocumento: 'MARCA-DOCUMENTO-OCULTO', antiga: 'MARCA-ITEM-ANTIGO', projeto: 'MARCA-PROJETO-SIGILO', notaMinha: 'MARCA-NOTA-PESSOAL-SIGILO', agenda: 'MARCA-AGENDA-SIGILO', financeiro: 'MARCA-FINANCEIRO-SIGILO'
 };
 const VALORES = { memorial: 918273.64, meta: 827364, orcamento: 736455 };
 
@@ -62,7 +62,7 @@ async function montarMundo() {
     GOOGLE_AGENDA_CLIENT_ID: 'cliente-de-teste', GOOGLE_AGENDA_CLIENT_SECRET: 'chave-do-google-de-teste', RENDERIA_AGENDA_GOOGLE_URL_BASE: google.url, RENDERIA_AGENDA_CADA_MS: '3600000',
     PORT: String(porta), DADOS_DIR: DIR, ARMAZENAMENTO_LOCAL_TESTE: '1', ARMAZENAMENTO_LOCAL_DIR: path.join(DIR, 'arm'),
     LICENCA_SERVIDOR_URL: `http://127.0.0.1:${licenca.address().port}`, RENDERIA_SEGREDO_SERVIDORES: 'segredo-so-de-teste',
-    ARQ_ROTAS: path.join(APOIO, 'rotas.json'), PROJETOS_CONTAS: 'arqA,arqB'
+    ARQ_ROTAS: path.join(APOIO, 'rotas.json'), PROJETOS_CONTAS: 'arqA,arqB', FINANCEIRO_CONTAS: process.env.TESTE_FINANCEIRO_CONTAS ?? 'arqA,arqB'
   });
   delete env.EXCLUSAO_VENCIDOS;
   const filho = spawn(process.execPath, ['-r', path.join(APOIO, 'preload.js'), path.join(RAIZ, 'server.js')], { cwd: RAIZ, env });
@@ -214,6 +214,20 @@ async function montarMundo() {
     const eq = await deve('POST', '/api/app/equipe/iniciar', { app: 'tokA', corpo: { nome: 'Ana do A', senha: 'segredo-equipe-A' } });
     A.pessoa = eq.token; A.admin = eq.tokenAdmin;
     A.pessoaId = (await deve('POST', '/api/app/equipe/pessoas', { app: 'tokA', pessoa: A.pessoa, admin: A.admin, corpo: { nome: 'Bia do A', cpf: '11122233344', pin: '1234' } })).id;
+    // o Financeiro da A: uma regra e um contrato
+    if (env.FINANCEIRO_CONTAS) {
+      const fin = { app: 'tokA', pessoa: A.pessoa, admin: A.admin };
+      await deve('POST', '/api/app/financeiro', { ...fin, corpo: { op: 'regras.salvar', dados: { regras: [{ nome: M.financeiro, pct: 2, modo: 'pessoa' }] } } });
+      A.contratoId = (await deve('POST', '/api/app/financeiro', { ...fin, corpo: { op: 'contrato.criar', dados: { proj: M.financeiro, cliente: M.financeiro, valor: 500000, parcelas: 2, primeiro: '2026-12-10' } } })).contrato;
+      // as propostas e a ficha do cliente (arquivo próprio): um pedido e uma ficha com documento
+      const prop = async (op, dados) => deve('POST', '/api/app/financeiro/propostas', { ...fin, corpo: { op, dados } });
+      await deve('GET', '/api/app/financeiro/propostas', fin);
+      A.propostaId = (await prop('prop.nova', { nome: M.financeiro })).proposta;
+      const comFicha = await prop('ficha.abrir', { contrato: A.contratoId });
+      const ficha = new FormData();
+      for (const [k, v] of Object.entries({ papel: 'Cliente em contrato', nome: 'Cliente ' + M.financeiro, rg: '12.345.678-9', cpf: '529.982.247-25', nasc: '1980-05-05', fone: '(11) 98765-4321', end: M.financeiro, obra: M.financeiro })) ficha.append(k, v);
+      await deve('POST', '/api/publico/ficha/' + comFicha.fichas[A.contratoId].token, { form: ficha });
+    }
     // projeto do RENDERIA 3.0 (arquivo próprio, fora do dados-galerias.json)
     A.projetoTarefasId = 'pj_contaa00001';
     await deve('POST', '/api/app/projetos', { app: 'tokA', pessoa: A.pessoa, admin: A.admin, corpo: {
@@ -281,7 +295,7 @@ async function montarMundo() {
   const mudou = (antes, depois) => [...new Set([...antes.keys(), ...depois.keys()])].filter((k) => !antes.has(k) || !depois.has(k) || !antes.get(k).equals(depois.get(k)));
 
   // o que fica gravado fora do arquivo principal (para o teste provar que as marcas existem)
-  const gravadoFora = () => ['projetos', 'notas-minhas', 'agendas-google'].map((p) => path.join(DIR, p)).filter((d) => fs.existsSync(d)).map((d) => fs.readdirSync(d, { recursive: true }).filter((f) => String(f).endsWith('.json')).map((f) => fs.readFileSync(path.join(d, String(f)), 'utf8')).join('')).join('');
+  const gravadoFora = () => ['projetos', 'notas-minhas', 'agendas-google', 'financeiro'].map((p) => path.join(DIR, p)).filter((d) => fs.existsSync(d)).map((d) => fs.readdirSync(d, { recursive: true }).filter((f) => String(f).endsWith('.json')).map((f) => fs.readFileSync(path.join(d, String(f)), 'utf8')).join('')).join('');
 
   return { BASE, api, deve, arquivo, estado, gravadoFora, rotas, ids, fechar, fotografar, restaurar, mudou, log: () => log };
 }

@@ -34,6 +34,8 @@ const projetosAgenda = require('./lib/projetos-agenda');
 const projetosFotos = require('./lib/projetos-fotos');
 const projetosCopias = require('./lib/projetos-copias');
 const projetosModelo = require('./lib/projetos-modelo');
+const financeiroLib = require('./lib/financeiro');
+const propostasLib = require('./lib/propostas');
 const backup = require('./lib/backup');
 const atividades = require('./lib/atividades');
 
@@ -241,7 +243,7 @@ async function limiteEspacoDaConta(conta) {
 }
 // Fotos dos projetos também ocupam o espaço da conta. Lista ilegível não pode travar o envio dos outros.
 function extrasDoEspaco(conta) {
-  try { return { projetos: [...projetosFotos.chavesDaConta(CAMINHO_DADOS, conta), ...notasFotos.chavesDaConta(CAMINHO_DADOS, conta)] }; } catch (e) { console.error(e.message); return {}; }
+  try { return { projetos: [...projetosFotos.chavesDaConta(CAMINHO_DADOS, conta), ...notasFotos.chavesDaConta(CAMINHO_DADOS, conta), ...financeiroLib.chavesDaConta(CAMINHO_DADOS, conta), ...propostasLib.chavesDaConta(CAMINHO_DADOS, conta)] }; } catch (e) { console.error(e.message); return {}; }
 }
 function conferirEspaco(conta, limiteGB, bytesNovos, opcoes) {
   espacoLib.conferirEnvio(galeria.lerEstado(CAMINHO_DADOS), conta, limiteGB, bytesNovos, storage.tamanhoDe, storage.situacaoDaMedicao(), { ...opcoes, extras: extrasDoEspaco(conta) });
@@ -511,6 +513,163 @@ app.post('/api/app/projetos/:id/copias/:qual/voltar', ...portasDeProjeto, rotaPr
 app.get('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.ver(...base)));
 app.put('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.salvar(...base, req.body || {})));
 app.put('/api/app/projetos-ajustes', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.salvarAjustes(...base, req.body || {})));
+// --------------------------------------------------------------------
+// FINANCEIRO do escritório (lib/financeiro.js): contratos, comissões e o que pagar. SÓ as contas escritas em FINANCEIRO_CONTAS
+// (usuários da licença, separados por vírgula); sem a variável, ninguém. Além da sessão, a lib exige a senha de admin.
+// --------------------------------------------------------------------
+const contasComFinanceiro = () => String(process.env.FINANCEIRO_CONTAS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+const temFinanceiro = (req) => contasComFinanceiro().includes(String(req.licencaUsuario).toLowerCase());
+function soComFinanceiro(req, res, next) {
+  if (temFinanceiro(req)) return next();
+  res.status(404).json({ erro: 'O Financeiro não está ligado nesta conta.', semRecurso: 'financeiro' });
+}
+// notinhas e comprovantes só saem com endereço assinado e temporário, e só os desta conta
+async function comEnderecosDoFinanceiro(r, conta) {
+  const minha = financeiroLib.chaveDoAnexo(conta), urls = {};
+  const lista = r.meus ? r.meus : [...r.dados.lancamentos, ...r.dados.pagamentos, ...r.dados.reembolsos];
+  for (const x of lista) if (x.anexo && minha.test(x.anexo)) urls[x.anexo] = await storage.urlTemporaria(x.anexo);
+  for (const c of (r.dados && r.dados.contratos) || []) if (c.assinado && minha.test(c.assinado.k)) urls[c.assinado.k] = await storage.urlTemporaria(c.assinado.k);
+  return { ...r, urls };
+}
+function erroDoFinanceiro(res, e) {
+  if (e instanceof financeiroLib.ErroFinanceiro || e instanceof propostasLib.ErroPropostas || e instanceof equipeLib.ErroEquipe) return res.status(e.status).json({ erro: e.message, ...e.extra });
+  console.error('Financeiro:', e.message);
+  res.status(500).json({ erro: 'Não consegui mexer no Financeiro agora.' });
+}
+async function apagarAnexosDoFinanceiro(chaves) {
+  for (const k of chaves || []) { try { await storage.excluirArquivo(k); } catch (e) { console.error('Financeiro, anexo não apagado:', e.message); } }
+}
+const rotaFinanceiro = (fazer) => async (req, res) => {
+  try {
+    const r = fazer(req, [CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)]);
+    await apagarAnexosDoFinanceiro(r.apagar);
+    delete r.apagar;
+    res.set('Cache-Control', 'no-store').json({ ok: true, ...(await comEnderecosDoFinanceiro(r, req.licencaUsuario)) });
+  } catch (e) { erroDoFinanceiro(res, e); }
+};
+async function receberAnexoDoFinanceiro(req, res) {
+  try {
+    const a = financeiroLib.prepararAnexo(CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req), req.file && req.file.buffer);
+    await storage.salvarArquivo(a.chave, req.file.buffer, a.mime);
+    await apagarAnexosDoFinanceiro(financeiroLib.registrarAnexo(CAMINHO_DADOS, req.licencaUsuario, a.quem.id, a.chave));
+    res.json({ ok: true, k: a.chave });
+  } catch (e) { erroDoFinanceiro(res, e); }
+}
+app.get('/api/app/financeiro-acesso', exigirSessaoArquiteto, (req, res) => res.json({ ok: true, acesso: temFinanceiro(req) ? 'sim' : 'nao' }));
+app.get('/api/app/financeiro', exigirSessaoArquiteto, soComFinanceiro, rotaFinanceiro((req, base) => financeiroLib.ver(...base)));
+app.post('/api/app/financeiro', exigirSessaoArquiteto, soComFinanceiro, rotaFinanceiro((req, base) => {
+  const r = financeiroLib.mudar(...base, req.body || {});
+  // contrato excluído: a ficha do cliente vai junto, com os documentos
+  if ((req.body || {}).op === 'contrato.excluir') {
+    try { r.apagar = [...(r.apagar || []), ...propostasLib.esquecerContrato(CAMINHO_DADOS, req.licencaUsuario, (req.body.dados || {}).contrato)]; } catch (e) { console.error('Ficha do contrato não apagada:', e.message); }
+  }
+  return r;
+}));
+app.post('/api/app/financeiro/anexo', exigirSessaoArquiteto, soComFinanceiro, upload.single('arquivo'), receberAnexoDoFinanceiro);
+// Quem pede reembolso (em Minhas tarefas): qualquer pessoa da equipe, e só enxerga o que é dela. O endereço começa como o das
+// Tarefas de propósito: o programa já põe a sessão nele.
+// vão junto as propostas que estão com a pessoa e os avisos delas (só admin; sem valor, contato ou documento)
+app.get('/api/app/projetos-minhas/reembolsos', exigirSessaoArquiteto, soComFinanceiro, rotaFinanceiro((req, base) => {
+  const r = financeiroLib.vistaDeQuemPede(...base);
+  try {
+    const p = propostasLib.paraQuemPede(...base);
+    return { ...r, propostas: p.propostas, avisos: [...p.avisos, ...r.avisos] };
+  } catch (e) { console.error('Propostas em Minhas tarefas:', e.message); return r; }
+}));
+app.post('/api/app/projetos-minhas/reembolsos', exigirSessaoArquiteto, soComFinanceiro, rotaFinanceiro((req, base) => financeiroLib.pedir(...base, req.body || {})));
+app.post('/api/app/projetos-minhas/reembolsos/anexo', exigirSessaoArquiteto, soComFinanceiro, upload.single('arquivo'), receberAnexoDoFinanceiro);
+
+// PROPOSTAS (lib/propostas.js): os pedidos de orçamento e as fichas para contrato. Mesma porta do Financeiro (conta liberada,
+// admin com senha, conferido lá dentro). Arquivos e documentos só saem com endereço assinado e temporário, e só os desta conta.
+async function comEnderecosDasPropostas(r, conta) {
+  const minha = propostasLib.chaveDaConta(conta), urls = {};
+  const todos = [...r.propostas.flatMap((p) => [...(p.anexos || []), ...p.comentarios.flatMap((c) => c.anexos || [])]), ...Object.values(r.fichas).flatMap((f) => f.pessoas.flatMap((x) => x.docs || []))];
+  for (const a of todos) if (minha.test(a.k)) urls[a.k] = await storage.urlTemporaria(a.k);
+  return { ...r, urls };
+}
+const rotaPropostas = (fazer) => async (req, res) => {
+  try {
+    const r = fazer(req, [CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)]);
+    await apagarAnexosDoFinanceiro(r.apagar);
+    delete r.apagar;
+    res.set('Cache-Control', 'no-store').json({ ok: true, ...(await comEnderecosDasPropostas(r, req.licencaUsuario)) });
+  } catch (e) { erroDoFinanceiro(res, e); }
+};
+app.get('/api/app/financeiro/propostas', exigirSessaoArquiteto, soComFinanceiro, rotaPropostas((req, base) => propostasLib.ver(...base)));
+app.post('/api/app/financeiro/propostas', exigirSessaoArquiteto, soComFinanceiro, rotaPropostas((req, base) => propostasLib.mudar(...base, req.body || {})));
+app.post('/api/app/financeiro/propostas/agenda', exigirSessaoArquiteto, soComFinanceiro, async (req, res) => {
+  try {
+    const base = [CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req)];
+    const p = propostasLib.paraAgenda(...base, String((req.body || {}).id || ''));
+    const evento = await projetosAgenda.avulso(CAMINHO_DADOS, req.licencaUsuario, p);
+    const r = propostasLib.anotarAgenda(...base, p.id, { ...evento, quando: p.quando });
+    res.set('Cache-Control', 'no-store').json({ ok: true, ...(await comEnderecosDasPropostas(r, req.licencaUsuario)) });
+  } catch (e) {
+    if (e instanceof projetosLib.ErroProjeto) return res.status(e.status).json({ erro: e.message });
+    erroDoFinanceiro(res, e);
+  }
+});
+app.post('/api/app/financeiro/propostas/anexo', exigirSessaoArquiteto, soComFinanceiro, upload.single('arquivo'), async (req, res) => {
+  try {
+    const a = propostasLib.prepararAnexo(CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req), req.file && req.file.buffer);
+    await storage.salvarArquivo(a.chave, req.file.buffer, a.mime);
+    await apagarAnexosDoFinanceiro(propostasLib.registrarAnexo(CAMINHO_DADOS, req.licencaUsuario, a));
+    res.json({ ok: true, k: a.chave });
+  } catch (e) { erroDoFinanceiro(res, e); }
+});
+
+// OS FORMULÁRIOS DO CLIENTE (sem senha): o pedido de orçamento (um link fixo do escritório) e a ficha para o contrato (um
+// link por contrato, que vence). Só ENTRAM dados: a resposta nunca devolve o que já foi enviado.
+const PAGINA_DO_FORMULARIO = path.join(__dirname, 'public', 'formulario', 'index.html');
+const paginaDoFormulario = (req, res) => {
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' });
+  res.sendFile(PAGINA_DO_FORMULARIO);
+};
+app.get('/pedido/:token', paginaDoFormulario);
+app.get('/ficha/:token', paginaDoFormulario);
+const limitarFormulario = criarLimite(60);
+const envioPublico = multer({ storage: multer.memoryStorage(), limits: { fileSize: propostasLib.LIMITES.arquivoBytes, files: propostasLib.LIMITES.arquivosDoPedido, fields: 30, fieldSize: 16 * 1024 } }).array('arquivos');
+function arquivosDoFormulario(req, res, next) {
+  envioPublico(req, res, (e) => (e ? res.status(400).json({ erro: e.code === 'LIMIT_FILE_SIZE' ? 'Cada arquivo pode ter até 10 MB.' : 'Não consegui receber os arquivos. Envie menos ou menores.' }) : next()));
+}
+const portaDoFormulario = (tipo) => async (req, res, next) => {
+  try {
+    const achado = propostasLib.acharPorToken(CAMINHO_DADOS, req.params.token, tipo);
+    if (!achado || !temFinanceiro({ licencaUsuario: achado.conta })) return res.status(404).json({ erro: 'Este link não vale mais. Peça um novo ao escritório.' });
+    if ((await situacaoDoDashboard(achado.conta)) !== 'ok') return res.status(403).json({ erro: 'Este formulário está indisponível no momento. Fale com o escritório.' });
+    req.formulario = achado;
+    return next();
+  } catch (e) { console.error('Formulário:', e.message); return res.status(500).json({ erro: 'Não consegui abrir agora. Tente de novo daqui a pouco.' }); }
+};
+function erroDoFormulario(res, e) {
+  if (e instanceof propostasLib.ErroPropostas && e.status < 500) return res.status(e.status).json({ erro: e.message, ...e.extra });
+  console.error('Formulário:', e.message);
+  return res.status(500).json({ erro: 'Não consegui receber agora. Tente de novo daqui a pouco.' });
+}
+// guarda os arquivos e só então grava; se a gravação falhar, os arquivos não ficam sobrando
+async function receberFormulario(req, res, preparar, gravarRecebido) {
+  try {
+    const corpo = req.body || {};
+    if (String(corpo.site || '')) return res.json({ ok: true }); // campo que só um robô preenche
+    const arquivos = (req.files || []).map((f) => ({ buffer: f.buffer, nome: Buffer.from(f.originalname, 'latin1').toString('utf8') }));
+    const preparado = preparar(corpo, arquivos);
+    const guardados = [];
+    try {
+      for (const a of preparado.arquivos) { await storage.salvarArquivo(a.k, a.buffer, a.mime); guardados.push(a.k); }
+      gravarRecebido(preparado);
+    } catch (e) { await apagarAnexosDoFinanceiro(guardados); throw e; }
+    return res.json({ ok: true });
+  } catch (e) { return erroDoFormulario(res, e); }
+}
+app.get('/api/publico/pedido/:token', limitarFormulario, portaDoFormulario('pedido'), (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, ...propostasLib.capaDoPedido(req.formulario.doc) }));
+app.get('/api/publico/ficha/:token', limitarFormulario, portaDoFormulario('ficha'), (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, ...propostasLib.capaDaFicha(req.formulario.doc, req.formulario.contrato) }));
+app.post('/api/publico/pedido/:token', limitarFormulario, portaDoFormulario('pedido'), arquivosDoFormulario, (req, res) => receberFormulario(req, res,
+  (corpo, arquivos) => propostasLib.prepararPedido(CAMINHO_DADOS, req.formulario, corpo, arquivos),
+  (preparado) => propostasLib.gravarPedido(CAMINHO_DADOS, req.formulario.conta, preparado)));
+app.post('/api/publico/ficha/:token', limitarFormulario, portaDoFormulario('ficha'), arquivosDoFormulario, (req, res) => receberFormulario(req, res,
+  (corpo, arquivos) => propostasLib.prepararFicha(CAMINHO_DADOS, req.formulario, corpo, arquivos),
+  (preparado) => propostasLib.gravarFicha(CAMINHO_DADOS, req.formulario, preparado)));
+
 // NOTAS "SÓ MINHAS" do botão de Notas (lib/notas-minhas.js): de cada pessoa da equipe, em qualquer plano. Ninguém lê as de outra pessoa.
 // `rico` avisa o programa que este servidor guarda cor, checklist e foto; `conclui`, que guarda a conclusão; `tarefas`, que a nota pode
 // virar tarefa nesta conta; `urls` = endereço temporário de cada foto.
@@ -607,6 +766,7 @@ async function varrerContasVencidas() {
       for (const chave of extrasDoEspaco(f.conta).projetos || []) { try { await storage.excluirArquivo(chave); } catch (e) { console.error(e.message); } }
       projetosLib.apagarConta(CAMINHO_DADOS, f.conta); projetosAgenda.apagarConta(CAMINHO_DADOS, f.conta);
       notasMinhasLib.apagarConta(CAMINHO_DADOS, f.conta);
+      financeiroLib.apagarConta(CAMINHO_DADOS, f.conta);
       notasFotos.apagarLista(CAMINHO_DADOS, f.conta); // os arquivos já saíram logo acima, com os extras do espaço
       for (const chave of equipeLib.apagarConta(CAMINHO_DADOS, f.conta)) await apagarFotoDaEquipe(chave);
     }

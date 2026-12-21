@@ -213,6 +213,33 @@ const D1 = amanha(5), D2 = amanha(6), D3 = amanha(7);
     assert.ok(tarefa('t_monday'));
     ok('tirar da agenda: sai o evento, fica a tarefa');
 
+    // ---- um compromisso solto (a apresentação de uma proposta)
+    const pedido = { titulo: 'Apresentação - CASA NOVA', dia: D1, de: '23:30' };
+    const um = await agenda.avulso(ESTADO, CONTA, pedido);
+    const criado = g.lista().find((e) => e.id === um.ev);
+    assert.deepStrictEqual([criado.summary, criado.start.dateTime, criado.end.dateTime], ['Apresentação - CASA NOVA', `${D1}T23:30:00-03:00`, `${D1}T23:59:00-03:00`], 'uma hora, sem passar da meia-noite');
+    const total = g.lista().length;
+    const dois = await agenda.avulso(ESTADO, CONTA, { ...pedido, dia: D2, de: '10:00', anterior: um });
+    assert.ok(dois.ev === um.ev && g.lista().length === total && g.lista().find((e) => e.id === um.ev).start.dateTime.startsWith(`${D2}T10:00`), 'mudar a data muda o mesmo evento');
+    g.eventos.get(um.cal).delete(um.ev);
+    const tres = await agenda.avulso(ESTADO, CONTA, { ...pedido, anterior: um });
+    assert.ok(tres.ev !== um.ev && g.lista().some((e) => e.id === tres.ev), 'apagado no Google: cria de novo');
+    g.eventos.get(tres.cal).delete(tres.ev); // não entra nas contas do resto do teste
+    ok('a apresentação da proposta vai para a agenda, muda e volta se for apagada');
+
+    // os três passos da rota: ler a proposta, falar com o Google e anotar nela
+    const propostas = require('../lib/propostas');
+    const idProp = propostas.mudar(...base, { op: 'prop.nova', dados: { nome: 'Cliente Inventada' } }).proposta;
+    assert.throws(() => propostas.paraAgenda(...base, idProp), /Marque o dia/);
+    propostas.mudar(...base, { op: 'prop.mudar', dados: { id: idProp, reuniao: `${D1}T14:00`, status: 'agendada' } });
+    const antesDeIr = propostas.paraAgenda(...base, idProp);
+    assert.deepStrictEqual([antesDeIr.titulo, antesDeIr.dia, antesDeIr.de, antesDeIr.anterior], ['Apresentação - Cliente Inventada', D1, '14:00', null]);
+    const posto = await agenda.avulso(ESTADO, CONTA, antesDeIr);
+    const naTela = propostas.anotarAgenda(...base, idProp, { ...posto, quando: antesDeIr.quando });
+    assert.strictEqual(naTela.propostas.find((x) => x.id === idProp).agenda.quando, `${D1}T14:00`);
+    assert.strictEqual(propostas.paraAgenda(...base, idProp).anterior.ev, posto.ev, 'o próximo envio muda o mesmo evento');
+    g.eventos.get(posto.cal).delete(posto.ev);
+
     // ---- excluir o projeto deixa os eventos
     await agenda.lancar(...base, PJ, 't_monday');
     projetos.excluir(...base, PJ, 'CASA NOVA');

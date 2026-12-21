@@ -10,7 +10,7 @@ const VER_BOTOES = new Set(['aba', 'abaCli', 'abaGeral', 'abre', 'abrir', 'fecha
 const VER_CAMPOS = new Set(['letra', 'tema', 'fquem', 'fsit', 'fst', 'gtQuem', 'gtBloco']);
 // o que a pessoa está escrevendo ainda não foi para o projeto: continua na tela, para enviar depois. O "Desfazer" também vale.
 // (Selecionar tarefas também é livre: só mudar é que não.)
-const RASCUNHOS = '#coment, .ri, #ckTit, #sug button, [data-novo], .avisoT button, #novaMinha, #novaMinhaDia, #novaMinhaProj, #levarProj, .sel-ck, [data-lote-painel], [data-lote=limpar], .lote-painel input, .lote-painel select';
+const RASCUNHOS = '#coment, .ri, #ckTit, #sug button, [data-novo], .avisoT button, #novaMinha, #novaMinhaDia, #novaMinhaProj, #levarProj, .sel-ck, [data-lote-painel], [data-lote=limpar], .lote-painel input, .lote-painel select, [data-reemb=abrir], [data-reemb=fechar], [data-reemb=ver], [data-reemb=novo], [data-reemb=voltar], #reemb input, #reemb select, [data-prop]';
 const CLICAVEIS = 'button, a[href], input, select, textarea, label, summary, [role=button], [data-ac]';
 const ARRASTAVEIS = '[data-alca-arrastar], .gt-alca, .gt-barra[data-mover]';
 

@@ -18,6 +18,10 @@ const CORPOS = (A, orc) => {
   const doc = { secao: 'conceitual', titulo: 'Doc novo', url: 'https://exemplo.com/b.pdf', status: 'ATUAL', revisao: 1 };
   const reg = { titulo: 'Visita nova', data: '2026-12-05' };
   const c = {
+    'POST /api/app/financeiro': { op: 'contrato.mudar', dados: { contrato: A.contratoId, cliente: 'Outro nome' } },
+    'POST /api/app/financeiro/propostas': { op: 'prop.mudar', dados: { id: A.propostaId, nome: 'Outro nome' } },
+    'POST /api/app/financeiro/propostas/agenda': { id: A.propostaId },
+    'POST /api/app/projetos-minhas/reembolsos': { op: 'visto' },
     'POST /api/app/projetos': { id: 'pj_novo0000001', nome: 'Outro projeto' },
     'POST /api/app/projetos/:id/mudancas': { operacoes: [{ op: 'tarefa.mudar', id: 't_a1', campos: { nome: 'Nome trocado' } }] },
     'POST /api/app/projetos/:id/importar': { nome: 'Trazido', mapa: {}, nomes: {}, projeto: { inicio: '2026-01-05', etapas: [{ id: 'e_x1', nome: 'Etapa' }], tarefas: [{ id: 't_x1', nome: 'Tarefa', etapa: 'e_x1' }] } },
@@ -174,6 +178,7 @@ const INTRUSO_2XX = {
 };
 // Rotas sem controle de sucesso (explicar o motivo). A conferência de intruso continua valendo para elas.
 const SEM_CONTROLE = {
+  'POST /api/app/financeiro/propostas/agenda': 'precisa do Google Agenda ligado; a proposta é procurada só na conta de quem pede (teste_financeiro_contrato)',
   'POST /api/app/equipe/iniciar': 'a equipe do cenário já existe (criar de novo é recusado para qualquer um)',
   'GET /api/cliente/:linkToken/apresentar/documento/:docId': 'baixa o PDF do Google Drive: precisaria de internet'
 };
@@ -189,7 +194,9 @@ const tipoDaRota = (r) => {
 };
 // Rotas sem sessão conhecidas. Uma rota nova sem porteiro reconhecido REPROVA até ser classificada aqui.
 const PUBLICAS = [/^GET \/(marca|orcamentos|dashboard|saude|enviar-fotos|acompanhamento|obra|orcamentos-pdf|obra-pdf|notas|post|posts)?$/, /^GET \/_local\//, /^(GET|POST) \/agenda\/google\/retorno$/,
-  /^GET \/api\/(espaco-uso|contagem-fotos)\/:licencaUsuario$/, /^GET \/api\/(orcamentos|cliente|dashboard)\/:\w+\/info-publica$/, /^POST \/api\/(orcamentos|cliente|dashboard)\/:\w+\/login$/];
+  /^GET \/api\/(espaco-uso|contagem-fotos)\/:licencaUsuario$/, /^GET \/api\/(orcamentos|cliente|dashboard)\/:\w+\/info-publica$/, /^POST \/api\/(orcamentos|cliente|dashboard)\/:\w+\/login$/,
+  // os formulários do cliente (pedido e ficha): sem sessão de propósito; o link errado ou de outra conta é testado em teste_financeiro_propostas
+  /^GET \/(pedido|ficha)\/:token$/, /^(GET|POST) \/api\/publico\/(pedido|ficha)\/:token$/];
 
 (async () => {
   const m = await montarMundo();
