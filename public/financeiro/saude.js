@@ -26,7 +26,8 @@ window.FinanceiroSaude = function (t) {
     const devendo = s.devendo.slice(0, 4).map(esc).join(', ') + (s.devendo.length > 4 ? ` e mais ${s.devendo.length - 4}` : '');
     const atraso = sinal('Clientes atrasados', R0(s.atrasados), s.atrasados ? devendo : 'Ninguém devendo.', s.atrasados ? 1 : 2);
     const receber = sinal('Ainda para receber', R0(s.aReceber), s.maior ? `${Math.round(s.maior.pct)}% vem de um projeto só, ${esc(s.maior.proj)}. Bom é até 40%.` : 'Nenhum contrato em aberto.', s.maior ? (s.maior.pct <= 40 ? 2 : 1) : 1);
-    return `<div class="sinais">${folego}${lucro}${fixo}${atraso}${receber}</div>`;
+    const previstas = s.comissoesPrevistas ? sinal('Comissões previstas', R0(s.comissoesPrevistas), 'O que a equipe vai receber quando os clientes pagarem o que falta. Já está descontado na linha "previsto" do caixa.', null) : '';
+    return `<div class="sinais">${folego}${lucro}${fixo}${atraso}${receber}${previstas}</div>`;
   }
 
   function caixa(s) {

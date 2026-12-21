@@ -13,8 +13,10 @@
   const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
   let capa = null, listas = {}, enviando = false, mexeu = false;
+  let jaTemos = new Set(); // 2º cadastro: o que o cliente já respondeu no 1º (só os nomes dos campos; o valor fica no servidor)
+  const NOMES = { nome: 'nome', fone: 'telefone', email: 'e-mail', obra: 'endereço da obra', nasc: 'data de nascimento' };
 
-  const folha = (dentro) => `<div class="folha">${capa && capa.escritorio ? `<div class="escritorio">${esc(capa.escritorio)}</div>` : ''}${dentro}</div>`;
+  const folha = (dentro) => `<div class="folha">${capa && capa.logo ? `<img class="logo" src="${esc(capa.logo)}" alt="${esc(capa.escritorio || '')}">` : ''}${capa && capa.escritorio ? `<div class="escritorio">${esc(capa.escritorio)}</div>` : ''}${dentro}</div>`;
   const recado = (titulo, texto, botao) => { pagina.innerHTML = folha(`<h1>${esc(titulo)}</h1><p>${esc(texto)}</p>${botao || ''}`); window.scrollTo(0, 0); };
 
   function campo(c, valor) {
@@ -41,6 +43,7 @@
     pagina.innerHTML = folha(`<h1>${titulo}</h1>${texto ? `<p>${esc(texto)}</p>` : ''}${aviso ? `<p class="aviso" role="status">${esc(aviso)}</p>` : ''}
       <form novalidate>${CAMPOS.map((c) => campo(c, iniciais[c.n])).join('')}
         <div class="campo" data-campo="arquivos"><label for="f-arq">${rotuloArquivo} <span class="opc">(se quiser)</span></label><input id="f-arq" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple><div class="dica">${dicaArquivo}</div><div class="arquivos" id="lista-arq"></div><div class="erro" id="e-arquivos" hidden></div></div>
+        ${ficha ? '<p class="aviso" id="ja-temos" role="status" hidden></p>' : ''}
         <div class="pote" aria-hidden="true"><label>Não preencha</label><input name="site" tabindex="-1" autocomplete="off"></div>
         <div class="erro" id="e-geral" role="alert" hidden></div>
         <div class="botoes">${ficha ? '<button type="submit" name="mais" value="1">Enviar e cadastrar outra pessoa</button><button type="submit" class="pri">Enviar</button>' : '<button type="submit" class="pri">Solicitar proposta</button>'}</div>
@@ -50,9 +53,17 @@
 
   const valorDe = (n) => { const el = pagina.querySelector(`[name="${n}"]`); return el ? el.value : ''; };
   const ehFilho = () => tipo === 'ficha' && valorDe('papel') === 'Filho(a)';
+  const escondido = (c) => tipo === 'ficha' && jaTemos.has(c.n) && valorDe('papel') === C.PAPEIS[0];
   // para filho(a) só nome e nascimento são obrigatórios: os outros passam a "se quiser"
   function pintarObrigatorios() {
     if (tipo !== 'ficha') return;
+    for (const c of CAMPOS) { const caixa = pagina.querySelector(`[data-campo="${c.n}"]`); if (caixa) caixa.hidden = escondido(c); }
+    const ja = pagina.querySelector('#ja-temos'), quais = CAMPOS.filter(escondido).map((c) => NOMES[c.n] || c.t);
+    if (ja) {
+      ja.hidden = !quais.length;
+      ja.textContent = quais.length ? `Do seu primeiro cadastro já temos: ${quais.length > 1 ? quais.slice(0, -1).join(', ') + ' e ' + quais[quais.length - 1] : quais[0]}. Preencha só o que falta.` : '';
+      if (quais.length) pagina.querySelector('[data-campo="papel"]').after(ja);
+    }
     const filho = ehFilho();
     for (const c of CAMPOS) {
       if (!c.ob || c.sempre) continue;
@@ -99,7 +110,7 @@
   async function enviar(form, outraPessoa) {
     const erroGeral = form.querySelector('#e-geral');
     erroGeral.hidden = true;
-    const ruins = CAMPOS.filter((c) => !conferirUm(c));
+    const ruins = CAMPOS.filter((c) => !escondido(c) && !conferirUm(c));
     const escolhidos = [...form.querySelector('#f-arq').files];
     mostrarErro('arquivos', escolhidos.length > MAX_ARQUIVOS ? `São no máximo ${MAX_ARQUIVOS} arquivos.` : '');
     if (ruins.length) { const el = form.querySelector(`[name="${ruins[0].n}"]`); el.focus(); el.scrollIntoView({ block: 'center' }); return; }
@@ -117,12 +128,15 @@
     } catch (e) { /* sem rede ou sem corpo */ }
     botoes.forEach((b) => { b.disabled = false; });
     if (!resposta || !resposta.ok) {
+      // o servidor não tinha o que pensávamos (outra pessoa já entrou como cliente em contrato): mostra tudo de novo
+      if (j.erros && Object.keys(j.erros).some((n) => jaTemos.has(n))) { jaTemos = new Set(); pintarObrigatorios(); }
       if (j.erros) for (const [n, frase] of Object.entries(j.erros)) mostrarErro(n, frase);
       erroGeral.textContent = j.erro || 'Sem conexão: nada foi enviado. O que você escreveu continua aqui; tente de novo.';
       erroGeral.hidden = false;
       return;
     }
     mexeu = false;
+    if (valorDe('papel') === C.PAPEIS[0]) jaTemos = new Set(); // vale só para o primeiro cliente em contrato
     if (outraPessoa) {
       // o que costuma ser igual para a família já vem escrito
       const manter = { obra: valorDe('obra'), end: valorDe('end'), cep: valorDe('cep') };
@@ -172,6 +186,7 @@
     }
     capa = j;
     listas = tipo === 'ficha' ? { papeis: capa.papeis } : { tipos: capa.tipos, como: capa.como };
+    jaTemos = new Set(Array.isArray(capa.jaTemos) ? capa.jaTemos : []);
     if (capa.escritorio) document.title = capa.escritorio;
     formulario({}, tipo === 'ficha' && capa.enviados ? 'Já recebemos um cadastro por este link. Preencha aqui só quem ainda falta.' : '');
   }

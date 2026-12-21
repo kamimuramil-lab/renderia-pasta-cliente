@@ -18,7 +18,27 @@ window.FinanceiroContrato = (t) => {
     '**03. Foro.** (foro escolhido).',
     'Assinaturas: ______________________________'
   ];
-  const LACUNAS = { tipo: 'tipo de projeto', proj: 'código do projeto', obra: 'endereço da obra', nome: 'nome do cliente', doc: 'CPF e RG', end: 'endereço do cliente', valor: 'valor', parcelas: 'número de parcelas', lista: 'lista das parcelas' };
+  const LACUNAS = { tipo: 'tipo de projeto', proj: 'código do projeto', obra: 'endereço da obra', nome: 'nome do cliente', doc: 'CPF e RG', end: 'endereço do cliente', email: 'e-mail do cliente', fone: 'telefone do cliente', valor: 'valor', parcelas: 'número de parcelas', lista: 'lista das parcelas', data: 'data de hoje' };
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const porExtenso = (dia) => (dia ? `${Number(dia.slice(8, 10))} de ${MESES[Number(dia.slice(5, 7)) - 1]} de ${dia.slice(0, 4)}` : '');
+
+  // PARTES POR SERVIÇO: no modelo, o que fica entre {{se Interiores}} e {{fim}} só entra no contrato cujo tipo fala em
+  // Interiores ("Arquitetura + Interiores" também). Dá para juntar: {{se Arquitetura ou Interiores}}. Sem acento e sem
+  // diferença de maiúscula.
+  const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const SE_RE = /^\{\{se (.+)\}\}$/i, FIM_RE = /^\{\{fim\}\}$/i;
+  const valeParaO = (cond, tipo) => cond.split(/\s+ou\s+|,/i).map((x) => semAcento(x.trim())).filter(Boolean).some((x) => semAcento(tipo).includes(x));
+  // devolve cada parágrafo com `entra` (vale para este tipo) e `ctl` (é a marca de começo ou fim de uma parte)
+  function partes(texto, tipo) {
+    let dentro = null;
+    return texto.map((p) => {
+      const se = SE_RE.exec(p.trim());
+      if (se) { dentro = valeParaO(se[1], tipo); return { p, ctl: true, entra: dentro }; }
+      if (FIM_RE.test(p.trim())) { const r = { p, ctl: true, entra: dentro !== false }; dentro = null; return r; }
+      return { p, ctl: false, entra: dentro !== false };
+    });
+  }
+  const resolvido = (texto, tipo) => partes(texto, tipo).filter((x) => x.entra && !x.ctl).map((x) => x.p);
 
   const modelo = () => t.E().dados.modeloContrato || PADRAO;
   const textoDe = (c) => c.texto || modelo();
@@ -37,6 +57,7 @@ window.FinanceiroContrato = (t) => {
     const endereco = p.end ? p.end + (p.cep ? ', CEP ' + p.cep : '') : '';
     return {
       tipo: c.tipo, proj: c.proj, obra: p.obra || '', nome: juntar(gente.map((x) => x.nome).filter(Boolean)), doc: juntar(gente.map(documentos).filter(Boolean)), end: endereco,
+      email: p.email || '', fone: p.fone || '', data: porExtenso(t.E().hoje),
       valor: R(c.valor), parcelas: c.parcelas.length === 1 ? '1 parcela' : `${c.parcelas.length} parcelas`,
       lista: c.parcelas.map((x, i) => `${i + 1}ª: ${R(x.valor)} em ${D(x.venc)}`).join('\n')
     };
@@ -45,27 +66,64 @@ window.FinanceiroContrato = (t) => {
   // ---------------------------------------------------------------- a folha
   const LACUNA_RE = /\{\{(\w+)\}\}/g;
   const marca = (k, d) => `<mark data-k="${k}" contenteditable="false">${d ? (d[k] ? esc(d[k]).replace(/\n/g, '<br>') : '…') : esc(LACUNAS[k])}</mark>`;
-  // `d` = dados do contrato; sem `d` (editando o modelo) a lacuna mostra o nome dela
+  const miolo = (par, d) => esc(par).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(LACUNA_RE, (_, k) => (Object.prototype.hasOwnProperty.call(LACUNAS, k) ? marca(k, d) : esc(`(${k})`)));
+  // Marcação do modelo, uma linha por parágrafo: "# Título", "## Seção", "---" (página nova) e linhas "| a | b |" (tabela;
+  // linhas seguidas viram uma tabela só). `d` = dados do contrato (d.tipo escolhe as partes por serviço).
   function folha(texto, d, editar) {
-    return texto.map((par, i) => {
-      if (par === '{{lista}}') return `<p data-lista>${marca('lista', d)}</p>`;
-      const miolo = esc(par).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(LACUNA_RE, (_, k) => (Object.prototype.hasOwnProperty.call(LACUNAS, k) ? marca(k, d) : esc(`(${k})`)));
-      return `<p${editar ? ' contenteditable="true" spellcheck="false"' : ''}${i ? '' : ' class="meio"'}>${miolo}</p>`;
-    }).join('');
+    const tipo = d ? d.tipo : '';
+    if (editar) {
+      // corrigindo: cada linha como está (dá para mexer em tudo); a parte de outro serviço fica guardada e fechada
+      const l = partes(texto, tipo), html = [];
+      for (let i = 0; i < l.length; i++) {
+        if (l[i].ctl && SE_RE.test(l[i].p.trim()) && !l[i].entra) {
+          const bloco = [l[i].p];
+          while (i + 1 < l.length && !(l[i + 1].ctl && FIM_RE.test(l[i + 1].p.trim()))) bloco.push(l[++i].p);
+          if (i + 1 < l.length) bloco.push(l[++i].p);
+          html.push(`<div class="parte-fora" data-bloco="${esc(encodeURIComponent(JSON.stringify(bloco)))}" contenteditable="false">${esc(SE_RE.exec(bloco[0].trim())[1])}: não entra neste contrato</div>`);
+          continue;
+        }
+        if (l[i].ctl) { html.push(`<p class="parte-marca" data-ctl="${esc(l[i].p.trim())}" contenteditable="false">${esc(SE_RE.test(l[i].p.trim()) ? 'Só para ' + SE_RE.exec(l[i].p.trim())[1] + ':' : 'fim da parte')}</p>`); continue; }
+        if (l[i].p === '{{lista}}') { html.push(`<p data-lista>${marca('lista', d)}</p>`); continue; }
+        html.push(`<p contenteditable="true" spellcheck="false">${miolo(l[i].p, d)}</p>`);
+      }
+      return html.join('');
+    }
+    const l = resolvido(texto, tipo), html = [];
+    for (let i = 0; i < l.length; i++) {
+      const par = l[i];
+      if (par === '{{lista}}') { html.push(`<p data-lista>${marca('lista', d)}</p>`); continue; }
+      if (par.trim() === '---') { html.push('<div class="pagina-nova"></div>'); continue; }
+      const titulo = /^(#{1,2})\s+(.+)$/.exec(par);
+      if (titulo) { html.push(titulo[1].length === 1 ? `<h2 class="ct-titulo">${miolo(titulo[2], d)}</h2>` : `<h3 class="ct-secao">${miolo(titulo[2], d)}</h3>`); continue; }
+      if (par.trim().startsWith('|')) {
+        const linhas = [];
+        while (i < l.length && l[i].trim().startsWith('|')) linhas.push(l[i++].trim().replace(/^\||\|$/g, '').split('|').map((x) => x.trim()));
+        i--;
+        html.push(`<table class="ct-tabela"><tbody>${linhas.map((cel) => `<tr>${cel.map((x) => `<td>${miolo(x, d)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+        continue;
+      }
+      html.push(`<p${html.length ? '' : ' class="meio"'}>${miolo(par, d)}</p>`);
+    }
+    return html.join('');
   }
   // da tela de volta para o texto com lacunas: só texto e negrito, nada colado de fora entra como código
   function lerFolha(el) {
     const ler = (n) => [...n.childNodes].map((x) => {
       if (x.nodeType === 3) return x.data.replace(/\*\*|\{\{|\}\}/g, '');
       if (x.nodeName === 'MARK' && x.dataset.k) return `{{${x.dataset.k}}}`;
+      if (x.nodeName === 'MARK') return '';
       if (x.nodeName === 'BR') return ' ';
       if (/^(B|STRONG)$/.test(x.nodeName) && x.textContent.trim()) return `**${ler(x).replace(/\*\*/g, '')}**`;
       return ler(x);
     }).join('');
-    return [...el.children].map((p) => (p.hasAttribute('data-lista') ? '{{lista}}' : ler(p).replace(/\s+/g, ' ').trim())).filter(Boolean);
+    return [...el.children].flatMap((p) => {
+      if (p.dataset.bloco) { try { return JSON.parse(decodeURIComponent(p.dataset.bloco)); } catch (e) { return []; } }
+      if (p.dataset.ctl) return [p.dataset.ctl];
+      return [p.hasAttribute('data-lista') ? '{{lista}}' : ler(p).replace(/\s+/g, ' ').trim()];
+    }).filter(Boolean);
   }
   const lacunasDe = (texto) => new Set(texto.flatMap((p) => [...p.matchAll(LACUNA_RE)].map((m) => m[1])));
-  const faltando = (texto, d) => [...lacunasDe(texto)].filter((k) => !d[k]).map((k) => LACUNAS[k]);
+  const faltando = (texto, d) => [...lacunasDe(resolvido(texto, d.tipo))].filter((k) => !d[k]).map((k) => LACUNAS[k]);
 
   // ---------------------------------------------------------------- os passos
   const PASSOS = [['ficha', 'Ficha do cliente'], ['gerado', 'Contrato'], ['enviado', 'No DocuSign'], ['assinado', 'Assinado'], ['projeto', 'Projeto criado']];
@@ -138,7 +196,7 @@ window.FinanceiroContrato = (t) => {
     $('#ctFolha').addEventListener('paste', (ev) => { ev.preventDefault(); document.execCommand('insertText', false, ev.clipboardData.getData('text/plain')); });
     const pintar = () => {
       const d = preenchimento(atual(), pessoasDoContrato());
-      document.querySelectorAll('#ctFolha mark').forEach((m) => { m.innerHTML = d[m.dataset.k] ? esc(d[m.dataset.k]).replace(/\n/g, '<br>') : '…'; });
+      document.querySelectorAll('#ctFolha mark[data-k]').forEach((m) => { m.innerHTML = d[m.dataset.k] ? esc(d[m.dataset.k]).replace(/\n/g, '<br>') : '…'; });
       const s = K.soma(parc);
       $('#ctSoma').textContent = s === g.valorC ? '' : `As parcelas somam ${R(s)} e o contrato é ${R(g.valorC)}.`;
     };
@@ -223,13 +281,19 @@ window.FinanceiroContrato = (t) => {
   function editarModelo() {
     janela('Modelo do contrato', `<p class="dim men">Uma linha por parágrafo. Para negrito, ponha entre ** **. Onde o RENDERIA deve preencher, escreva:</p>
       <p class="men">${Object.keys(LACUNAS).map((k) => `<button type="button" class="peq" data-lac="${k}" title="Inserir onde está o cursor">{{${k}}}</button> <span class="dim">${esc(LACUNAS[k])}</span>`).join(' &nbsp; ')}</p>
+      <p class="dim men">Para arrumar a folha: <b># Título</b>, <b>## Seção</b>, <b>---</b> sozinho começa outra página, e linhas como <b>| Cliente | {{nome}} |</b> viram tabela. Para uma parte que só entra em um serviço, ponha <b>{{se Interiores}}</b> numa linha, o texto, e <b>{{fim}}</b> noutra (vale "{{se Arquitetura ou Interiores}}"; o serviço é o "Tipo" do contrato).</p>
       <textarea name="texto" rows="18" spellcheck="true" aria-label="Texto do modelo">${esc(modelo().join('\n'))}</textarea>
       <p class="dim men">Vale para os contratos que ainda não tiveram o texto corrigido à mão e ainda não foram assinados.</p>`, 'Salvar modelo', async (f) => {
       const texto = f.texto.value.split('\n').map((l) => l.trim()).filter(Boolean);
       if (!texto.length) return erroNaJanela('O modelo está vazio.');
-      const estranhas = [...lacunasDe(texto)].filter((k) => !LACUNAS[k]);
+      const estranhas = [...lacunasDe(texto)].filter((k) => !LACUNAS[k] && k !== 'fim');
       if (estranhas.length) return erroNaJanela(`Não conheço: ${estranhas.map((k) => `{{${k}}}`).join(', ')}.`);
-      if (texto.some((l) => l.includes('{{lista}}') && l !== '{{lista}}')) return erroNaJanela('{{lista}} precisa estar sozinha na linha.');
+      if (texto.some((l) => l.includes('{{lista}}') && l !== '{{lista}}' && !l.startsWith('|'))) return erroNaJanela('{{lista}} precisa estar sozinha na linha (ou numa linha de tabela).');
+      let aberta = false;
+      for (const l of texto) {
+        if (SE_RE.test(l)) { if (aberta) return erroNaJanela(`Falta um {{fim}} antes de "${l}".`); aberta = true; } else if (FIM_RE.test(l)) { if (!aberta) return erroNaJanela('Há um {{fim}} sem o {{se ...}} antes.'); aberta = false; }
+      }
+      if (aberta) return erroNaJanela('Falta o {{fim}} da última parte.');
       return !!(await fazer('contrato.modelo', { texto }, 'Modelo salvo.'));
     }, { larga: true });
     const area = $('#janela textarea');

@@ -23,6 +23,8 @@
 
   let E = null; // o que veio do servidor: { dados, pessoas, eu, hoje }
   let aba = 'contratos', aberto = '', mes = '', vista = 'pessoa', enviando = false, rascunhoRegras = null;
+  let revisar = '', escolhas = {}, verSairam = false; // a aba "Revisar os contratos" de quem saiu
+  let pendenteDoSino = null; // o sino pediu um lançamento antes de a tela carregar
   const emVoo = new Set(); // operações a caminho do servidor
   let fila = Promise.resolve();
   const expandidos = new Set();
@@ -55,6 +57,7 @@
       E = await pedir('GET');
       if (!mes) mes = mesInicial();
       desenhar();
+      if (pendenteDoSino) { const ir = pendenteDoSino; pendenteDoSino = null; ir(); }
     } catch (e) {
       if ([401, 403, 404, 409].includes(e.status)) return travada(e.message + (e.extra && e.extra.precisaAdmin ? ' Clique em "Financeiro", na barra lateral, para digitar a senha.' : ''));
       if (!E) travada('Sem conexão. O Financeiro precisa de internet.'); else avisar('Sem conexão: a tela pode estar desatualizada.', true);
@@ -155,7 +158,7 @@
     janela('Novo contrato', `<div class="campos">
       <div class="tudo"><label for="f-proj">Projeto</label><input id="f-proj" name="proj" maxlength="80"></div>
       <div><label for="f-cli">Cliente</label><input id="f-cli" name="cliente" maxlength="120"></div>
-      <div><label for="f-tipo">Tipo</label><input id="f-tipo" name="tipo" maxlength="60" list="tipos"><datalist id="tipos"><option>Interiores</option><option>Arquitetura</option><option>Arquitetura + Interiores</option><option>Comercial</option><option>Consultoria</option></datalist></div>
+      <div><label for="f-tipo">Tipo</label><input id="f-tipo" name="tipo" maxlength="60" list="tipos"><datalist id="tipos"><option>Interiores</option><option>Arquitetura</option><option>Arquitetura + Interiores</option><option>Interiores + Acompanhamento</option><option>Arquitetura + Interiores + Acompanhamento</option><option>Acompanhamento</option><option>Comercial</option><option>Consultoria</option></datalist></div>
       <div><label for="f-valor">Valor do contrato (R$)</label><input id="f-valor" name="valor" inputmode="decimal"></div>
       <div><label for="f-n">Parcelas</label><input id="f-n" name="parcelas" type="number" min="1" max="120" value="1"></div>
       <div><label for="f-pri">1ª parcela vence em</label><input id="f-pri" name="primeiro" type="date" value="${esc(E.hoje)}"></div>
@@ -179,6 +182,15 @@
   const soCom = (l) => l.filter((x) => !x.re), soRe = (l) => l.filter((x) => x.re);
   const tabelaItens = (l) => `<table class="tab"><thead><tr><th>Projeto</th><th>Item</th><th>Parcela</th><th>Cliente pagou</th><th>Conta</th><th class="d">Valor</th></tr></thead><tbody>${l.slice().sort((a, b) => a.proj.localeCompare(b.proj, 'pt-BR') || a.np - b.np).map((x) => `<tr><td><b>${esc(x.proj)}</b></td><td>${esc(x.item)}</td><td class="n">${esc(x.parcela)}</td><td class="n dim">${D(x.clientePagou)}</td><td class="dim">${pc(x.pct)}${x.divide > 1 ? ' ÷ ' + x.divide : ''} de ${R(x.base)}</td><td class="d n">${R(x.valor)}</td></tr>`).join('')}</tbody></table>`;
 
+  // Previsão (em cinza): o que a equipe recebe SE o cliente pagar em dia. Não soma no "falta pagar" e não tem botão de pagar.
+  function blocoPrevisao() {
+    const l = K.comissoesPrevistas(dados(), E.hoje).filter((x) => x.mes === mes);
+    if (!l.length) return '';
+    const quem = [...new Set(l.map((x) => x.quem))].sort((a, b) => (a ? nomeDe(a) : '~').localeCompare(b ? nomeDe(b) : '~', 'pt-BR'));
+    return `<div class="caixa previsao"><div class="cab" style="margin:0 0 6px"><h2>Previsão: o cliente ainda não pagou</h2><b class="n">${R(K.soma(l))}</b></div>
+      <p class="men" style="margin-bottom:8px">Se os clientes pagarem em dia, isto entra para pagar em 1º de ${mesNome(mes)}. Não está somado acima.</p>
+      <table class="tab"><tbody>${quem.map((id) => { const d = l.filter((x) => x.quem === id); return d.map((x, i) => `<tr><td>${i ? '' : `<b>${id ? esc(nomeDe(id)) : 'Sem ninguém definido'}</b>`}</td><td>${esc(x.proj)}</td><td>${esc(x.item)}</td><td class="n">${esc(x.parcela)} · vence ${D(x.venc)}</td><td class="d n">${R(x.valor)}</td></tr>`).join(''); }).join('')}</tbody></table></div>`;
+  }
   function telaComissoes() {
     const com = K.comissoes(dados());
     const sem = com.filter((x) => x.sem);
@@ -201,7 +213,7 @@
     return `<div class="cab"><span class="mes"><button class="peq" data-ac="mes" data-v="-1" aria-label="Mês anterior">‹</button><b>Pagar em 1º de ${mesNome(mes)}</b><button class="peq" data-ac="mes" data-v="1" aria-label="Próximo mês">›</button></span><div class="lin"><button data-ac="novoRe">+ Reembolso</button><button class="${vista === 'pessoa' ? 'pri' : ''}" data-ac="vista" data-v="pessoa">Por pessoa</button><button class="${vista === 'projeto' ? 'pri' : ''}" data-ac="vista" data-v="projeto">Por projeto</button></div></div>
       ${alerta}${L.paraConferir()}
       <div class="nums"><div class="num"><span>Falta pagar</span><b>${R(falta)}</b></div><div class="num"><span>Já pago neste mês</span><b>${R(pago)}</b></div>${caixa.length ? `<div class="num"><span>Ficou no caixa</span><b>${R(K.soma(caixa))}</b><span>parte de ${esc([...new Set(caixa.map((x) => nomeDe(x.caixa)))].join(', '))}</span></div>` : ''}</div>
-      ${vista === 'pessoa' ? pessoas || '<div class="caixa vazio">Nada para pagar neste mês.</div>' : projetos || '<div class="caixa vazio">Nada neste mês.</div>'}`;
+      ${vista === 'pessoa' ? pessoas || '<div class="caixa vazio">Nada para pagar neste mês.</div>' : projetos || '<div class="caixa vazio">Nada neste mês.</div>'}${blocoPrevisao()}`;
   }
 
   function abrirExtrato(id) {
@@ -224,16 +236,62 @@
   function fecharExtrato() { $('#extrato').hidden = true; $('#extrato').innerHTML = ''; $('#tela').hidden = false; }
 
   // ---------------------------------------------------------------- ajustes
+  // ---------------------------------------------------------------- quem saiu
+  // Contratos ainda com parcela a receber em que a pessoa é a responsável de uma etapa, e os em que ela está na divisão da equipe.
+  function pendencias(id) {
+    const abertos = dados().contratos.filter((c) => c.parcelas.some((p) => !p.pagoEm));
+    const resp = [];
+    for (const c of abertos) for (const it of c.itens) if (it.modo === 'pessoa' && it.hist.length && it.hist[it.hist.length - 1].quem === id) resp.push({ c, it });
+    const time = abertos.filter((c) => c.time.includes(id) && c.itens.some((it) => it.modo === 'time'));
+    return { resp, time };
+  }
+  const jaSaiu = (p) => !p.ativo || K.saiuAte(dados(), p.id, E.hoje);
+  function avisosDeSaida() {
+    return E.pessoas.filter((p) => ficha(p.id).saiu && pendencias(p.id).resp.length).map((p) => {
+      const n = pendencias(p.id).resp.length, quando = ficha(p.id).saiu <= E.hoje ? 'saiu' : 'sai';
+      return `<div class="alerta"><div><b>${esc(p.nome)}</b> ${quando} em ${D(ficha(p.id).saiu)}: ${n === 1 ? '1 etapa de contrato ainda está' : n + ' etapas de contratos ainda estão'} com ela.</div><button class="peq" data-ac="revisar" data-v="${esc(p.id)}">Revisar os contratos</button></div>`;
+    }).join('');
+  }
+  function quadroEquipe() {
+    const linha = (p) => {
+      const n = pendencias(p.id).resp.length, saiu = ficha(p.id).saiu;
+      return `<tr><td>${esc(p.nome)} <span class="dim men">${esc(p.cargo)}</span></td><td><input type="checkbox" data-notime="${esc(p.id)}"${ficha(p.id).noTime ? ' checked' : ''} aria-label="${esc(p.nome)} divide a equipe"></td><td class="n">${saiu ? D(saiu) : (p.ativo ? '<span class="dim">—</span>' : '<span class="dim">desativada</span>')}</td><td class="acao">${saiu ? `<button class="peq" data-ac="revisar" data-v="${esc(p.id)}">Contratos${n ? ` (${n})` : ''}</button>` : ''}</td></tr>`;
+    };
+    const cabeca = '<thead><tr><th>Pessoa</th><th>Divide a equipe</th><th>Saída</th><th></th></tr></thead>';
+    const atuais = E.pessoas.filter((p) => !jaSaiu(p)), sairam = E.pessoas.filter(jaSaiu);
+    return `<div class="caixa rola"><h2>Equipe</h2><p class="dim men" style="margin-bottom:8px">"Divide a equipe" já vem marcado nos contratos novos. Quem saiu deixa de receber o que o cliente pagar daquele dia em diante; a parte da divisão fica no caixa. A data de saída se põe na tela de Equipe do programa: lá ela também tira o acesso.</p>
+      <table class="tab">${cabeca}<tbody>${atuais.map(linha).join('')}</tbody></table>
+      ${sairam.length ? `<button class="peq" style="margin-top:10px" data-ac="verSairam" aria-expanded="${verSairam}">${verSairam ? '▾' : '▸'} Quem saiu (${sairam.length})</button>${verSairam ? `<table class="tab" style="margin-top:8px">${cabeca}<tbody>${sairam.map(linha).join('')}</tbody></table>` : ''}` : ''}</div>`;
+  }
+  // A aba de revisão: em cada etapa que ainda está com quem saiu, quem assume. O que o cliente pagar entre a saída e a troca vai
+  // para quem assumir (calculo.quemNaFase); na divisão da equipe nada muda: a parte dela fica no caixa.
+  function telaRevisar(id) {
+    const p = pessoa(id), { resp, time } = pendencias(id), saiu = ficha(id).saiu;
+    const nome = p ? p.nome : 'Pessoa removida', chave = (x) => x.c.id + '|' + x.it.id;
+    const opc = (atual) => opcoes(quemPodeFazer('').filter(([v]) => v !== id).map(([v, t]) => [v, v ? t : 'escolher']), atual);
+    const linhas = resp.map((x) => `<tr><td><b>${esc(x.c.proj)}</b>${x.c.cliente ? ` <span class="dim men">${esc(x.c.cliente)}</span>` : ''}</td><td>${esc(x.it.nome)} <span class="dim men">${pc(x.it.pct)}</span></td><td><select data-troca="${esc(chave(x))}" aria-label="Quem assume ${esc(x.it.nome)} em ${esc(x.c.proj)}">${opc(escolhas[chave(x)] || '')}</select></td></tr>`).join('');
+    const escolhidas = resp.filter((x) => escolhas[chave(x)]).length;
+    return `<div class="cab"><button class="peq" data-ac="sairRevisar">← Ajustes</button></div>
+      <div class="caixa rola"><h2>Contratos de ${esc(nome)}</h2><p class="dim men" style="margin-bottom:10px">${saiu ? `${saiu <= E.hoje ? 'Saiu' : 'Sai'} em ${D(saiu)}. ` : ''}Escolha quem assume cada etapa. O que o cliente pagar a partir da saída vai para quem assumir; o que ele pagou antes continua de ${esc(nome)}.</p>
+      ${resp.length ? `<div class="lin" style="margin-bottom:10px"><label for="todos">Todos para</label><select id="todos" data-todos="1">${opc('')}</select></div>
+        <table class="tab"><thead><tr><th>Contrato</th><th>Etapa</th><th>Quem assume</th></tr></thead><tbody>${linhas}</tbody></table>
+        <div class="cab" style="margin:12px 0 0"><span class="dim men">${escolhidas} de ${resp.length} escolhidas. As que ficarem em "escolher" continuam com ${esc(nome)}.</span><button class="pri" data-ac="salvarTrocas"${escolhidas ? '' : ' disabled'}>Salvar as trocas</button></div>`
+        : '<p>Nenhuma etapa de contrato em andamento está com ela. Nada a trocar.</p>'}</div>
+      ${time.length ? `<div class="caixa rola"><h2>Na divisão da equipe</h2><p class="dim men" style="margin-bottom:8px">${saiu ? 'A partir da saída, a parte dela nestes contratos fica no caixa. Não precisa mexer.' : 'Quando a saída for marcada, a parte dela nestes contratos fica no caixa.'}</p><p>${time.map((c) => esc(c.proj)).join(', ')}</p></div>` : ''}`;
+  }
+
   function telaAjustes() {
+    if (revisar) return telaRevisar(revisar);
     const regras = rascunhoRegras || dados().regras.map((r) => ({ ...r, pct: String(r.pct).replace('.', ',') }));
     const linhas = regras.map((r, i) => `<tr><td><input value="${esc(r.nome)}" maxlength="40" data-regra-campo="nome" data-i="${i}" aria-label="Nome do item"></td><td style="width:90px"><input value="${esc(r.pct)}" inputmode="decimal" data-regra-campo="pct" data-i="${i}" aria-label="Porcentagem"></td><td style="width:250px"><select data-regra-campo="modo" data-i="${i}" aria-label="Quem recebe">${opcoes([['pessoa', 'Uma pessoa (quem faz)'], ['time', 'Dividido entre a equipe']], r.modo)}</select></td><td class="acao"><button class="peq" data-ac="tirarRegra" data-v="${i}" aria-label="Tirar este item">×</button></td></tr>`).join('');
     const total = regras.reduce((s, r) => s + (Number(String(r.pct).replace(',', '.')) || 0), 0);
-    return `<div class="caixa rola"><h2>Regras de comissão</h2><p class="dim men" style="margin-bottom:8px">Porcentagem sobre cada parcela que o cliente paga. Mudar aqui vale para os próximos contratos: os já criados guardam as regras do dia.</p>
+    return `${avisosDeSaida()}<div class="caixa rola"><h2>Regras de comissão</h2><p class="dim men" style="margin-bottom:8px">Porcentagem sobre cada parcela que o cliente paga. Mudar aqui vale para os próximos contratos: os já criados guardam as regras do dia.</p>
       <table class="tab"><thead><tr><th>Item</th><th>%</th><th>Quem recebe</th><th></th></tr></thead><tbody>${linhas}</tbody></table>
       <div class="cab" style="margin:10px 0 0"><button class="peq" data-ac="maisRegra">+ Item</button><div class="lin"><span class="dim men">Total: ${pc(Math.round(total * 100) / 100)}</span>${rascunhoRegras ? '<button class="peq" data-ac="largarRegras">Descartar</button>' : ''}<button class="peq pri" data-ac="salvarRegras"${rascunhoRegras ? '' : ' disabled'}>Salvar regras</button></div></div></div>
-      <div class="caixa rola"><h2>Equipe</h2><p class="dim men" style="margin-bottom:8px">"Divide a equipe" já vem marcado nos contratos novos. Quem saiu deixa de receber o que o cliente pagar daquele dia em diante; a parte fica no caixa.</p>
-      <table class="tab"><thead><tr><th>Pessoa</th><th>Divide a equipe</th><th>Saiu em</th></tr></thead><tbody>${E.pessoas.map((p) => `<tr><td>${esc(p.nome)} <span class="dim men">${esc(p.cargo)}</span></td><td><input type="checkbox" data-notime="${esc(p.id)}"${ficha(p.id).noTime ? ' checked' : ''} aria-label="${esc(p.nome)} divide a equipe"></td><td><input type="date" style="max-width:170px" data-saiu="${esc(p.id)}" value="${esc(ficha(p.id).saiu)}" aria-label="Dia em que ${esc(p.nome)} saiu"></td></tr>`).join('')}</tbody></table></div>
-      <div class="caixa"><h2>RT para a equipe</h2><label class="marcar"><input type="checkbox" data-rt="liga"${dados().rt.liga ? ' checked' : ''}> Dividir uma parte da RT com quem divide a equipe</label><div class="lin" style="margin-top:8px"><input data-rt="pct" value="${String(dados().rt.pct).replace('.', ',')}" inputmode="decimal" style="width:90px" aria-label="Porcentagem da RT"><span>% do total da RT, dividido entre elas</span></div><p class="dim men" style="margin-top:8px">Vale para as próximas. Numa RT só dá para mudar, abrindo ela em Lançamentos.</p></div>
+      ${quadroEquipe()}
+      <div class="caixa"><h2>RT para a equipe</h2><label class="marcar"><input type="checkbox" data-rt="liga"${dados().rt.liga ? ' checked' : ''}> Dividir uma parte da RT com quem divide a equipe</label><div class="lin" style="margin-top:8px"><input data-rt="pct" value="${String(dados().rt.pct).replace('.', ',')}" inputmode="decimal" style="width:90px" aria-label="Porcentagem da RT"><span>% do total da RT, dividido entre elas</span></div><p class="dim men" style="margin-top:8px">Vale para as próximas. Numa RT só dá para mudar, abrindo ela em Lançamentos.</p>
+        <div class="lin" style="margin-top:12px"><label for="rt-confere" style="margin:0">Quem confere a RT dos itens fechados nos orçamentos</label><select id="rt-confere" data-rtconfere="1">${opcoes([['', 'Todos os admins'], ...E.pessoas.filter((p) => p.admin && (p.ativo || p.id === dados().rtConferir.quem)).map((p) => [p.id, p.nome])], dados().rtConferir.quem)}</select></div>
+        <p class="dim men" style="margin-top:4px">Recebe o aviso no sino quando um item vira "fechado".</p></div>
       ${CT.ajustesHtml()}
       <div class="caixa"><h2>Contas e Pix</h2><p class="dim men" style="margin-bottom:8px">${dados().contas.length ? dados().contas.map((c) => esc(c.nome) + (c.fora ? ' (fora de uso)' : '')).join(', ') : 'Nenhuma conta ainda.'}</p><button class="peq" data-ac="aba" data-v="lancamentos">Abrir em Lançamentos</button></div>`;
   }
@@ -249,7 +307,7 @@
     devolverCursor(foco);
     PP.desenharGaveta(aba === 'propostas');
   }
-  const CAMPOS = ['data-parc', 'data-v', 'data-quem', 'data-notime', 'data-saiu', 'data-regra-campo', 'data-i', 'data-l', 'data-f', 'data-rt', 'data-nota'];
+  const CAMPOS = ['data-troca', 'data-todos', 'data-parc', 'data-v', 'data-quem', 'data-notime', 'data-saiu', 'data-regra-campo', 'data-i', 'data-l', 'data-f', 'data-rt', 'data-nota'];
   function ondeEstaOCursor() {
     const el = document.activeElement;
     if (!el || !el.matches || !el.matches('#tela input:not([type=file]), #tela select, #tela textarea')) return null;
@@ -266,7 +324,17 @@
 
   const ACOES = {
     recarregar: () => carregar(),
-    aba: (v) => { if (L.pendente()) return avisar('Há coisas digitadas num lançamento. Salve ou volte para a lista antes.', true); L.sair(); if (v === 'propostas' && aba !== 'propostas') PP.atualizar(); aba = v; aberto = ''; return desenhar(); },
+    aba: (v) => { if (L.pendente()) return avisar('Há coisas digitadas num lançamento. Salve ou volte para a lista antes.', true); L.sair(); if (v === 'propostas' && aba !== 'propostas') PP.atualizar(); aba = v; aberto = ''; revisar = ''; escolhas = {}; return desenhar(); },
+    revisar: (v) => { aba = 'ajustes'; revisar = v; escolhas = {}; desenhar(); return window.scrollTo(0, 0); },
+    sairRevisar: () => { revisar = ''; escolhas = {}; desenhar(); },
+    verSairam: () => { verSairam = !verSairam; desenhar(); },
+    salvarTrocas: async () => {
+      const trocas = Object.entries(escolhas).filter(([, quem]) => quem).map(([k, quem]) => { const [contrato, item] = k.split('|'); return { contrato, item, quem }; });
+      if (!trocas.length) return avisar('Escolha quem assume pelo menos uma etapa.', true);
+      const antes = escolhas;
+      escolhas = {};
+      if (!(await fazer('contrato.quemVarios', { trocas }, trocas.length === 1 ? 'Troca salva.' : trocas.length + ' trocas salvas.'))) { escolhas = antes; desenhar(); }
+    },
     abrir: (v) => { if (L.pendente()) return avisar('Salve o que digitou antes de sair deste lançamento.', true); L.sair(); aba = 'contratos'; aberto = v; desenhar(); return window.scrollTo(0, 0); },
     cobrar: (v) => {
       const c = contrato(aberto), i = c.parcelas.findIndex((x) => x.id === v), p = c.parcelas[i];
@@ -392,8 +460,11 @@
     const t = ev.target;
     if (!E || t.closest('#janela') || t.closest('#gaveta')) return;
     if (t.dataset.f) { L.filtrar(t.dataset.f, t.value); return; }
+    if (t.dataset.troca) { if (t.value) escolhas[t.dataset.troca] = t.value; else delete escolhas[t.dataset.troca]; desenhar(); return; }
+    if (t.dataset.todos) { if (t.value) for (const x of pendencias(revisar).resp) escolhas[x.c.id + '|' + x.it.id] = t.value; desenhar(); return; }
     if (t.dataset.l) { L.digitou(t.dataset.l, t.value); return; }
     if (t.dataset.arquivo) { L.anexarNoAberto(t.files[0], t.dataset.arquivo); t.value = ''; return; }
+    if (t.dataset.rtconfere) { fazer('rt.quemConfere', { quem: t.value }, 'Salvo.'); return; }
     if (t.dataset.rt) {
       const liga = $('[data-rt="liga"]').checked, pct = Number($('[data-rt="pct"]').value.replace(',', '.'));
       if (!(pct >= 0 && pct <= 100)) { avisar('A porcentagem da RT vai de 0 a 100.', true); return; }
@@ -432,7 +503,7 @@
   });
 
   // voltou para a tela: outra pessoa pode ter mexido. Nunca por cima de uma janela aberta ou de regra sendo escrita.
-  const atualizar = () => { if (!$('#janela').innerHTML && !rascunhoRegras && !emVoo.size && $('#extrato').hidden && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) carregar(); };
+  const atualizar = () => { if (!$('#janela').innerHTML && !rascunhoRegras && !Object.keys(escolhas).length && !emVoo.size && $('#extrato').hidden && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) carregar(); };
   const atualizarTudo = () => { atualizar(); if (!$('#janela').innerHTML) PP.atualizar(); };
   window.addEventListener('focus', atualizarTudo);
   window.rkAtualizar = atualizarTudo;
@@ -440,12 +511,28 @@
   // "propostas|<id>" abre a proposta; "contratos|<id>" abre o contrato (a ficha que chegou)
   window.rkIrPara = (qual) => {
     const [onde, id] = String(qual).split('|');
+    if (onde === 'saida' && id) { if (!E) { aba = 'ajustes'; revisar = id; return; } if (!L.pendente() && !$('#janela').innerHTML) { L.sair(); fecharExtrato(); ACOES.revisar(id); } return; }
     if (onde === 'propostas' && id) PP.abrir(id);
+    // do sino: "venc|<id do lançamento>|<vencimento>|<1 = cobrar>" e "rts"
+    if (onde === 'venc' || onde === 'rts') {
+      const [, lid, venc, cobrar] = String(qual).split('|').map(decodeURIComponent);
+      const ir = () => {
+        if (L.pendente() || $('#janela').innerHTML) return;
+        L.sair(); fecharExtrato(); aba = 'lancamentos'; aberto = '';
+        if (onde === 'rts') L.abrirRts(); else L.abrirLanc(lid, venc);
+        desenhar(); window.scrollTo(0, 0);
+        if (cobrar === '1') L.cobrarDoAviso(lid, venc);
+      };
+      // sempre com os dados frescos: a tela pode estar aberta há horas e não ter o lançamento que o sino mostra
+      pendenteDoSino = ir;
+      if (E) carregar();
+      return;
+    }
     if (!E) { aba = onde; if (onde === 'contratos' && id) aberto = id; return; } // ainda carregando: abre já nessa aba
     if (!L.pendente() && !$('#janela').innerHTML) { L.sair(); fecharExtrato(); aba = onde; aberto = onde === 'contratos' && id ? id : ''; desenhar(); }
   };
   // usado pelo programa antes de sair da tela
-  window.rkMudouSemSalvar = () => !!rascunhoRegras || L.pendente() || PP.pendente() || (!!$('#janela').innerHTML && mexeu);
+  window.rkMudouSemSalvar = () => !!rascunhoRegras || Object.keys(escolhas).length > 0 || L.pendente() || PP.pendente() || (!!$('#janela').innerHTML && mexeu);
 
   const tema = new URLSearchParams(window.location.search).get('tema');
   if (['claro', 'cinza', 'bege', 'escuro'].includes(tema)) document.documentElement.dataset.tema = tema;

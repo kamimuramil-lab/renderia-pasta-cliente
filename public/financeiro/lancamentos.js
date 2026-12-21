@@ -7,7 +7,7 @@ window.FinanceiroLancamentos = function (t) {
   const ROTA_ANEXO = '/api/app/financeiro/anexo';
   const ACEITA = 'image/*,application/pdf';
 
-  let mesLan = '', lanAberto = '', fixos = false;
+  let mesLan = '', lanAberto = '', fixos = false, verRts = false;
   const filtro = { q: '', tipo: '', cat: '', sit: '' };
   let rascunho = null; // { id, campos }: o que foi digitado no lançamento aberto e ainda não foi salvo
   let nota = '';       // anotação sendo escrita
@@ -20,8 +20,36 @@ window.FinanceiroLancamentos = function (t) {
   const contaPadrao = () => ((emUso().find((c) => c.receber) || emUso()[0]) || {}).id || '';
   const listaContas = (atual) => d().contas.filter((c) => !c.fora || c.id === atual).map((c) => [c.id, c.nome]);
   const campoConta = (nome, rotulo, atual) => (emUso().length ? `<div><label>${rotulo}</label><select name="${nome}">${opcoes(listaContas(atual), atual || contaPadrao())}</select></div>` : '');
-  const projetos = () => [...new Set(d().contratos.map((c) => c.proj))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const campoProjeto = (atual) => `<div><label>Projeto (se tiver)</label><input name="proj" value="${esc(atual || '')}" list="projetos-fin" maxlength="80"><datalist id="projetos-fin">${projetos().map((p) => `<option>${esc(p)}</option>`).join('')}</datalist></div>`;
+  // todos os projetos do escritório (servidor: contratos + Tarefas). A lista é desenhada aqui: a do navegador (datalist) saía
+  // deslocada dentro do programa e cortava os nomes.
+  const projetos = () => (Array.isArray(t.E().projetos) ? t.E().projetos : [...new Set(d().contratos.map((c) => c.proj))].sort((a, b) => a.localeCompare(b, 'pt-BR')));
+  const campoProjeto = (atual) => `<div class="sugere"><label>Projeto (se tiver)</label><input name="proj" value="${esc(atual || '')}" maxlength="80" autocomplete="off" data-sugere="proj" role="combobox" aria-expanded="false" aria-autocomplete="list"><div class="sugestoes" role="listbox" hidden></div></div>`;
+  const semAcento = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function mostrarSugestoes(input) {
+    const caixa = input.parentNode.querySelector('.sugestoes'), q = semAcento(input.value.trim());
+    const l = projetos().filter((p) => !q || semAcento(p).includes(q)).slice(0, 60);
+    caixa.innerHTML = l.map((p) => `<button type="button" role="option" data-projeto="${esc(p)}">${esc(p)}</button>`).join('');
+    caixa.hidden = !l.length || (l.length === 1 && l[0] === input.value);
+    input.setAttribute('aria-expanded', String(!caixa.hidden));
+  }
+  const fecharSugestoes = () => document.querySelectorAll('.sugestoes').forEach((c) => { c.hidden = true; const i = c.parentNode.querySelector('[data-sugere]'); if (i) i.setAttribute('aria-expanded', 'false'); });
+  document.addEventListener('focusin', (ev) => { if (ev.target.matches && ev.target.matches('[data-sugere]')) mostrarSugestoes(ev.target); });
+  document.addEventListener('input', (ev) => { if (ev.target.matches && ev.target.matches('[data-sugere]')) mostrarSugestoes(ev.target); });
+  document.addEventListener('mousedown', (ev) => {
+    const b = ev.target.closest && ev.target.closest('[data-projeto]');
+    if (b) {
+      ev.preventDefault();
+      const input = b.closest('.sugere').querySelector('[data-sugere]');
+      input.value = b.dataset.projeto;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      fecharSugestoes();
+      return;
+    }
+    if (!(ev.target.closest && ev.target.closest('.sugere'))) fecharSugestoes();
+  });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && document.querySelector('.sugestoes:not([hidden])')) { ev.stopPropagation(); fecharSugestoes(); } }, true);
+  document.addEventListener('focusout', (ev) => { if (ev.target.matches && ev.target.matches('[data-sugere]')) setTimeout(() => { if (!(document.activeElement && document.activeElement.closest && document.activeElement.closest('.sugere'))) fecharSugestoes(); }, 150); });
   const semFixas = (tipo) => K.CATEGORIAS[tipo].filter((c) => !['Comissões', 'Projeto', 'RT', 'Reembolso'].includes(c)).map((c) => [c, c]);
   const lerPct = (s) => { const v = String(s || '').replace('%', '').trim(); if (!v) return 0; if (!/^\d{1,3}([.,]\d{1,2})?$/.test(v)) return null; const n = Number(v.replace(',', '.')); return n <= 100 ? n : null; };
   const comSinal = (s) => (String(s).trim().startsWith('-') ? -1 : 1) * lerValor(s);
@@ -67,11 +95,21 @@ window.FinanceiroLancamentos = function (t) {
     return l.map((x) => {
       const n = notasDe(K.chaveDaNota(x)).length;
       return `<tr class="clica" data-ac="lanc" data-v="${esc(x.id)}"><td><button class="lk" data-ac="lanc" data-v="${esc(x.id)}">${esc(x.desc)}</button>${x.proj ? ` <span class="dim">${esc(x.proj)}</span>` : ''}${x.anexo ? ' <span class="dim men">· com anexo</span>' : ''}${n ? ` <span class="dim men">· ${n} ${n === 1 ? 'anotação' : 'anotações'}</span>` : ''}${ORIGEM[x.origem] ? ` <span class="dim men">· ${ORIGEM[x.origem]}</span>` : ''}${x.itens ? `<div class="dim men">${esc(resumo(x))}</div>` : ''}</td><td>${esc(x.cat)}</td><td class="n">${D(x.dia)}</td><td>${situacao(x)}</td><td class="d n ${x.tipo === 'E' ? 'ent' : ''}"><b>${sinal(x)}${R(x.valor)}</b></td><td class="acao">${botao(x)}</td></tr>`;
-    }).join('') || '<tr><td colspan="6" class="dim">Nada neste mês com esse filtro.</td></tr>';
+    }).join('') + previsoes().map((x) => `<tr class="previsao" title="O cliente ainda não pagou: é só previsão"><td>${esc(x.desc)} <span class="men">· ${esc([...new Set(x.itens.map((i) => i.proj))].join(', '))}</span></td><td>Comissões</td><td class="n">${D(mesLan + '-01')}</td><td><span class="selo">previsão</span></td><td class="d n">${R(x.valor)}</td><td></td></tr>`).join('')
+      || '<tr><td colspan="6" class="dim">Nada neste mês com esse filtro.</td></tr>';
   }
   function totais() {
-    const l = filtrados(), e = K.soma(l.filter((x) => x.tipo === 'E')), s = K.soma(l.filter((x) => x.tipo === 'S'));
-    return `<span>Entra <b class="n ent">${R(e)}</b></span><span>Sai <b class="n sai">${R(s)}</b></span><span>Resultado <b class="n">${R(e - s)}</b></span>`;
+    const l = filtrados(), e = K.soma(l.filter((x) => x.tipo === 'E')), s = K.soma(l.filter((x) => x.tipo === 'S')), p = K.soma(previsoes());
+    return `<span>Entra <b class="n ent">${R(e)}</b></span><span>Sai <b class="n sai">${R(s)}</b></span><span>Resultado <b class="n">${R(e - s)}</b></span>${p ? `<span class="previsao">Comissões previstas, fora da conta: <b class="n">${R(p)}</b></span>` : ''}`;
+  }
+  // Previsão de comissões do mês, por pessoa, em cinza: o cliente ainda não pagou. Some com filtro que não seja de saída/comissão.
+  function previsoes() {
+    if ((filtro.tipo && filtro.tipo !== 'S') || (filtro.cat && filtro.cat !== 'Comissões') || filtro.sit === 'pago' || filtro.sit === 'atrasado') return [];
+    const q = filtro.q.trim().toLowerCase();
+    const por = new Map();
+    for (const x of K.comissoesPrevistas(d(), hoje()).filter((y) => y.mes === mesLan)) { const k = x.quem || ''; if (!por.has(k)) por.set(k, []); por.get(k).push(x); }
+    return [...por].map(([quem, itens]) => ({ quem, itens, valor: K.soma(itens), desc: `Comissões ${quem ? nomeDe(quem) : '(sem ninguém definido)'}` }))
+      .filter((x) => !q || [x.desc, 'comissões', 'previsão', ...x.itens.map((i) => i.proj)].join(' ').toLowerCase().includes(q));
   }
   function cartoes() {
     if (!emUso().length) return `<div class="alerta"><div>Cadastre as contas do escritório para ver o saldo e ter a chave Pix à mão.</div><button class="peq" data-ac="conta" data-v="">+ Conta</button></div>`;
@@ -80,12 +118,30 @@ window.FinanceiroLancamentos = function (t) {
     return `<div class="contas">${emUso().map((c) => `<div class="conta"><div class="topo"><b>${esc(c.nome)}${c.receber ? ' <span class="selo ok">para clientes</span>' : ''}</b><b class="n">${R(s[c.id])}</b></div><div class="dim men">${c.pix ? `Pix (${esc(c.tipoPix)}): ${esc(c.pix)}` : 'Sem chave Pix cadastrada'}</div><div class="lin"><button class="peq" data-ac="copiarPix" data-v="${esc(c.id)}"${c.pix ? '' : ' disabled'}>Copiar o Pix</button><button class="peq" data-ac="mensagem" data-v="${esc(c.id)}"${c.pix ? '' : ' disabled'}>Mensagem para o cliente</button><button class="peq" data-ac="conta" data-v="${esc(c.id)}">Editar</button></div></div>`).join('')}</div>
       <div class="lin" style="margin:-4px 0 14px"><button class="peq" data-ac="conta" data-v="">+ Conta</button>${fora.length ? `<span class="dim men">Fora de uso: ${fora.map((c) => `<button class="lk" data-ac="conta" data-v="${esc(c.id)}">${esc(c.nome)}</button>`).join(', ')}</span>` : ''}</div>`;
   }
+  // ---------------------------------------------------------------- RT para conferir (itens "fechado" dos orçamentos)
+  const rts = () => t.E().rtsParaConferir || [];
+  const diaBr = (iso) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  function avisoRts() {
+    const n = rts().length;
+    return n ? `<div class="alerta"><div><b>${n === 1 ? '1 item fechado' : n + ' itens fechados'}</b> nos orçamentos ${n === 1 ? 'espera' : 'esperam'} conferir se tem RT.</div><button class="peq" data-ac="verRts">Conferir</button></div>` : '';
+  }
+  function telaRts() {
+    const l = rts();
+    const linhas = l.map((x) => `<tr><td><b>${esc(x.item)}</b><br><span class="dim men">${esc(x.proj)} · fechado em ${esc(diaBr(x.fechadoEm))}</span></td>
+      <td>${esc(x.empresa) || '<span class="dim">sem empresa</span>'}${x.representante ? `<br><span class="dim men">${esc(x.representante)}</span>` : ''}</td>
+      <td class="n">${x.telefone ? esc(x.telefone) : '<span class="dim">—</span>'}</td><td class="d n">${x.valor === null ? '<span class="dim">—</span>' : R(x.valor)}</td>
+      <td><div class="lin" style="justify-content:flex-end"><button class="peq pri" data-ac="rtTem" data-v="${esc(x.chave)}">Tem RT: lançar</button><button class="peq" data-ac="rtSem" data-v="${esc(x.chave)}">Não tem RT</button></div></td></tr>`).join('');
+    return `<div class="cab"><div class="lin"><button class="peq" data-ac="sairRts">‹ Lançamentos</button><h1>RT para conferir</h1></div></div>
+      <div class="caixa rola"><p class="dim men" style="margin-bottom:8px">Itens marcados como <b>fechado</b> nos orçamentos dos projetos. Ligue na empresa, confirme e lance a RT, ou marque que não tem. Quem recebe o aviso no sino se escolhe em Ajustes.</p>
+      ${linhas ? `<table class="tab"><thead><tr><th>Item</th><th>Empresa</th><th>Telefone</th><th class="d">Orçamento</th><th></th></tr></thead><tbody>${linhas}</tbody></table>` : '<div class="vazio">Nada para conferir.</div>'}</div>`;
+  }
   function tela() {
     if (!mesLan) mesLan = hoje().slice(0, 7);
+    if (verRts) return telaRts();
     if (lanAberto) { const x = achar(lanAberto); if (x) return detalhe(x); lanAberto = ''; }
     if (fixos) return telaFixos();
     const cats = [...new Set([...K.CATEGORIAS.E, ...K.CATEGORIAS.S, 'Transferência'])].map((c) => [c, c]);
-    return `${cartoes()}
+    return `${cartoes()}${avisoRts()}
       <div class="cab"><span class="mes"><button class="peq" data-ac="mesLan" data-v="-1" aria-label="Mês anterior">‹</button><b>${mesNome(mesLan)}</b><button class="peq" data-ac="mesLan" data-v="1" aria-label="Próximo mês">›</button></span>
       <div class="lin"><button data-ac="novo" data-v="E">+ Entrada</button><button data-ac="novo" data-v="S">+ Saída</button><button data-ac="novo" data-v="RT">+ RT</button><button data-ac="novoRe">+ Reembolso</button>${emUso().length > 1 ? '<button data-ac="novo" data-v="T">+ Entre contas</button>' : ''}<button data-ac="verFixos">Fixos</button></div></div>
       <div class="filtros"><input data-f="q" placeholder="Procurar" value="${esc(filtro.q)}" aria-label="Procurar">
@@ -111,7 +167,7 @@ window.FinanceiroLancamentos = function (t) {
     const campos = avulso ? `<div class="campos">
       <div class="tudo"><label>O quê</label><input data-l="desc" value="${esc(v('desc', x.desc))}" maxlength="140"></div>
       ${x.tipo === 'T' || rt ? '' : lista('Categoria', 'cat', x.cat, semFixas(x.tipo))}
-      ${x.tipo === 'T' ? '' : campo('Projeto', 'proj', x.proj, 'maxlength="80"')}
+      ${x.tipo === 'T' ? '' : `<div class="sugere"><label>Projeto</label><input data-l="proj" data-sugere="proj" value="${esc(v('proj', x.proj))}" maxlength="80" autocomplete="off" role="combobox" aria-expanded="false"><div class="sugestoes" role="listbox" hidden></div></div>`}
       ${preso ? '' : campo('Valor', 'valor', emTexto(x.valor), 'inputmode="decimal"')}
       ${x.pagoEm ? '' : campo('Vence em', 'venc', x.venc, 'type="date"')}
       ${x.pagoEm && !preso ? campo(x.tipo === 'E' ? 'Recebido em' : x.tipo === 'T' ? 'Feita em' : 'Pago em', 'pagoEm', x.pagoEm, `type="date" max="${esc(hoje())}"`) : ''}
@@ -164,11 +220,12 @@ window.FinanceiroLancamentos = function (t) {
 
   // ---------------------------------------------------------------- lançar e pagar
   const TITULOS = { E: 'Nova entrada', S: 'Nova saída', T: 'Passar de uma conta para outra', RT: 'Nova RT' };
-  function novo(qual) {
+  // pre = { desc, proj, rtDe }: a RT que vem da lista "RT para conferir" já chega preenchida e marca o item como conferido
+  function novo(qual, pre = {}) {
     const rt = qual === 'RT', tipo = rt ? 'E' : qual, contas = emUso();
     const pct = d().rt.liga ? d().rt.pct : 0, noTime = () => t.E().pessoas.filter((p) => p.ativo && t.ficha(p.id).noTime).length;
-    janela(TITULOS[qual], `<div class="campos"><div class="tudo"><label>${rt ? 'Loja ou fornecedor' : 'O quê'}</label><input name="desc" maxlength="130"></div>
-      ${tipo === 'T' ? `${campoConta('conta', 'Sai de')}<div><label>Vai para</label><select name="destino">${opcoes(contas.map((c) => [c.id, c.nome]), (contas.find((c) => c.id !== contaPadrao()) || {}).id)}</select></div>` : `${rt ? '' : `<div><label>Categoria</label><select name="cat">${opcoes(semFixas(tipo), '')}</select></div>`}${campoProjeto('')}`}
+    janela(TITULOS[qual], `<div class="campos"><div class="tudo"><label>${rt ? 'Loja ou fornecedor' : 'O quê'}</label><input name="desc" maxlength="130" value="${esc(pre.desc || '')}"></div>
+      ${tipo === 'T' ? `${campoConta('conta', 'Sai de')}<div><label>Vai para</label><select name="destino">${opcoes(contas.map((c) => [c.id, c.nome]), (contas.find((c) => c.id !== contaPadrao()) || {}).id)}</select></div>` : `${rt ? '' : `<div><label>Categoria</label><select name="cat">${opcoes(semFixas(tipo), '')}</select></div>`}${campoProjeto(pre.proj || '')}`}
       <div><label>Valor${rt ? ' total da RT' : ''} (R$)</label><input name="valor" inputmode="decimal"></div>
       <div><label>${tipo === 'T' ? 'Dia' : rt ? 'Dia em que caiu' : 'Vence em'}</label><input name="venc" type="date" value="${esc(hoje())}"></div>
       ${tipo === 'T' ? '' : campoConta('conta', 'Conta')}
@@ -186,7 +243,7 @@ window.FinanceiroLancamentos = function (t) {
       if (rt) { x.rtPct = lerPct(f.rtPct.value); if (x.rtPct === null) return erroNaJanela('A porcentagem da RT vai de 0 a 100.'); }
       const anexo = await enviarDaJanela(f.arq);
       if (anexo === null) return false;
-      const r = await fazer('lanc.criar', { ...x, anexo }, 'Lançado.');
+      const r = await fazer('lanc.criar', { ...x, anexo, ...(rt && pre.rtDe ? { rtDe: pre.rtDe } : {}) }, 'Lançado.');
       if (r) { mesLan = x.venc.slice(0, 7); desenhar(); }
       return !!r;
     });
@@ -230,7 +287,7 @@ window.FinanceiroLancamentos = function (t) {
     };
     if (navigator.clipboard) navigator.clipboard.writeText(texto).then(() => avisar(dito), antigo); else antigo();
   }
-  const mensagemPix = (c, p) => [p ? `Olá! Seguem os dados para o pagamento da parcela ${p.parcela} do projeto ${p.proj}.` : 'Olá! Seguem os nossos dados para pagamento.', '',
+  const mensagemPix = (c, p) => [p ? (p.parcela ? `Olá! Seguem os dados para o pagamento da parcela ${p.parcela} do projeto ${p.proj}.` : `Olá! Seguem os dados para o pagamento de ${p.desc}${p.proj ? ` (${p.proj})` : ''}.`) : 'Olá! Seguem os nossos dados para pagamento.', '',
     ...(p ? [`Valor: ${R(p.valor)}`, `Vencimento: ${D(p.venc)}`] : []), `Chave Pix (${c.tipoPix}): ${c.pix}`, ...(c.titular ? [`Em nome de: ${c.titular}`] : []), '', 'Depois do pagamento, pode enviar o comprovante por aqui. Obrigado!'].join('\n');
   function mensagem(contaId, parcela) {
     const comPix = emUso().filter((c) => c.pix);
@@ -296,6 +353,10 @@ window.FinanceiroLancamentos = function (t) {
 
   // ---------------------------------------------------------------- botões
   const acoes = {
+    verRts: () => { verRts = true; lanAberto = ''; fixos = false; desenhar(); window.scrollTo(0, 0); },
+    sairRts: () => { verRts = false; desenhar(); },
+    rtTem: (v) => { const x = rts().find((y) => y.chave === v); if (x) novo('RT', { desc: x.empresa || x.item, proj: x.proj, rtDe: x.chave }); },
+    rtSem: (v) => { const x = rts().find((y) => y.chave === v); if (x) confirmar('Não tem RT', `Marcar que ${x.empresa || x.item} (${x.proj}) não tem RT? O item sai desta lista.`, 'Não tem RT', async () => !!(await fazer('rt.conferir', { chave: v, sit: 'sem' }, 'Marcado: sem RT.'))); },
     mesLan: (v) => { mesLan = K.mesMais(mesLan, Number(v)); desenhar(); },
     lanc: (v) => { lanAberto = v; rascunho = null; nota = ''; fixos = false; desenhar(); window.scrollTo(0, 0); },
     fecharLanc: () => {
@@ -356,7 +417,17 @@ window.FinanceiroLancamentos = function (t) {
     anotacao: (v) => { nota = v; },
     // a Saúde da empresa abre um mês daqui (sem filtro, para aparecer tudo)
     irMes: (m) => { mesLan = m; lanAberto = ''; fixos = false; filtro.q = filtro.tipo = filtro.cat = filtro.sit = ''; },
-    sair: () => { lanAberto = ''; fixos = false; rascunho = null; nota = ''; },
+    sair: () => { lanAberto = ''; fixos = false; verRts = false; rascunho = null; nota = ''; },
+    // o sino leva a um lançamento que vence (abre o mês dele), à cobrança de uma parcela ou à lista de RT para conferir
+    abrirLanc: (id, venc) => { mesLan = String(venc || hoje()).slice(0, 7); lanAberto = id; fixos = false; verRts = false; filtro.q = filtro.tipo = filtro.cat = filtro.sit = ''; },
+    abrirRts: () => { verRts = true; lanAberto = ''; fixos = false; },
+    // "Mandar mensagem" do sino: a mesma mensagem de cobrança da parcela (ou do lançamento a receber)
+    cobrarDoAviso: (id, venc) => {
+      mesLan = String(venc || hoje()).slice(0, 7);
+      const x = achar(id); if (!x || x.tipo !== 'E' || x.pagoEm) return;
+      const c = x.contrato ? d().contratos.find((y) => y.id === x.contrato) : null;
+      mensagem(x.conta, c ? { parcela: `${x.np}/${c.parcelas.length}`, proj: c.proj, valor: x.valor, venc: x.venc } : { parcela: '', desc: x.desc.replace(/^RT /, ''), proj: x.proj, valor: x.valor, venc: x.venc });
+    },
     pendente: () => !!rascunho || !!nota.trim()
   };
 };

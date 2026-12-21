@@ -114,9 +114,16 @@ function comVersaoNosAssets(html) {
 // Agora a página aponta pra /marca (endereço fixo, que serve o arquivo) e leva um trecho da chave do arquivo (?v=) pra a prévia trocar
 // quando o arquiteto troca o ícone. Ordem: ícone do projeto > ícone da conta > logo da conta > logo do RENDERIA.
 //   origem 'g' = pasta do cliente | 'o' = pasta de orçamentos | 'c' = dashboard (link da conta)
-function chaveDaMarca(origem, token) {
+//   'p' = formulário de cadastro (pedido) | 'h' = cadastro para o contrato (ficha). `logo` = o logo vem antes do ícone (topo da página).
+function chaveDaMarca(origem, token, logo) {
   if (typeof token !== 'string' || !token || token.length > 200) return null;
   const estado = galeria.lerEstado(CAMINHO_DADOS);
+  if (origem === 'p' || origem === 'h') {
+    const achado = propostasLib.acharPorToken(CAMINHO_DADOS, token, origem === 'p' ? 'pedido' : 'ficha');
+    if (!achado) return null;
+    const perfil = galeria.perfilDaLicenca(estado, achado.conta);
+    return logo ? (perfil.marca.r2Key || perfil.icone.r2Key || null) : (perfil.icone.r2Key || perfil.marca.r2Key || null);
+  }
   if (origem === 'c') {
     const licenca = dashLib.licencaDoLink(CAMINHO_DADOS, token);
     if (!licenca) return null;
@@ -139,9 +146,9 @@ function imagemDaPagina(req, origem, token) {
   } catch (e) { return padrao; }
 }
 app.get('/marca', async (req, res) => {
-  const origem = ['g', 'o', 'c'].find((k) => typeof req.query[k] === 'string');
+  const origem = ['g', 'o', 'c', 'p', 'h'].find((k) => typeof req.query[k] === 'string');
   try {
-    const chave = origem ? chaveDaMarca(origem, req.query[origem]) : null;
+    const chave = origem ? chaveDaMarca(origem, req.query[origem], req.query.l === '1') : null;
     if (!chave) return res.redirect(302, '/assets/img/logo.jpg');
     const bytes = await storage.lerArquivo(chave);
     res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' }).send(bytes);
@@ -204,7 +211,7 @@ app.get('/dashboard', (req, res) => {
     const licenca = typeof req.query.c === 'string' ? dashLib.licencaDoLink(CAMINHO_DADOS, req.query.c) : null;
     const nome = licenca ? galeria.nomeEscritorioDaLicenca(galeria.lerEstado(CAMINHO_DADOS), licenca).trim() : '';
     if (nome) titulo = `DASHBOARD — ${nome}`;
-  } catch (e) { /* título genérico */ }
+  } catch (e) { console.error("PREVIA DO FORMULARIO:", e.message); }
   const html = comVersaoNosAssets(lerDashHtml())
     .split('__OG_TITULO__').join(titulo)
     .split('__OG_DESCRICAO__').join('Acesso restrito.')
@@ -621,9 +628,29 @@ app.post('/api/app/financeiro/propostas/anexo', exigirSessaoArquiteto, soComFina
 // OS FORMULÁRIOS DO CLIENTE (sem senha): o pedido de orçamento (um link fixo do escritório) e a ficha para o contrato (um
 // link por contrato, que vence). Só ENTRAM dados: a resposta nunca devolve o que já foi enviado.
 const PAGINA_DO_FORMULARIO = path.join(__dirname, 'public', 'formulario', 'index.html');
+// A prévia do link (Instagram, WhatsApp) não roda script: o nome do link e do escritório e o ícone já vão no HTML.
+const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function escritorioDoFormulario(achado) {
+  const nome = (achado.doc.formulario && achado.doc.formulario.escritorio) || galeria.nomeEscritorioDaLicenca(galeria.lerEstado(CAMINHO_DADOS), achado.conta);
+  return String(nome || '').trim();
+}
 const paginaDoFormulario = (req, res) => {
   res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex' });
-  res.sendFile(PAGINA_DO_FORMULARIO);
+  const ficha = req.path.startsWith('/ficha/');
+  let titulo = ficha ? 'Cadastro para o contrato' : 'Cadastro', descricao = 'Preencha o seu cadastro.';
+  try {
+    const achado = propostasLib.acharPorToken(CAMINHO_DADOS, req.params.token, ficha ? 'ficha' : 'pedido');
+    const escritorio = achado ? escritorioDoFormulario(achado) : '';
+    if (escritorio) { titulo += ' · ' + escritorio; descricao = `Preencha o seu cadastro para ${escritorio}.`; }
+  } catch (e) { console.error("PREVIA DO FORMULARIO:", e.message); }
+  const imagem = imagemDaPagina(req, ficha ? 'h' : 'p', req.params.token);
+  const meta = `<title>${escHtml(titulo)}</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="${escHtml(titulo)}">
+<meta property="og:description" content="${escHtml(descricao)}">
+<meta property="og:image" content="${escHtml(imagem)}">
+<meta name="twitter:card" content="summary">`;
+  res.type('html').send(fs.readFileSync(PAGINA_DO_FORMULARIO, 'utf8').replace('<title>Formulário</title>', meta));
 };
 app.get('/pedido/:token', paginaDoFormulario);
 app.get('/ficha/:token', paginaDoFormulario);
@@ -661,8 +688,15 @@ async function receberFormulario(req, res, preparar, gravarRecebido) {
     return res.json({ ok: true });
   } catch (e) { return erroDoFormulario(res, e); }
 }
-app.get('/api/publico/pedido/:token', limitarFormulario, portaDoFormulario('pedido'), (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, ...propostasLib.capaDoPedido(req.formulario.doc) }));
-app.get('/api/publico/ficha/:token', limitarFormulario, portaDoFormulario('ficha'), (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, ...propostasLib.capaDaFicha(req.formulario.doc, req.formulario.contrato) }));
+// o logo do escritório no topo da página (endereço fixo /marca: não vence como o assinado)
+function logoDoFormulario(req, origem) {
+  try {
+    const chave = chaveDaMarca(origem, req.params.token, true);
+    return chave ? `/marca?${origem}=${encodeURIComponent(req.params.token)}&l=1&v=${require('crypto').createHash('sha1').update(chave).digest('hex').slice(0, 8)}` : null;
+  } catch (e) { return null; }
+}
+app.get('/api/publico/pedido/:token', limitarFormulario, portaDoFormulario('pedido'), (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, logo: logoDoFormulario(req, 'p'), ...propostasLib.capaDoPedido(req.formulario.doc), escritorio: escritorioDoFormulario(req.formulario) }));
+app.get('/api/publico/ficha/:token', limitarFormulario, portaDoFormulario('ficha'), (req, res) => res.set('Cache-Control', 'no-store').json({ ok: true, logo: logoDoFormulario(req, 'h'), ...propostasLib.capaDaFicha(req.formulario.doc, req.formulario.contrato), escritorio: escritorioDoFormulario(req.formulario) }));
 app.post('/api/publico/pedido/:token', limitarFormulario, portaDoFormulario('pedido'), arquivosDoFormulario, (req, res) => receberFormulario(req, res,
   (corpo, arquivos) => propostasLib.prepararPedido(CAMINHO_DADOS, req.formulario, corpo, arquivos),
   (preparado) => propostasLib.gravarPedido(CAMINHO_DADOS, req.formulario.conta, preparado)));

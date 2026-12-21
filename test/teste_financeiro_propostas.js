@@ -96,7 +96,7 @@ function aPropostaETarefa() {
   const ct = r.contrato, token = r.fichas[ct].token;
   let achado = propostas.acharPorToken(m.caminho, token, 'ficha', m.agora);
   assert.ok(achado && !propostas.acharPorToken(m.caminho, token, 'pedido', m.agora), 'o link da ficha não abre o pedido');
-  assert.deepStrictEqual(Object.keys(propostas.capaDaFicha(achado.doc, ct)).sort(), ['enviados', 'escritorio', 'papeis']);
+  assert.deepStrictEqual(Object.keys(propostas.capaDaFicha(achado.doc, ct)).sort(), ['enviados', 'escritorio', 'jaTemos', 'papeis']);
   const prep = propostas.prepararFicha(m.caminho, achado, FICHA, [{ buffer: PDF, nome: 'rg.pdf' }], m.agora);
   propostas.gravarFicha(m.caminho, achado, prep, m.agora);
   const disco = fs.readFileSync(path.join(financeiro.pasta(m.caminho), equipe.idConta('escritorio'), 'propostas.json'), 'utf8');
@@ -136,7 +136,7 @@ async function pelaInternet() {
     const tokenA = (await ver(daA)).formulario.token, tokenB = (await ver(daB)).formulario.token;
     assert.ok(tokenA !== tokenB);
     const capa = await w.deve('GET', '/api/publico/pedido/' + tokenA);
-    assert.deepStrictEqual(Object.keys(capa).sort(), ['como', 'escritorio', 'ok', 'texto', 'tipos']);
+    assert.deepStrictEqual(Object.keys(capa).sort(), ['como', 'escritorio', 'logo', 'ok', 'texto', 'tipos']);
     const pagina = await w.api('GET', '/pedido/' + tokenA);
     assert.ok(pagina.status === 200 && pagina.texto.includes('formulario.js') && !pagina.texto.includes(tokenB));
     for (const ruim of ['0'.repeat(56), tokenA.slice(0, 55) + (tokenA[55] === '0' ? '1' : '0'), tokenB.slice(0, 24) + tokenA.slice(24)]) {

@@ -195,3 +195,25 @@ details.num2 .rola{overflow-x:auto;margin-top:8px}
 #ctLinhas{max-height:260px;overflow:auto;margin-top:8px}
 @media(max-width:1000px){.confere{grid-template-columns:minmax(0,1fr)}.passos{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 @media print{.contrato,.contrato.inteiro{padding:0;font-size:12px}}
+
+/* previsão de comissões: o cliente ainda não pagou (só para saber, nada se paga daqui) */
+.caixa.previsao,.caixa.previsao h2,.caixa.previsao .n,.caixa.previsao td,tr.previsao td,.previsao b{color:var(--dim)}
+.caixa.previsao{border-style:dashed}
+
+/* lista de projetos (no lugar do datalist, que saía deslocado dentro do programa) */
+.sugere{position:relative}
+.sugestoes{position:absolute;left:0;right:0;top:100%;z-index:30;max-height:240px;overflow-y:auto;background:var(--el);border:1px solid var(--bd);border-radius:8px;margin-top:2px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.sugestoes button{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;color:var(--tx);padding:7px 10px;font-size:14px}
+.sugestoes button:hover{background:var(--el2)}
+
+/* contrato por partes: títulos, tabelas, página nova e as marcas das partes por serviço */
+.contrato .ct-titulo{font-size:17px;font-weight:700;text-align:center;margin:18px 0 10px;letter-spacing:.02em}
+.contrato .ct-secao{font-size:14.5px;font-weight:700;margin:16px 0 6px}
+.contrato .ct-tabela{width:100%;border-collapse:collapse;margin:8px 0 12px;font-size:13px}
+.contrato .ct-tabela td{border:1px solid #c9c9c4;padding:6px 8px;vertical-align:top}
+.contrato .ct-tabela td:first-child{background:#f3f2ee;font-weight:600;width:32%}
+.contrato .ct-tabela tr:only-child td:first-child,.contrato .ct-tabela td:only-child{background:none;font-weight:400;width:auto}
+.contrato .pagina-nova{border-top:1px dashed #c9c9c4;margin:18px 0}
+.contrato .parte-marca{font-size:12px;color:#5b5f66;border-left:3px solid #b9b9b3;padding-left:8px}
+.contrato .parte-fora{font-size:12px;color:#5b5f66;background:#f3f2ee;border-radius:4px;padding:6px 10px;margin:8px 0}
+@media print{.contrato .pagina-nova{break-before:page;border:0;margin:0}.contrato .ct-tabela tr,.contrato .ct-secao{break-inside:avoid}.contrato .ct-secao{break-after:avoid}}

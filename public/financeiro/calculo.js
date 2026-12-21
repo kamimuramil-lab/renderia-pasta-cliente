@@ -183,6 +183,19 @@
     t.lucro = t.sobrou + t.retirada;
     return t;
   }
+  // PREVISÃO: as comissões que as parcelas ainda não pagas vão gerar, fazendo de conta que o cliente paga no vencimento (o
+  // atrasado, hoje). Contrato sem assinatura fica de fora. Cada linha leva `previsao: true` e `venc` (o vencimento da parcela);
+  // nunca entra em "a pagar" nem pode ser paga: é só para saber o que vem.
+  function comissoesPrevistas(doc, hoje) {
+    const contratos = (doc.contratos || []).filter((c) => !semAssinatura(c)), futuras = new Map();
+    const copia = { ...doc, contratos: contratos.map((c) => ({ ...c, parcelas: c.parcelas.map((p) => {
+      if (p.pagoEm) return { ...p, acertada: true };
+      futuras.set(c.id + '|' + p.id, p.venc);
+      return { ...p, pagoEm: p.venc > hoje ? p.venc : hoje, acertada: false };
+    }) })), pagos: {} };
+    return comissoes(copia).filter((x) => x.contrato && !x.caixa && futuras.has(x.contrato + '|' + x.parcelaId))
+      .map((x) => ({ ...x, previsao: true, venc: futuras.get(x.contrato + '|' + x.parcelaId), clientePagou: '' }));
+  }
   // Os próximos meses só com o que já está contratado ou lançado: parcelas assinadas, fixos, contas em aberto e as
   // comissões que as parcelas a receber vão gerar. O que está atrasado cai no mês que vem.
   function previsto(doc, hoje, n, nomeDe) {
@@ -194,17 +207,23 @@
       if (x.pagoEm || x.tipo === 'T' || (x.contrato && !conta.has(x.contrato))) continue;
       em(x.venc.slice(0, 7), x.tipo === 'E' ? 'e' : 's', x.valor);
     }
-    // faz de conta que o cliente paga no vencimento, para saber quanto disso vai para a equipe
-    const futuras = new Set();
-    const copia = { ...doc, contratos: contratos.map((c) => ({ ...c, parcelas: c.parcelas.map((p) => {
-      if (p.pagoEm) return { ...p, acertada: true };
-      futuras.add(c.id + '|' + p.id);
-      return { ...p, pagoEm: p.venc > hoje ? p.venc : hoje, acertada: false };
-    }) })) };
-    for (const x of comissoes(copia)) if (x.contrato && !x.paga && !x.caixa && futuras.has(x.contrato + '|' + x.parcelaId)) em(x.mes, 's', x.valor);
+    for (const x of comissoesPrevistas(doc, hoje)) em(x.mes, 's', x.valor);
     // o que já é devido e espera alguém ser definido também vai sair
     for (const x of comissoes(doc)) if (x.sem && !x.paga && conta.has(x.contrato)) em(x.mes, 's', x.valor);
     return r;
+  }
+
+  // AVISOS DE VENCIMENTO: o que entra ou sai e vence daqui a 5, 3 ou 1 dia, ou hoje (ainda em aberto). Contrato sem assinatura
+  // fica de fora. `faltam` = dias até vencer.
+  const DIAS_DE_AVISO = [5, 3, 1, 0];
+  const diasEntre = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000);
+  function vencendo(doc, hoje, nomeDe) {
+    const fora = new Set((doc.contratos || []).filter(semAssinatura).map((c) => c.id));
+    return lancamentos(doc, mesMais(hoje.slice(0, 7), 1), nomeDe)
+      .filter((x) => !x.pagoEm && (x.tipo === 'E' || x.tipo === 'S') && !(x.contrato && fora.has(x.contrato)))
+      .map((x) => ({ ...x, faltam: diasEntre(hoje, x.venc) }))
+      .filter((x) => DIAS_DE_AVISO.includes(x.faltam))
+      .sort((a, b) => a.faltam - b.faltam || a.tipo.localeCompare(b.tipo));
   }
 
   // Tudo o que a aba "Saúde da empresa" mostra sobre hoje. Onde não há dado suficiente vai null (a tela diz "sem dados").
@@ -237,10 +256,11 @@
       lucro: t12.entrou ? t12.lucro / t12.entrou * 100 : null, fixo: t12.entrou ? (t12.s['Custo fixo'] || 0) / t12.entrou * 100 : null, mesesAno: doze.length,
       atrasados: soma(atrasados), devendo: [...new Set(atrasados.map((x) => x.proj || x.desc))],
       aReceber, maior: aReceber ? { proj: falta[0][0], pct: falta[0][1] / aReceber * 100 } : null,
-      semAssinar: { n: fora.length, valor: soma(fora.flatMap((c) => c.parcelas)) }
+      semAssinar: { n: fora.length, valor: soma(fora.flatMap((c) => c.parcelas)) },
+      comissoesPrevistas: soma(comissoesPrevistas(doc, hoje))
     };
   }
 
-  const fora = { RETIRADA, semAssinatura, mesesDoAno, caixaMeses, somaMeses, previsto, saude, mesMais, noMes, ultimoDia, soma, parte, parcelar, saiuAte, quemNaFase, comissoes, aPagar, pagasNoMes, CATEGORIAS, TIPOS_DE_REEMBOLSO, chaveDaNota, valorDoFixo, lancamentos, saldos };
+  const fora = { RETIRADA, semAssinatura, mesesDoAno, caixaMeses, somaMeses, previsto, comissoesPrevistas, vencendo, DIAS_DE_AVISO, saude, mesMais, noMes, ultimoDia, soma, parte, parcelar, saiuAte, quemNaFase, comissoes, aPagar, pagasNoMes, CATEGORIAS, TIPOS_DE_REEMBOLSO, chaveDaNota, valorDoFixo, lancamentos, saldos };
   if (typeof module === 'object' && module.exports) module.exports = fora; else raiz.FinanceiroCalculo = fora;
 }(typeof window === 'object' ? window : globalThis));
