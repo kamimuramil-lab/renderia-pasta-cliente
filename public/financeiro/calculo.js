@@ -261,6 +261,27 @@
     };
   }
 
-  const fora = { RETIRADA, semAssinatura, mesesDoAno, caixaMeses, somaMeses, previsto, comissoesPrevistas, vencendo, DIAS_DE_AVISO, saude, mesMais, noMes, ultimoDia, soma, parte, parcelar, saiuAte, quemNaFase, comissoes, aPagar, pagasNoMes, CATEGORIAS, TIPOS_DE_REEMBOLSO, chaveDaNota, valorDoFixo, lancamentos, saldos };
+  // O "Tipo" do contrato: os serviços marcados (na ordem abaixo), um outro escrito à mão e o pacote entre parênteses no fim.
+  // Ex.: "Interiores + Acompanhamento (Gold)". É só texto: contrato antigo com tipo livre continua valendo.
+  const SERVICOS = ['Arquitetura', 'Interiores', 'Acompanhamento', 'Consultoria'];
+  const simples = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  function partesDoTipo(tipo) {
+    let resto = String(tipo || '').trim(), pacote = '';
+    const m = /\(([^()]*)\)\s*$/.exec(resto);
+    if (m) { pacote = m[1].trim(); resto = resto.slice(0, m.index).trim(); }
+    const servicos = [], outros = [];
+    for (const p of resto.split('+').map((x) => x.trim()).filter(Boolean)) {
+      const s = SERVICOS.find((x) => simples(x) === simples(p));
+      if (s) { if (!servicos.includes(s)) servicos.push(s); } else outros.push(p);
+    }
+    return { servicos: SERVICOS.filter((s) => servicos.includes(s)), outro: outros.join(' + '), pacote };
+  }
+  const montarTipo = ({ servicos = [], outro = '', pacote = '' }) => {
+    const base = [...SERVICOS.filter((s) => servicos.includes(s)), String(outro).trim()].filter(Boolean).join(' + ');
+    const pc = String(pacote).replace(/[()]/g, '').trim();
+    return base && pc ? `${base} (${pc})` : base || (pc ? `(${pc})` : '');
+  };
+
+  const fora = { SERVICOS, partesDoTipo, montarTipo, RETIRADA, semAssinatura, mesesDoAno, caixaMeses, somaMeses, previsto, comissoesPrevistas, vencendo, DIAS_DE_AVISO, saude, mesMais, noMes, ultimoDia, soma, parte, parcelar, saiuAte, quemNaFase, comissoes, aPagar, pagasNoMes, CATEGORIAS, TIPOS_DE_REEMBOLSO, chaveDaNota, valorDoFixo, lancamentos, saldos };
   if (typeof module === 'object' && module.exports) module.exports = fora; else raiz.FinanceiroCalculo = fora;
 }(typeof window === 'object' ? window : globalThis));

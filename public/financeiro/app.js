@@ -158,7 +158,7 @@
     janela('Novo contrato', `<div class="campos">
       <div class="tudo"><label for="f-proj">Projeto</label><input id="f-proj" name="proj" maxlength="80"></div>
       <div><label for="f-cli">Cliente</label><input id="f-cli" name="cliente" maxlength="120"></div>
-      <div><label for="f-tipo">Tipo</label><input id="f-tipo" name="tipo" maxlength="60" list="tipos"><datalist id="tipos"><option>Interiores</option><option>Arquitetura</option><option>Arquitetura + Interiores</option><option>Interiores + Acompanhamento</option><option>Arquitetura + Interiores + Acompanhamento</option><option>Acompanhamento</option><option>Comercial</option><option>Consultoria</option></datalist></div>
+      ${campoTipo('tipo', '')}
       <div><label for="f-valor">Valor do contrato (R$)</label><input id="f-valor" name="valor" inputmode="decimal"></div>
       <div><label for="f-n">Parcelas</label><input id="f-n" name="parcelas" type="number" min="1" max="120" value="1"></div>
       <div><label for="f-pri">1ª parcela vence em</label><input id="f-pri" name="primeiro" type="date" value="${esc(E.hoje)}"></div>
@@ -345,7 +345,7 @@
     cancelar: () => fecharJanela(),
     editarContrato: () => {
       const c = contrato(aberto);
-      janela('Corrigir contrato', `<div class="campos"><div class="tudo"><label>Projeto</label><input name="proj" value="${esc(c.proj)}" maxlength="80"></div><div><label>Cliente</label><input name="cliente" value="${esc(c.cliente)}" maxlength="120"></div><div><label>Tipo</label><input name="tipo" value="${esc(c.tipo)}" maxlength="60"></div><div><label>Valor do contrato (R$)</label><input name="valor" value="${emTexto(c.valor)}" inputmode="decimal"></div></div><p class="dim men">As parcelas não mudam sozinhas: corrija cada uma na lista.</p>`, 'Salvar', async (f) => {
+      janela('Corrigir contrato', `<div class="campos"><div class="tudo"><label>Projeto</label><input name="proj" value="${esc(c.proj)}" maxlength="80"></div><div><label>Cliente</label><input name="cliente" value="${esc(c.cliente)}" maxlength="120"></div>${campoTipo('tipo', c.tipo)}<div><label>Valor do contrato (R$)</label><input name="valor" value="${emTexto(c.valor)}" inputmode="decimal"></div></div><p class="dim men">As parcelas não mudam sozinhas: corrija cada uma na lista.</p>`, 'Salvar', async (f) => {
         if (!lerValor(f.valor.value)) return erroNaJanela('Confira o valor.');
         return !!(await fazer('contrato.mudar', { contrato: c.id, proj: f.proj.value, cliente: f.cliente.value, tipo: f.tipo.value, valor: lerValor(f.valor.value) }, 'Salvo.'));
       });
@@ -405,9 +405,29 @@
   });
   Object.assign(ACOES, L.acoes);
 
+  // O "Tipo" do contrato em caixinhas: um campo escondido (`nome`) guarda o texto montado; ver K.montarTipo.
+  function campoTipo(nome, valor) {
+    const p = K.partesDoTipo(valor);
+    const pacotes = [...new Set(((E && E.dados.contratos) || []).map((c) => K.partesDoTipo(c.tipo).pacote).filter(Boolean))].sort();
+    return `<div class="tudo" data-tipo-de="${esc(nome)}"><label>Serviços contratados</label><div class="servicos">${K.SERVICOS.map((s) => `<label class="ck"><input type="checkbox" data-servico="${esc(s)}"${p.servicos.includes(s) ? ' checked' : ''}> ${esc(s)}</label>`).join('')}
+      <input data-outro value="${esc(p.outro)}" maxlength="40" placeholder="Outro (ex.: Comercial)" aria-label="Outro serviço"></div>
+      <div class="lin" style="margin-top:6px"><label for="pac-${esc(nome)}" style="margin:0">Pacote</label><input id="pac-${esc(nome)}" data-pacote value="${esc(p.pacote)}" maxlength="30" list="pacotes-${esc(nome)}" placeholder="Ex.: Gold" style="max-width:180px"><datalist id="pacotes-${esc(nome)}">${pacotes.map((x) => `<option>${esc(x)}</option>`).join('')}</datalist></div>
+      <input type="hidden" name="${esc(nome)}" value="${esc(K.montarTipo(p))}"></div>`;
+  }
+  // qualquer mudança nas caixinhas remonta o texto e avisa o formulário (a janela de conferir escuta 'input')
+  const remontarTipo = (ev) => {
+    const box = ev.target.closest && ev.target.closest('[data-tipo-de]');
+    if (!box || ev.target.type === 'hidden') return;
+    const oculto = box.querySelector('input[type="hidden"]');
+    oculto.value = K.montarTipo({ servicos: [...box.querySelectorAll('[data-servico]:checked')].map((x) => x.dataset.servico), outro: box.querySelector('[data-outro]').value, pacote: box.querySelector('[data-pacote]').value });
+    oculto.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  document.addEventListener('input', remontarTipo);
+  document.addEventListener('change', remontarTipo);
+
   // propostas, formulário público e a ficha do cliente
   const PP = window.FinanceiroPropostas({
-    K, $, esc, R, D, pc, mesNome, lerValor, emTexto, opcoes, janela, confirmar, erroNaJanela, fecharJanela, avisar, desenhar, travada, ficha,
+    campoTipo, K, $, esc, R, D, pc, mesNome, lerValor, emTexto, opcoes, janela, confirmar, erroNaJanela, fecharJanela, avisar, desenhar, travada, ficha,
     E: () => E, recarregar: () => carregar(),
     irContrato: (id) => { L.sair(); aba = 'contratos'; aberto = id; desenhar(); window.scrollTo(0, 0); },
     abrirLink: (u) => abrirNoNavegador(u)
@@ -416,7 +436,7 @@
 
   // o contrato preenchido e os passos até o projeto nascer
   const CT = window.FinanceiroContrato({
-    K, $, esc, R, D, lerValor, emTexto, janela, confirmar, erroNaJanela, fecharJanela, fazer, avisar, desenhar, abrirFolha, contrato,
+    campoTipo, K, $, esc, R, D, lerValor, emTexto, janela, confirmar, erroNaJanela, fecharJanela, fazer, avisar, desenhar, abrirFolha, contrato,
     E: () => E, PP: () => PP, L: () => L, noPrograma: NO_PROGRAMA,
     abrirLink: (u) => abrirNoNavegador(u),
     // quem cria pasta, projeto, Pasta do Cliente e tarefas é o programa

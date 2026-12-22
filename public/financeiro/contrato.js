@@ -28,14 +28,15 @@ window.FinanceiroContrato = (t) => {
   const semAcento = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const SE_RE = /^\{\{se (.+)\}\}$/i, FIM_RE = /^\{\{fim\}\}$/i;
   const valeParaO = (cond, tipo) => cond.split(/\s+ou\s+|,/i).map((x) => semAcento(x.trim())).filter(Boolean).some((x) => semAcento(tipo).includes(x));
-  // devolve cada parágrafo com `entra` (vale para este tipo) e `ctl` (é a marca de começo ou fim de uma parte)
+  // devolve cada parágrafo com `entra` (vale para este tipo) e `ctl` (é a marca de começo ou fim de uma parte).
+  // Uma parte pode ficar dentro de outra (ex.: {{se Gold ou Premium}} dentro de {{se Arquitetura}}): entra se todas valem.
   function partes(texto, tipo) {
-    let dentro = null;
+    const pilha = [];
     return texto.map((p) => {
-      const se = SE_RE.exec(p.trim());
-      if (se) { dentro = valeParaO(se[1], tipo); return { p, ctl: true, entra: dentro }; }
-      if (FIM_RE.test(p.trim())) { const r = { p, ctl: true, entra: dentro !== false }; dentro = null; return r; }
-      return { p, ctl: false, entra: dentro !== false };
+      const se = SE_RE.exec(p.trim()), fora = pilha.every(Boolean);
+      if (se) { const v = valeParaO(se[1], tipo); pilha.push(v); return { p, ctl: true, entra: fora && v }; }
+      if (FIM_RE.test(p.trim())) { const r = { p, ctl: true, entra: fora }; pilha.pop(); return r; }
+      return { p, ctl: false, entra: fora };
     });
   }
   const resolvido = (texto, tipo) => partes(texto, tipo).filter((x) => x.entra && !x.ctl).map((x) => x.p);
@@ -77,8 +78,12 @@ window.FinanceiroContrato = (t) => {
       for (let i = 0; i < l.length; i++) {
         if (l[i].ctl && SE_RE.test(l[i].p.trim()) && !l[i].entra) {
           const bloco = [l[i].p];
-          while (i + 1 < l.length && !(l[i + 1].ctl && FIM_RE.test(l[i + 1].p.trim()))) bloco.push(l[++i].p);
-          if (i + 1 < l.length) bloco.push(l[++i].p);
+          let nivel = 1;
+          while (i + 1 < l.length && nivel > 0) {
+            const x = l[++i].p.trim();
+            if (SE_RE.test(x)) nivel++; else if (FIM_RE.test(x)) nivel--;
+            bloco.push(l[i].p);
+          }
           html.push(`<div class="parte-fora" data-bloco="${esc(encodeURIComponent(JSON.stringify(bloco)))}" contenteditable="false">${esc(SE_RE.exec(bloco[0].trim())[1])}: não entra neste contrato</div>`);
           continue;
         }
@@ -184,7 +189,7 @@ window.FinanceiroContrato = (t) => {
     const linhas = () => parc.map((x, i) => `<div class="linhap"><b class="n">${i + 1}/${parc.length}</b><input type="date" data-p="venc" data-i="${i}" value="${esc(x.venc)}"${x.fixa ? ' disabled' : ''} aria-label="Vencimento ${i + 1}"><input data-p="valor" data-i="${i}" value="${emTexto(x.valor)}" inputmode="decimal"${x.fixa ? ' disabled title="Já recebida: não muda"' : ''} aria-label="Valor ${i + 1}"></div>`).join('');
     janela('Conferir e corrigir o contrato', `<div class="confere"><div>
         <p class="dim men">O que você mudar aqui já aparece em amarelo no contrato.</p>
-        <div class="campos">${campo('Nome completo', 'nome', g.nome, 'maxlength="120"', true)}${campo('CPF', 'cpf', g.cpf, 'maxlength="14"')}${campo('RG', 'rg', g.rg, 'maxlength="25"')}${campo('CNPJ, se for empresa', 'cnpj', g.cnpj, 'maxlength="18"')}${campo('CEP', 'cep', g.cep, 'maxlength="9"')}${campo('Endereço do cliente', 'end', g.end, 'maxlength="200"', true)}${campo('Endereço da obra', 'obra', g.obra, 'maxlength="200"', true)}${campo('Código do projeto', 'proj', g.proj, 'maxlength="80"')}${campo('Tipo', 'tipoC', g.tipoC, 'maxlength="60"')}${campo('Valor do contrato (R$)', 'valorC', emTexto(g.valorC), 'inputmode="decimal"')}<div><label>Nº de parcelas</label><div class="lin" style="flex-wrap:nowrap"><input name="n" type="number" min="1" max="120" value="${parc.length}" aria-label="Número de parcelas"><button type="button" class="peq" id="ctDividir">Dividir</button></div></div></div>
+        <div class="campos">${campo('Nome completo', 'nome', g.nome, 'maxlength="120"', true)}${campo('CPF', 'cpf', g.cpf, 'maxlength="14"')}${campo('RG', 'rg', g.rg, 'maxlength="25"')}${campo('CNPJ, se for empresa', 'cnpj', g.cnpj, 'maxlength="18"')}${campo('CEP', 'cep', g.cep, 'maxlength="9"')}${campo('Endereço do cliente', 'end', g.end, 'maxlength="200"', true)}${campo('Endereço da obra', 'obra', g.obra, 'maxlength="200"', true)}${campo('Código do projeto', 'proj', g.proj, 'maxlength="80"')}${t.campoTipo('tipoC', g.tipoC)}${campo('Valor do contrato (R$)', 'valorC', emTexto(g.valorC), 'inputmode="decimal"')}<div><label>Nº de parcelas</label><div class="lin" style="flex-wrap:nowrap"><input name="n" type="number" min="1" max="120" value="${parc.length}" aria-label="Número de parcelas"><button type="button" class="peq" id="ctDividir">Dividir</button></div></div></div>
         ${gente.length > 1 ? `<p class="dim men">Assina também: ${gente.slice(1).map((x) => esc(x.nome)).join(', ')} (corrija no cadastro, abaixo na tela).</p>` : ''}
         <div id="ctLinhas">${linhas()}</div><p id="ctSoma" class="erro"></p></div>
       <div><div class="cab"><span class="dim men">Clique numa frase para corrigir o texto. Vale só para este contrato.</span><button type="button" class="peq" id="ctModelo">Voltar ao texto do modelo</button></div><div class="papel contrato alto" id="ctFolha">${folha(texto, preenchimento(atual(), pessoasDoContrato()), true)}</div></div></div>`,
@@ -206,6 +211,12 @@ window.FinanceiroContrato = (t) => {
         const x = parc[Number(e.dataset.i)];
         if (e.dataset.p === 'valor') x.valor = lerValor(e.value) || 0; else if (e.value) x.venc = e.value;
       } else if (e.name === 'valorC') g.valorC = lerValor(e.value) || 0;
+      else if (e.name === 'tipoC') {
+        // mudou o serviço: a folha mostra as partes do tipo novo, sem perder o que já foi corrigido nela
+        g.tipoC = e.value.trim();
+        texto = lerFolha($('#ctFolha'));
+        $('#ctFolha').innerHTML = folha(texto, preenchimento(atual(), pessoasDoContrato()), true);
+      }
       else if (e.name && e.name !== 'n') g[e.name] = e.value.trim();
       else return;
       pintar();
@@ -281,7 +292,7 @@ window.FinanceiroContrato = (t) => {
   function editarModelo() {
     janela('Modelo do contrato', `<p class="dim men">Uma linha por parágrafo. Para negrito, ponha entre ** **. Onde o RENDERIA deve preencher, escreva:</p>
       <p class="men">${Object.keys(LACUNAS).map((k) => `<button type="button" class="peq" data-lac="${k}" title="Inserir onde está o cursor">{{${k}}}</button> <span class="dim">${esc(LACUNAS[k])}</span>`).join(' &nbsp; ')}</p>
-      <p class="dim men">Para arrumar a folha: <b># Título</b>, <b>## Seção</b>, <b>---</b> sozinho começa outra página, e linhas como <b>| Cliente | {{nome}} |</b> viram tabela. Para uma parte que só entra em um serviço, ponha <b>{{se Interiores}}</b> numa linha, o texto, e <b>{{fim}}</b> noutra (vale "{{se Arquitetura ou Interiores}}"; o serviço é o "Tipo" do contrato).</p>
+      <p class="dim men">Para arrumar a folha: <b># Título</b>, <b>## Seção</b>, <b>---</b> sozinho começa outra página, e linhas como <b>| Cliente | {{nome}} |</b> viram tabela. Para uma parte que só entra em um serviço, ponha <b>{{se Interiores}}</b> numa linha, o texto, e <b>{{fim}}</b> noutra (vale "{{se Arquitetura ou Interiores}}"). Vale também o pacote, como <b>{{se Gold ou Premium}}</b>, e uma parte pode ficar dentro de outra. Os serviços e o pacote são os marcados no contrato.</p>
       <textarea name="texto" rows="18" spellcheck="true" aria-label="Texto do modelo">${esc(modelo().join('\n'))}</textarea>
       <p class="dim men">Vale para os contratos que ainda não tiveram o texto corrigido à mão e ainda não foram assinados.</p>`, 'Salvar modelo', async (f) => {
       const texto = f.texto.value.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -289,11 +300,11 @@ window.FinanceiroContrato = (t) => {
       const estranhas = [...lacunasDe(texto)].filter((k) => !LACUNAS[k] && k !== 'fim');
       if (estranhas.length) return erroNaJanela(`Não conheço: ${estranhas.map((k) => `{{${k}}}`).join(', ')}.`);
       if (texto.some((l) => l.includes('{{lista}}') && l !== '{{lista}}' && !l.startsWith('|'))) return erroNaJanela('{{lista}} precisa estar sozinha na linha (ou numa linha de tabela).');
-      let aberta = false;
+      let abertas = 0;
       for (const l of texto) {
-        if (SE_RE.test(l)) { if (aberta) return erroNaJanela(`Falta um {{fim}} antes de "${l}".`); aberta = true; } else if (FIM_RE.test(l)) { if (!aberta) return erroNaJanela('Há um {{fim}} sem o {{se ...}} antes.'); aberta = false; }
+        if (SE_RE.test(l)) abertas++; else if (FIM_RE.test(l)) { if (!abertas) return erroNaJanela('Há um {{fim}} sem o {{se ...}} antes.'); abertas--; }
       }
-      if (aberta) return erroNaJanela('Falta o {{fim}} da última parte.');
+      if (abertas) return erroNaJanela(abertas === 1 ? 'Falta o {{fim}} de uma parte.' : `Faltam ${abertas} {{fim}}.`);
       return !!(await fazer('contrato.modelo', { texto }, 'Modelo salvo.'));
     }, { larga: true });
     const area = $('#janela textarea');
