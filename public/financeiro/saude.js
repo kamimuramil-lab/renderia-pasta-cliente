@@ -86,9 +86,9 @@ window.FinanceiroSaude = function (t) {
     }).join('');
 
     return `<div class="cab"><div class="lin"><h2>Por ano</h2><div class="lin" role="group" aria-label="Ano">${botoes}</div></div><span class="dim men">Conta o dia em que o dinheiro entrou ou saiu. Transferência entre contas não entra.</span></div>
-      <div class="nums">${num('Entrou', total.entrou, dif('entrou', true))}${num('Saiu, sem a retirada', total.saiu - total.retirada, '')}${num('Lucro', total.lucro, dif('lucro', true))}${num('Retirada dos sócios', total.retirada, '')}${num('Ficou no caixa', total.sobrou, '')}</div>
+      <div class="nums">${num('Entrou', total.entrou, dif('entrou', true))}${num('Saiu, sem a retirada', total.saiu - total.retirada, '')}${num('Lucro', total.lucro, dif('lucro', true))}${num('Retirada dos sócios', total.retirada, '')}${total.emprestimo ? num('Empréstimos', total.emprestimo, 'pego menos devolvido; não é lucro') : ''}${num('Ficou no caixa', total.sobrou, '')}</div>
       <div class="pain"><div class="caixa"><h2>Entrou e saiu em ${quando}</h2><p class="dim men">${porMes ? 'Clique num mês para ver os lançamentos.' : 'Clique num ano para abrir.'}</p>${colunas(es)}${emNumeros(es, porMes ? 'Mês' : 'Ano')}</div>
-      <div class="caixa"><h2>Sobrou em ${quando}</h2><p class="dim men">O que entrou menos tudo o que saiu. Abaixo da linha, faltou.</p>${colunas(so)}${emNumeros(so, porMes ? 'Mês' : 'Ano')}</div>
+      <div class="caixa"><h2>Sobrou em ${quando}</h2><p class="dim men">O que entrou menos tudo o que saiu${total.emprestimo ? ', com os empréstimos' : ''}. Abaixo da linha, faltou.</p>${colunas(so)}${emNumeros(so, porMes ? 'Mês' : 'Ano')}</div>
       <div class="caixa"><h2>De onde veio</h2>${barras(fatias(total.e), { fmt: R0, nome: 'entrou' })}</div><div class="caixa"><h2>Para onde foi</h2>${barras(fatias(total.s), { fmt: R0, nome: 'saiu', cor: 'var(--g2)' })}</div></div>
       <div class="caixa rola"><h2>Ano a ano</h2><table class="tab"><thead><tr><th>Ano</th><th class="d">Entrou</th><th class="d">Saiu, sem a retirada</th><th class="d">Lucro</th><th class="d">Lucro em %</th><th class="d">Retirada</th><th class="d">Ficou no caixa</th></tr></thead><tbody>${tabela}</tbody></table></div>`;
   }

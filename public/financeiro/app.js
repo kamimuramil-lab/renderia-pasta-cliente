@@ -292,6 +292,7 @@
       <div class="caixa"><h2>RT para a equipe</h2><label class="marcar"><input type="checkbox" data-rt="liga"${dados().rt.liga ? ' checked' : ''}> Dividir uma parte da RT com quem divide a equipe</label><div class="lin" style="margin-top:8px"><input data-rt="pct" value="${String(dados().rt.pct).replace('.', ',')}" inputmode="decimal" style="width:90px" aria-label="Porcentagem da RT"><span>% do total da RT, dividido entre elas</span></div><p class="dim men" style="margin-top:8px">Vale para as próximas. Numa RT só dá para mudar, abrindo ela em Lançamentos.</p>
         <div class="lin" style="margin-top:12px"><label for="rt-confere" style="margin:0">Quem confere a RT dos itens fechados nos orçamentos</label><select id="rt-confere" data-rtconfere="1">${opcoes([['', 'Todos os admins'], ...E.pessoas.filter((p) => p.admin && (p.ativo || p.id === dados().rtConferir.quem)).map((p) => [p.id, p.nome])], dados().rtConferir.quem)}</select></div>
         <p class="dim men" style="margin-top:4px">Recebe o aviso no sino quando um item vira "fechado".</p></div>
+      ${anosHtml()}
       ${CT.ajustesHtml()}
       <div class="caixa"><h2>Contas e Pix</h2><p class="dim men" style="margin-bottom:8px">${dados().contas.length ? dados().contas.map((c) => esc(c.nome) + (c.fora ? ' (fora de uso)' : '')).join(', ') : 'Nenhuma conta ainda.'}</p><button class="peq" data-ac="aba" data-v="lancamentos">Abrir em Lançamentos</button></div>`;
   }
@@ -404,6 +405,18 @@
     abrirLink: (u) => abrirNoNavegador(u)
   });
   Object.assign(ACOES, L.acoes);
+
+  // Anos fechados: tudo o que conta num ano fechado fica só para consulta (o servidor confere)
+  function anosHtml() {
+    const dias = [...dados().lancamentos.flatMap((a) => [a.venc, a.pagoEm]), ...dados().contratos.flatMap((c) => c.parcelas.map((p) => p.pagoEm || p.venc))].filter(Boolean);
+    const ate = Number(E.hoje.slice(0, 4)), de = Math.min(ate, ...dias.map((x) => Number(x.slice(0, 4))));
+    const fechados = dados().anosFechados || [], anos = [];
+    for (let a = ate; a >= de; a--) anos.push(String(a));
+    return `<div class="caixa"><h2>Anos fechados</h2><p class="dim men" style="margin-bottom:8px">Ano fechado fica só para consulta: ninguém lança, muda, marca como pago ou exclui o que conta nele. Os saldos das contas seguem para o ano seguinte sozinhos.</p>
+      <div class="lin">${anos.map((a) => fechados.includes(a) ? `<button class="peq" data-ac="anoAbrir" data-v="${a}" title="Fechado: clique para abrir">${a} · fechado</button>` : `<button class="peq" data-ac="anoFechar" data-v="${a}" title="Aberto: clique para fechar">${a} · aberto</button>`).join('')}</div></div>`;
+  }
+  ACOES.anoFechar = (a) => confirmar(`Fechar ${a}`, `Tudo o que conta em ${a} fica só para consulta. Dá para abrir de novo aqui.`, 'Fechar o ano', async () => !!(await fazer('ano.fechar', { ano: a, fechado: true }, `${a} fechado.`)));
+  ACOES.anoAbrir = (a) => confirmar(`Abrir ${a}`, `Os lançamentos de ${a} voltam a poder ser mudados.`, 'Abrir o ano', async () => !!(await fazer('ano.fechar', { ano: a, fechado: false }, `${a} aberto.`)));
 
   // O "Tipo" do contrato em caixinhas: um campo escondido (`nome`) guarda o texto montado; ver K.montarTipo.
   function campoTipo(nome, valor) {

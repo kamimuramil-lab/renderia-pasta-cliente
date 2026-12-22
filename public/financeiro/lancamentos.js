@@ -25,9 +25,13 @@ window.FinanceiroLancamentos = function (t) {
   const projetos = () => (Array.isArray(t.E().projetos) ? t.E().projetos : [...new Set(d().contratos.map((c) => c.proj))].sort((a, b) => a.localeCompare(b, 'pt-BR')));
   const campoProjeto = (atual) => `<div class="sugere"><label>Projeto (se tiver)</label><input name="proj" value="${esc(atual || '')}" maxlength="80" autocomplete="off" data-sugere="proj" role="combobox" aria-expanded="false" aria-autocomplete="list"><div class="sugestoes" role="listbox" hidden></div></div>`;
   const semAcento = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  // favorecidos já usados (do mais usado para o menos)
+  const favorecidos = () => { const n = {}; for (const a of d().lancamentos) if (a.fav) n[a.fav] = (n[a.fav] || 0) + 1; return Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b, 'pt-BR')); };
+  const campoFav = (atual, nome = 'fav', extra = '') => `<div class="sugere"><label>Favorecido (opcional)</label><input ${extra || `name="${nome}"`} value="${esc(atual || '')}" maxlength="80" autocomplete="off" data-sugere="fav" placeholder="Para quem foi ou de quem veio" role="combobox" aria-expanded="false" aria-autocomplete="list"><div class="sugestoes" role="listbox" hidden></div></div>`;
+  const anoFechado = (dia) => !!dia && (d().anosFechados || []).includes(String(dia).slice(0, 4));
   function mostrarSugestoes(input) {
     const caixa = input.parentNode.querySelector('.sugestoes'), q = semAcento(input.value.trim());
-    const l = projetos().filter((p) => !q || semAcento(p).includes(q)).slice(0, 60);
+    const l = (input.dataset.sugere === 'fav' ? favorecidos() : projetos()).filter((p) => !q || semAcento(p).includes(q)).slice(0, 60);
     caixa.innerHTML = l.map((p) => `<button type="button" role="option" data-projeto="${esc(p)}">${esc(p)}</button>`).join('');
     caixa.hidden = !l.length || (l.length === 1 && l[0] === input.value);
     input.setAttribute('aria-expanded', String(!caixa.hidden));
@@ -77,7 +81,10 @@ window.FinanceiroLancamentos = function (t) {
   }
 
   // ---------------------------------------------------------------- lista
+  const soEmprestimo = () => filtro.cat === K.EMPRESTIMO;
   function doMes() {
+    // filtrando Empréstimo, vale a história toda (senão a conta do que falta não aparece)
+    if (soEmprestimo()) return todos([mesLan, ...d().lancamentos.filter((a) => a.cat === K.EMPRESTIMO).map((a) => a.venc.slice(0, 7))].sort().pop()).filter((x) => x.cat === K.EMPRESTIMO);
     const este = mesLan === hoje().slice(0, 7);
     // no mês de hoje, o que ficou em aberto para trás continua aparecendo
     return todos(mesLan).filter((x) => x.dia.slice(0, 7) === mesLan || (este && !x.pagoEm && x.dia.slice(0, 7) < mesLan));
@@ -86,7 +93,7 @@ window.FinanceiroLancamentos = function (t) {
     const q = filtro.q.trim().toLowerCase();
     return doMes().filter((x) => (!filtro.tipo || x.tipo === filtro.tipo) && (!filtro.cat || x.cat === filtro.cat)
       && (!filtro.sit || (filtro.sit === 'pago' ? !!x.pagoEm : filtro.sit === 'atrasado' ? !x.pagoEm && x.venc < hoje() : !x.pagoEm))
-      && (!q || [x.desc, x.proj, x.cat, resumo(x), ...notasDe(K.chaveDaNota(x)).map((n) => n.texto)].join(' ').toLowerCase().includes(q)));
+      && (!q || [x.desc, x.proj, x.fav, x.cat, resumo(x), ...notasDe(K.chaveDaNota(x)).map((n) => n.texto)].join(' ').toLowerCase().includes(q)));
   }
   const ORIGEM = { parcela: 'do contrato', fixo: 'fixo' };
   function corpoDaLista() {
@@ -94,11 +101,24 @@ window.FinanceiroLancamentos = function (t) {
     const botao = (x) => (x.pagoEm ? '' : x.origem === 'comissao' ? `<button class="peq" data-ac="irPagar" data-v="${esc(x.mesCom + '|' + x.pessoa)}">Pagar</button>` : `<button class="peq" data-ac="lancPagar" data-v="${esc(x.id)}">${x.tipo === 'E' ? 'Recebi' : 'Paguei'}</button>`);
     return l.map((x) => {
       const n = notasDe(K.chaveDaNota(x)).length;
-      return `<tr class="clica" data-ac="lanc" data-v="${esc(x.id)}"><td><button class="lk" data-ac="lanc" data-v="${esc(x.id)}">${esc(x.desc)}</button>${x.proj ? ` <span class="dim">${esc(x.proj)}</span>` : ''}${x.anexo ? ' <span class="dim men">· com anexo</span>' : ''}${n ? ` <span class="dim men">· ${n} ${n === 1 ? 'anotação' : 'anotações'}</span>` : ''}${ORIGEM[x.origem] ? ` <span class="dim men">· ${ORIGEM[x.origem]}</span>` : ''}${x.itens ? `<div class="dim men">${esc(resumo(x))}</div>` : ''}</td><td>${esc(x.cat)}</td><td class="n">${D(x.dia)}</td><td>${situacao(x)}</td><td class="d n ${x.tipo === 'E' ? 'ent' : ''}"><b>${sinal(x)}${R(x.valor)}</b></td><td class="acao">${botao(x)}</td></tr>`;
+      return `<tr class="clica" data-ac="lanc" data-v="${esc(x.id)}"><td><button class="lk" data-ac="lanc" data-v="${esc(x.id)}">${esc(x.desc)}</button>${x.proj ? ` <span class="dim">${esc(x.proj)}</span>` : ''}${x.fav ? ` <span class="dim men">· ${esc(x.fav)}</span>` : ''}${x.anexo ? ' <span class="dim men">· com anexo</span>' : ''}${n ? ` <span class="dim men">· ${n} ${n === 1 ? 'anotação' : 'anotações'}</span>` : ''}${ORIGEM[x.origem] ? ` <span class="dim men">· ${ORIGEM[x.origem]}</span>` : ''}${x.itens ? `<div class="dim men">${esc(resumo(x))}</div>` : ''}</td><td>${esc(x.cat)}</td><td class="n">${D(x.dia)}</td><td>${situacao(x)}</td><td class="d n ${x.tipo === 'E' ? 'ent' : ''}"><b>${sinal(x)}${R(x.valor)}</b></td><td class="acao">${botao(x)}</td></tr>`;
     }).join('') + previsoes().map((x) => `<tr class="previsao" title="O cliente ainda não pagou: é só previsão"><td>${esc(x.desc)} <span class="men">· ${esc([...new Set(x.itens.map((i) => i.proj))].join(', '))}</span></td><td>Comissões</td><td class="n">${D(mesLan + '-01')}</td><td><span class="selo">previsão</span></td><td class="d n">${R(x.valor)}</td><td></td></tr>`).join('')
       || '<tr><td colspan="6" class="dim">Nada neste mês com esse filtro.</td></tr>';
   }
+  function resumoEmprestimos() {
+    if (!soEmprestimo()) return '';
+    const l = K.emprestimos(d(), hoje());
+    const linha = (x) => {
+      const nome = x.nome ? esc(x.nome) : 'Sem favorecido';
+      if (!x.falta) return `<tr><td><b>${nome}</b></td><td class="dim">${R(x.entrou)} de ida e volta</td><td class="d"><span class="selo ok">quitado</span></td></tr>`;
+      const devo = x.falta > 0, total = devo ? x.entrou : x.saiu, volta = devo ? x.saiu : x.entrou;
+      return `<tr><td><b>${nome}</b></td><td class="dim">${devo ? 'Pegamos' : 'Emprestamos'} <span class="n">${R(total)}</span>, ${devo ? 'devolvemos' : 'devolveram'} <span class="n">${R(volta)}</span></td><td class="d">${devo ? 'Falta pagar' : 'Falta receber'} <b class="n ${devo ? 'sai' : 'ent'}">${R(Math.abs(x.falta))}</b></td></tr>`;
+    };
+    const devo = K.soma(l.filter((x) => x.falta > 0), (x) => x.falta);
+    return `<div class="caixa rola"><h2>Empréstimos${devo ? `: falta pagar ${R(devo)}` : ''}</h2><p class="dim men" style="margin-bottom:8px">De todos os meses, só o que já entrou ou saiu. Separado pelo Favorecido: use sempre o mesmo nome. Juros se lançam à parte, como custo.</p>${l.length ? `<table class="tab"><tbody>${l.map(linha).join('')}</tbody></table>` : '<p class="dim">Nenhum empréstimo recebido ou pago ainda.</p>'}</div>`;
+  }
   function totais() {
+    if (soEmprestimo()) return '';
     const l = filtrados(), e = K.soma(l.filter((x) => x.tipo === 'E')), s = K.soma(l.filter((x) => x.tipo === 'S')), p = K.soma(previsoes());
     return `<span>Entra <b class="n ent">${R(e)}</b></span><span>Sai <b class="n sai">${R(s)}</b></span><span>Resultado <b class="n">${R(e - s)}</b></span>${p ? `<span class="previsao">Comissões previstas, fora da conta: <b class="n">${R(p)}</b></span>` : ''}`;
   }
@@ -148,18 +168,20 @@ window.FinanceiroLancamentos = function (t) {
         <select data-f="tipo" aria-label="Entrada ou saída">${opcoes([['', 'Entradas e saídas'], ['E', 'Só entradas'], ['S', 'Só saídas'], ['T', 'Entre contas']], filtro.tipo)}</select>
         <select data-f="cat" aria-label="Categoria">${opcoes([['', 'Todas as categorias'], ...cats], filtro.cat)}</select>
         <select data-f="sit" aria-label="Situação">${opcoes([['', 'Pagos e a vencer'], ['aberto', 'Em aberto'], ['atrasado', 'Atrasados'], ['pago', 'Pagos']], filtro.sit)}</select></div>
+      <div id="lan-emprestimos">${resumoEmprestimos()}</div>
       <div class="caixa rola"><table class="tab"><thead><tr><th>O quê</th><th>Categoria</th><th>Dia</th><th>Situação</th><th class="d">Valor</th><th></th></tr></thead><tbody id="lan-corpo">${corpoDaLista()}</tbody></table></div>
       <div class="lin totais" id="lan-totais">${totais()}</div>`;
   }
   function filtrar(campo, valor) {
     filtro[campo] = valor;
     const corpo = $('#lan-corpo');
-    if (corpo) { corpo.innerHTML = corpoDaLista(); $('#lan-totais').innerHTML = totais(); }
+    if (corpo) { corpo.innerHTML = corpoDaLista(); $('#lan-totais').innerHTML = totais(); $('#lan-emprestimos').innerHTML = resumoEmprestimos(); }
   }
 
   // ---------------------------------------------------------------- um lançamento aberto
   function detalhe(x) {
-    const avulso = x.origem === 'avulso', rt = avulso && x.cat === 'RT' && x.tipo === 'E';
+    const fechado = x.origem === 'avulso' && anoFechado(x.pagoEm || x.venc);
+    const avulso = x.origem === 'avulso' && !fechado, rt = avulso && x.cat === 'RT' && x.tipo === 'E';
     const preso = rt && K.comissoes(d()).some((c) => c.paga && c.rt === x.id);
     const v = (k, base) => (rascunho && rascunho.id === x.id && rascunho.campos[k] !== undefined ? rascunho.campos[k] : base);
     const campo = (rotulo, k, base, extra = '') => `<div><label>${rotulo}</label><input data-l="${k}" value="${esc(v(k, base))}" ${extra}></div>`;
@@ -168,6 +190,7 @@ window.FinanceiroLancamentos = function (t) {
       <div class="tudo"><label>O quê</label><input data-l="desc" value="${esc(v('desc', x.desc))}" maxlength="140"></div>
       ${x.tipo === 'T' || rt ? '' : lista('Categoria', 'cat', x.cat, semFixas(x.tipo))}
       ${x.tipo === 'T' ? '' : `<div class="sugere"><label>Projeto</label><input data-l="proj" data-sugere="proj" value="${esc(v('proj', x.proj))}" maxlength="80" autocomplete="off" role="combobox" aria-expanded="false"><div class="sugestoes" role="listbox" hidden></div></div>`}
+      ${x.tipo === 'T' || rt ? '' : campoFav(v('fav', x.fav), '', 'data-l="fav"')}
       ${preso ? '' : campo('Valor', 'valor', emTexto(x.valor), 'inputmode="decimal"')}
       ${x.pagoEm ? '' : campo('Vence em', 'venc', x.venc, 'type="date"')}
       ${x.pagoEm && !preso ? campo(x.tipo === 'E' ? 'Recebido em' : x.tipo === 'T' ? 'Feita em' : 'Pago em', 'pagoEm', x.pagoEm, `type="date" max="${esc(hoje())}"`) : ''}
@@ -192,12 +215,14 @@ window.FinanceiroLancamentos = function (t) {
       x.origem === 'comissao' ? `<button class="${x.pagoEm ? '' : 'pri'}" data-ac="irPagar" data-v="${esc(x.mesCom + '|' + x.pessoa)}">${x.pagoEm ? 'Abrir em Comissões' : 'Ir pagar'}</button>` : '',
       x.origem === 'parcela' ? `<button data-ac="abrir" data-v="${esc(x.contrato)}">Abrir o contrato</button>` : '',
       x.origem === 'fixo' ? '<button data-ac="verFixos">Abrir os fixos</button>' : '',
-      x.pagoEm && x.origem !== 'comissao' && x.tipo !== 'T' && !preso ? `<button data-ac="engano" data-v="${esc(x.id)}">Marquei por engano</button>` : '',
+      x.pagoEm && x.origem !== 'comissao' && x.tipo !== 'T' && !preso && !fechado ? `<button data-ac="engano" data-v="${esc(x.id)}">Marquei por engano</button>` : '',
       avulso && !preso ? `<button data-ac="excluirLanc" data-v="${esc(x.id)}">Excluir</button>` : ''
     ].join('');
     return `<div class="cab"><div class="lin"><button class="peq" data-ac="fecharLanc">‹ Lançamentos</button><h1>${esc(x.desc)}</h1></div></div>
       <div class="lin" style="margin-bottom:12px"><b class="n grande ${x.tipo === 'E' ? 'ent' : ''}">${sinal(x)}${R(x.valor)}</b>${situacao(x)}<span class="dim">${esc([x.cat, x.proj, x.pagoEm && x.conta ? contaNome(x.conta) : ''].filter(Boolean).join(' · '))}</span></div>
-      ${explica ? `<p class="cita">${esc(explica)}</p>` : ''}${preso ? '<p class="dim men" style="margin-bottom:12px">As comissões deste recebimento já foram pagas, então o valor e a data não mudam mais.</p>' : ''}
+      ${explica ? `<p class="cita">${esc(explica)}</p>` : ''}
+      ${fechado ? `<p class="cita">O ano de ${esc(String(x.pagoEm || x.venc).slice(0, 4))} está fechado: este lançamento é só para consulta. Para mudar, abra o ano em Ajustes.</p>` : ''}
+      ${x.origem === 'avulso' && (x.por || x.criadoEm || x.nParcelas || (fechado && x.fav)) ? `<p class="dim men" style="margin-bottom:12px">${esc([x.nParcelas ? `Parcela ${x.np} de ${x.nParcelas}` : '', fechado && x.fav ? 'Favorecido: ' + x.fav : '', x.por || x.criadoEm ? `Lançado${x.por && t.pessoa(x.por) ? ' por ' + nomeDe(x.por) : ''}${x.criadoEm ? ' em ' + D(x.criadoEm) : ''}` : ''].filter(Boolean).join(' · '))}</p>` : ''}${preso ? '<p class="dim men" style="margin-bottom:12px">As comissões deste recebimento já foram pagas, então o valor e a data não mudam mais.</p>' : ''}
       ${itens}${campos ? `<div class="caixa">${campos}<button class="peq pri" data-ac="salvarLanc" data-v="${esc(x.id)}"${rascunho && rascunho.id === x.id ? '' : ' disabled'}>Salvar alterações</button></div>` : ''}
       <div class="lin" style="margin-bottom:12px">${botoes}</div>
       ${anexo}
@@ -226,7 +251,9 @@ window.FinanceiroLancamentos = function (t) {
     const pct = d().rt.liga ? d().rt.pct : 0, noTime = () => t.E().pessoas.filter((p) => p.ativo && t.ficha(p.id).noTime).length;
     janela(TITULOS[qual], `<div class="campos"><div class="tudo"><label>${rt ? 'Loja ou fornecedor' : 'O quê'}</label><input name="desc" maxlength="130" value="${esc(pre.desc || '')}"></div>
       ${tipo === 'T' ? `${campoConta('conta', 'Sai de')}<div><label>Vai para</label><select name="destino">${opcoes(contas.map((c) => [c.id, c.nome]), (contas.find((c) => c.id !== contaPadrao()) || {}).id)}</select></div>` : `${rt ? '' : `<div><label>Categoria</label><select name="cat">${opcoes(semFixas(tipo), '')}</select></div>`}${campoProjeto(pre.proj || '')}`}
+      ${tipo === 'T' || rt ? '' : campoFav(pre.fav || '')}
       <div><label>Valor${rt ? ' total da RT' : ''} (R$)</label><input name="valor" inputmode="decimal"></div>
+      ${tipo === 'T' || rt ? '' : '<div><label>Em quantas vezes</label><input name="vezes" type="number" min="1" max="120" value="1" title="Com mais de 1, o valor é o total e vira uma parcela por mês"></div>'}
       <div><label>${tipo === 'T' ? 'Dia' : rt ? 'Dia em que caiu' : 'Vence em'}</label><input name="venc" type="date" value="${esc(hoje())}"></div>
       ${tipo === 'T' ? '' : campoConta('conta', 'Conta')}
       ${rt ? `<div><label>% para a equipe</label><input name="rtPct" inputmode="decimal" value="${String(pct).replace('.', ',')}"></div>` : ''}
@@ -234,8 +261,12 @@ window.FinanceiroLancamentos = function (t) {
       <div class="tudo"><label>Comprovante ou nota (opcional)</label><input name="arq" type="file" accept="${ACEITA}"></div></div>
       ${tipo === 'T' ? '' : `<label class="marcar"><input type="checkbox" name="pago"${rt ? ' checked' : ''}> ${tipo === 'E' ? 'Já recebi' : 'Já paguei'}</label>`}
       ${rt ? '<p class="cita" id="conta-rt"></p>' : ''}`, 'Lançar', async (f) => {
-      const x = { tipo, desc: f.desc.value.trim(), cat: rt ? 'RT' : f.cat ? f.cat.value : '', proj: f.proj ? f.proj.value.trim() : '', valor: lerValor(f.valor.value), venc: f.venc.value, conta: f.conta ? f.conta.value : '', destino: f.destino ? f.destino.value : '', pago: !!(f.pago && f.pago.checked), nota: f.nota.value };
+      const x = { tipo, desc: f.desc.value.trim(), cat: rt ? 'RT' : f.cat ? f.cat.value : '', proj: f.proj ? f.proj.value.trim() : '', valor: lerValor(f.valor.value), venc: f.venc.value, conta: f.conta ? f.conta.value : '', destino: f.destino ? f.destino.value : '', pago: !!(f.pago && f.pago.checked), nota: f.nota.value, fav: f.fav ? f.fav.value.trim() : '', vezes: f.vezes ? Math.round(Number(f.vezes.value) || 1) : 1 };
+      if (!(x.vezes >= 1 && x.vezes <= 120)) return erroNaJanela('Em quantas vezes: de 1 a 120.');
+      if (x.vezes > 1 && x.valor < x.vezes) return erroNaJanela('Confira o valor.');
+      if (anoFechado(x.venc)) return erroNaJanela(`O ano de ${x.venc.slice(0, 4)} está fechado. Para lançar nele, abra o ano em Ajustes.`);
       if (!x.desc) return erroNaJanela('Diga o que é.');
+      if (x.cat === K.EMPRESTIMO && !x.fav) return erroNaJanela('No empréstimo, preencha o Favorecido: de quem é ou para quem foi.');
       if (!x.valor) return erroNaJanela('Confira o valor.');
       if (!x.venc) return erroNaJanela('Escolha o dia.');
       if (tipo === 'T' && x.conta === x.destino) return erroNaJanela('Escolha duas contas diferentes.');
@@ -243,7 +274,7 @@ window.FinanceiroLancamentos = function (t) {
       if (rt) { x.rtPct = lerPct(f.rtPct.value); if (x.rtPct === null) return erroNaJanela('A porcentagem da RT vai de 0 a 100.'); }
       const anexo = await enviarDaJanela(f.arq);
       if (anexo === null) return false;
-      const r = await fazer('lanc.criar', { ...x, anexo, ...(rt && pre.rtDe ? { rtDe: pre.rtDe } : {}) }, 'Lançado.');
+      const r = await fazer('lanc.criar', { ...x, anexo, ...(rt && pre.rtDe ? { rtDe: pre.rtDe } : {}) }, x.vezes > 1 ? `Lançado em ${x.vezes} parcelas, uma por mês.` : 'Lançado.');
       if (r) { mesLan = x.venc.slice(0, 7); desenhar(); }
       return !!r;
     });
@@ -311,7 +342,7 @@ window.FinanceiroLancamentos = function (t) {
       <div class="caixa rola"><p class="dim men" style="margin-bottom:8px">Cadastre uma vez e ele aparece sozinho todo mês (ou todo ano). Mudar o valor vale do mês que vem em diante.</p>${linhas ? `<table class="tab"><thead><tr><th>O quê</th><th>Repete</th><th>Dia</th><th class="d">Valor</th><th></th></tr></thead><tbody>${linhas}</tbody></table>` : '<p class="vazio">Nenhum fixo ainda.</p>'}</div>`;
   }
   function janelaFixo() {
-    janela('Novo fixo', `<div class="campos"><div class="tudo"><label>O quê</label><input name="desc" maxlength="140"></div><div><label>Valor (R$)</label><input name="valor" inputmode="decimal"></div><div><label>Dia do vencimento</label><input name="dia" type="number" min="1" max="31" value="10"></div><div><label>Repete</label><select name="cada">${opcoes([['mes', 'todo mês'], ['ano', 'todo ano']], 'mes')}</select></div><div><label>Categoria</label><select name="cat">${opcoes(semFixas('S'), 'Custo fixo')}</select></div>${campoConta('conta', 'Sai da conta')}</div>`, 'Adicionar', async (f) => {
+    janela('Novo fixo', `<div class="campos"><div class="tudo"><label>O quê</label><input name="desc" maxlength="140"></div><div><label>Valor (R$)</label><input name="valor" inputmode="decimal"></div><div><label>Dia do vencimento</label><input name="dia" type="number" min="1" max="31" value="10"></div><div><label>Repete</label><select name="cada">${opcoes([['mes', 'todo mês'], ['ano', 'todo ano']], 'mes')}</select></div><div><label>Categoria</label><select name="cat">${opcoes(semFixas('S').filter((c) => c[0] !== K.EMPRESTIMO), 'Custo fixo')}</select></div>${campoConta('conta', 'Sai da conta')}</div>`, 'Adicionar', async (f) => {
       if (!f.desc.value.trim()) return erroNaJanela('Dê um nome ao fixo.');
       if (!lerValor(f.valor.value)) return erroNaJanela('Confira o valor.');
       return !!(await fazer('fixo.criar', { desc: f.desc.value, valor: lerValor(f.valor.value), dia: Number(f.dia.value), cada: f.cada.value, cat: f.cat.value, conta: f.conta ? f.conta.value : '' }, 'Fixo cadastrado.'));

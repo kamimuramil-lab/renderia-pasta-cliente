@@ -21,7 +21,7 @@ h1{font-size:18px;font-weight:600}
 h2{font-size:14px;font-weight:600}
 .dim{color:var(--dim)}.men{font-size:13px}
 .n{font-variant-numeric:tabular-nums;white-space:nowrap}
-#tela{padding:16px 24px 80px;max-width:1200px}
+#tela{padding:16px 24px 80px}
 .abas{display:flex;gap:2px;border-bottom:1px solid var(--bd);margin-bottom:16px;overflow-x:auto}
 .abas button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:9px 12px;font-size:13px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--dim)}
 .abas button.on{border-bottom-color:var(--ac);color:var(--tx)}

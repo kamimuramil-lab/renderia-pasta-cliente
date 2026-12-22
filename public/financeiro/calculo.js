@@ -88,10 +88,23 @@
   const pagasNoMes = (lista, pessoaId, mes) => lista.filter((x) => x.quem === pessoaId && x.paga && x.mesPago === mes);
 
   // ---------------------------------------------------------------- lançamentos (tudo que entra e sai)
+  // Empréstimo mexe no saldo, mas não é receita nem despesa (somaMeses). Quanto falta sai de `emprestimos`.
+  const EMPRESTIMO = 'Empréstimo';
   const CATEGORIAS = {
-    E: ['Projeto', 'Acompanhamento', 'RT', 'Consultoria', 'Adm. de obra', 'Outras entradas'],
-    S: ['Custo fixo', 'Custo variável', 'Comissões', 'Reembolso', 'Impostos', 'Investimento', 'Retirada dos sócios']
+    E: ['Projeto', 'Acompanhamento', 'RT', 'Consultoria', 'Adm. de obra', 'Outras entradas', EMPRESTIMO],
+    S: ['Custo fixo', 'Custo variável', 'Comissões', 'Reembolso', 'Impostos', 'Investimento', 'Retirada dos sócios', EMPRESTIMO]
   };
+  // Por favorecido, só o que já entrou ou saiu: `falta` > 0 = o escritório deve; < 0 = devem ao escritório; 0 = quitado
+  function emprestimos(doc, hoje) {
+    const por = new Map();
+    for (const x of lancamentos(doc, hoje.slice(0, 7))) {
+      if (x.cat !== EMPRESTIMO || !x.pagoEm || x.pagoEm > hoje) continue;
+      const nome = (x.fav || '').trim(), k = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      if (!por.has(k)) por.set(k, { nome, entrou: 0, saiu: 0 });
+      por.get(k)[x.tipo === 'E' ? 'entrou' : 'saiu'] += x.valor;
+    }
+    return [...por.values()].map((x) => ({ ...x, falta: x.entrou - x.saiu })).sort((a, b) => Math.abs(b.falta) - Math.abs(a.falta));
+  }
   const TIPOS_DE_REEMBOLSO = ['Almoço', 'Uber', 'VR da visita', 'VT da visita', 'Gráfica', 'Correio', 'Outros'];
   const nomeDoPagamento = (itens) => {
     const re = itens.some((i) => i.re), com = itens.some((i) => !i.re);
@@ -166,21 +179,23 @@
     }
     return r;
   }
-  // `lucro` = entrou menos saiu, antes da retirada dos sócios; `sobrou` = o que ficou no caixa depois de tudo
+  // `lucro` = entrou menos saiu, antes da retirada dos sócios; `sobrou` = o que ficou no caixa depois de tudo.
+  // Empréstimo fica à parte (`emprestimo` = pego menos devolvido): só entra no `sobrou`
   function somaMeses(cx, meses) {
-    const t = { entrou: 0, saiu: 0, retirada: 0, e: {}, s: {} };
+    const t = { entrou: 0, saiu: 0, retirada: 0, emprestimo: 0, e: {}, s: {} };
     for (const m of meses) {
       if (!cx[m]) continue;
       for (const k of ['e', 's']) {
         for (const [cat, v] of Object.entries(cx[m][k])) {
+          if (cat === EMPRESTIMO) { t.emprestimo += k === 'e' ? v : -v; continue; }
           t[k][cat] = (t[k][cat] || 0) + v;
           t[k === 'e' ? 'entrou' : 'saiu'] += v;
           if (cat === RETIRADA) t.retirada += v;
         }
       }
     }
-    t.sobrou = t.entrou - t.saiu;
-    t.lucro = t.sobrou + t.retirada;
+    t.lucro = t.entrou - t.saiu + t.retirada;
+    t.sobrou = t.entrou - t.saiu + t.emprestimo;
     return t;
   }
   // PREVISÃO: as comissões que as parcelas ainda não pagas vão gerar, fazendo de conta que o cliente paga no vencimento (o
@@ -282,6 +297,6 @@
     return base && pc ? `${base} (${pc})` : base || (pc ? `(${pc})` : '');
   };
 
-  const fora = { SERVICOS, partesDoTipo, montarTipo, RETIRADA, semAssinatura, mesesDoAno, caixaMeses, somaMeses, previsto, comissoesPrevistas, vencendo, DIAS_DE_AVISO, saude, mesMais, noMes, ultimoDia, soma, parte, parcelar, saiuAte, quemNaFase, comissoes, aPagar, pagasNoMes, CATEGORIAS, TIPOS_DE_REEMBOLSO, chaveDaNota, valorDoFixo, lancamentos, saldos };
+  const fora = { SERVICOS, partesDoTipo, montarTipo, RETIRADA, EMPRESTIMO, emprestimos, semAssinatura, mesesDoAno, caixaMeses, somaMeses, previsto, comissoesPrevistas, vencendo, DIAS_DE_AVISO, saude, mesMais, noMes, ultimoDia, soma, parte, parcelar, saiuAte, quemNaFase, comissoes, aPagar, pagasNoMes, CATEGORIAS, TIPOS_DE_REEMBOLSO, chaveDaNota, valorDoFixo, lancamentos, saldos };
   if (typeof module === 'object' && module.exports) module.exports = fora; else raiz.FinanceiroCalculo = fora;
 }(typeof window === 'object' ? window : globalThis));
