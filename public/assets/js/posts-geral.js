@@ -19,10 +19,10 @@
   }
 
   const cabe = (p) => filtro === 'todos' || (filtro === 'sim') === !!p.postadoEm;
-  const descricao = (p) => (p.formato === 'foto' ? 'Foto única' : (p.formato === 'video' ? `Vídeo, ${p.itens.length} take(s)` : `Carrossel, ${p.itens.length} imagens`));
+  const descricao = (p) => (p.formato === 'foto' ? 'Foto única' : (p.formato === 'video' ? (p.itens.some((i) => i.frase === 'Vídeo completo') ? 'Vídeo completo' : `Vídeo, ${p.itens.length} take(s)`) : `Carrossel, ${p.itens.length} imagens`));
 
   function cartao(projetoId, p) {
-    const capa = p.itens[0];
+    const capa = p.itens.find((i) => i.frase === 'Vídeo completo') || p.itens[0];
     const abrir = `/post?c=${encodeURIComponent(LINK)}&p=${encodeURIComponent(projetoId)}&post=${encodeURIComponent(p.id)}`;
     return `<article class="pp-cartao">
       <a href="${esc(abrir)}" aria-label="Abrir o post">${capa.tipo === 'video' ? `<video src="${esc(capa.url)}" muted playsinline preload="metadata"></video>` : `<img src="${esc(capa.url)}" alt="" loading="lazy" crossorigin="anonymous">`}${p.postadoEm ? `<span class="pp-selo">Postado ${dia(p.postadoEm)}</span>` : ''}</a>
@@ -44,6 +44,15 @@
     $('lista').innerHTML = blocos || `<p class="dica">${!todos.length ? 'Nenhum post na nuvem ainda. Os posts feitos no computador aparecem aqui.' : (filtro === 'nao' ? 'Tudo postado.' : 'Nenhum post marcado como postado.')}</p>`;
   }
 
+  // Começar um post novo daqui: escolher o projeto abre a tela de pedido dele.
+  async function carregarProjetos() {
+    try {
+      const lista = ((await chamar('GET', '/projetos')).projetos || []).filter((p) => !p.arquivado);
+      $('selProjeto').innerHTML = '<option value="">Escolha o projeto…</option>' + lista.map((p) => `<option value="${esc(p.projetoId)}">${esc(p.nomeProjeto || p.nome)}</option>`).join('');
+      $('novo').classList.toggle('escondido', !lista.length);
+    } catch (e) { /* sem a lista, os posts prontos continuam funcionando */ }
+  }
+  $('selProjeto').addEventListener('change', (e) => { if (e.target.value) window.location.href = `/post?c=${encodeURIComponent(LINK)}&p=${encodeURIComponent(e.target.value)}&novo=1`; });
   async function carregar() {
     try {
       projetos = (await chamar('GET', '/posts')).projetos;
@@ -80,4 +89,5 @@
 
   $('linkVoltar').href = $('linkEntrar').href = `/dashboard?c=${encodeURIComponent(LINK)}`;
   carregar();
+  carregarProjetos();
 })();

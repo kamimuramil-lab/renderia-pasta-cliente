@@ -120,6 +120,31 @@ const OPCOES = { google: { modelos: [{ id: 'm1', nome: 'Nano', brl: 0.3 }] } };
     assert.strictEqual(pedidos.proximo(CAMINHO, 'arqA', pc, t0 + 42 * min).postId, 'post_zz99');
     assert.throws(() => pedidos.ler(CAMINHO, 'arqB', 'p1'), /não pertence/);
     ok('retomada do mesmo post, limite de tentativas e posse');
+
+    // vídeo: até 6 fotos, sempre 9:16; só vai para um computador que sabe fazer
+    pedidos.excluir(CAMINHO, 'arqA', 'p1', p.id);
+    const cv = { fotoIds: ['f1', 'f3'], formato: 'video', provedor: 'google', semCusto: false, ritmo: 'voando', logo: false, chave: 'video-chave-1' };
+    assert.deepStrictEqual((await api('GET', BASE, { dash })).json.video, {}, 'programa antigo no ar: a tela não oferece vídeo');
+    const idV = (await api('POST', BASE, { dash, corpo: cv })).json.id;
+    assert.ok(idV);
+    assert.strictEqual((await api('POST', '/api/app/pedidos-post/proximo', { token: 'tokA', corpo: pc })).json.pedido, null, 'programa antigo não leva o pedido de vídeo');
+    const novo = { ...pc, sabeVideo: true, provedores: { google: { ...OPCOES.google, videoBrl: 1.9 } } };
+    const pv = (await api('POST', '/api/app/pedidos-post/proximo', { token: 'tokA', corpo: novo })).json.pedido;
+    assert.deepStrictEqual([pv.id, pv.proporcao, pv.semCusto, pv.ritmo, pv.logo, pv.quantidade], [idV, '9:16', false, null, false, 2]);
+    assert.deepStrictEqual((await api('GET', BASE, { dash })).json.video, { google: 1.9 });
+    const RV = `/api/app/pedidos-post/p1/${idV}`;
+    await api('POST', `${RV}/andamento`, { token: 'tokA', corpo: { computador: pc.computador, postId: 'post_video1' } });
+    assert.strictEqual((await api('POST', `${RV}/concluir`, { token: 'tokA', corpo: { computador: pc.computador } })).status, 400, 'sem o vídeo na nuvem não conclui');
+    const NV = '/api/app/galeria/p1/posts-nuvem/post_video1', f = new FormData();
+    f.append('nome', 'v.mp4'); f.append('arquivo', new Blob([Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(200)])], { type: 'video/mp4' }), 'v.mp4');
+    assert.strictEqual((await api('POST', `${NV}/arquivos`, { token: 'tokA', form: f })).status, 200);
+    assert.strictEqual((await api('PUT', NV, { token: 'tokA', corpo: { formato: 'video', proporcao: '9:16', criadoEm: new Date().toISOString(), legenda: 'x', hashtags: [], itens: [{ nome: 'v.mp4', frase: 'Vídeo completo' }] } })).status, 200);
+    // publicar já tira o pedido da fila; concluir depois disso não pode dar erro no computador
+    r = await api('POST', `${RV}/concluir`, { token: 'tokA', corpo: { computador: pc.computador } });
+    assert.ok([200, 404].includes(r.status), 'concluir: ' + r.status);
+    r = await api('GET', BASE, { dash });
+    assert.ok(!r.json.pedidos.some((x) => x.id === idV) && r.json.posts.some((x) => x.id === 'post_video1' && x.itens[0].tipo === 'video'));
+    ok('pedido de vídeo: computador certo, preço, entrega e fila limpa');
   } finally {
     filho.kill(); licenca.close();
   }

@@ -40,13 +40,17 @@
       <h2>Novo post</h2>
       <div class="pp-chips" id="chipsFormato"></div>
       <div id="blocoQuantidade"><p class="pp-rotulo">Imagens no carrossel</p><div class="pp-chips" id="chipsQuantidade"></div></div>
-      <p class="pp-rotulo">Formato da imagem</p>
-      <div class="pp-chips" id="chipsProporcao"></div>
+      <div id="blocoProporcao"><p class="pp-rotulo">Formato da imagem</p>
+      <div class="pp-chips" id="chipsProporcao"></div></div>
+      <div id="blocoModo"><p class="pp-rotulo">Tipo de vídeo</p>
+      <div class="pp-chips" id="chipsModo"></div><p class="dica" id="textoModo"></p></div>
       <p class="pp-rotulo">Fotos da Pasta do Cliente (<span id="contagem">0</span> marcadas)</p>
       <div class="pp-fotos" id="fotos"></div>
-      <label class="pp-check"><input type="checkbox" id="chkCapa"> Fazer capa com título</label>
-      <label>Gerador<select id="selProvedor"></select></label>
-      <label>Modelo<select id="selModelo"></select></label>
+      <div id="blocoDuracao"><p class="pp-rotulo">Duração</p><div class="pp-chips" id="chipsRitmo"></div><p class="dica" id="textoRitmo"></p>
+      <label class="pp-check"><input type="checkbox" id="chkLogo" checked> Terminar com o logo do escritório</label></div>
+      <label class="pp-check" id="blocoCapa"><input type="checkbox" id="chkCapa"> Fazer capa com título</label>
+      <label id="blocoProvedor">Gerador<select id="selProvedor"></select></label>
+      <label id="blocoModelo">Modelo<select id="selModelo"></select></label>
       <label>Observações (opcional)<textarea id="observacoes" rows="2" maxlength="1500"></textarea></label>
       <p class="dica" id="preco"></p>
       <button type="button" class="botao botao-principal" id="btnPedir">Pedir post</button>
@@ -58,6 +62,7 @@
 <script src="assets/js/dialogo-app.js"></script>
 <script src="assets/js/post-capa.js"></script>
 <script src="assets/js/post-editar-capa.js"></script>
+<script src="assets/js/video-post.js"></script>
 <script src="assets/js/post-pedido.js"></script>
 </body>
 </html>

@@ -11,7 +11,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const novaChave = () => 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 
-  const ui = { dados: null, formato: 'carrossel', quantidade: 3, proporcao: '4:5', fotos: [], chave: novaChave(), retrato: '', enviando: false, arquivos: new Map(), timer: null, aba: null };
+  const ui = { dados: null, formato: 'carrossel', quantidade: 3, proporcao: '4:5', semCusto: true, ritmo: null, fotos: [], chave: novaChave(), retrato: '', enviando: false, arquivos: new Map(), timer: null, aba: null };
 
   function erroGeral(texto, entrar) {
     $('tela').classList.add('escondido');
@@ -40,9 +40,13 @@
     $(id).innerHTML = opcoes.map(([v, nome]) => `<button type="button" class="pp-chip${v === atual ? ' on' : ''}" data-v="${v}" aria-pressed="${v === atual}">${nome}</button>`).join('');
     $(id).onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { aoEscolher(opcoes.find((o) => String(o[0]) === b.dataset.v)[0]); desenharFormulario(); } };
   };
-  const maximo = () => (ui.formato === 'foto' ? 1 : ui.quantidade);
+  const maximo = () => (ui.formato === 'foto' ? 1 : ui.formato === 'video' ? 6 : ui.quantidade);
+  const ehVideo = () => ui.formato === 'video';
+  // um take por foto; a duração é uma previsão (a I.A. pode devolver alguns décimos a mais)
+  const takes = () => ui.fotos.map(() => ({ semCusto: ui.semCusto }));
+  const provedoresAgora = () => Object.keys(ehVideo() ? ui.dados.video || {} : ui.dados.provedores);
 
-  function modelos() { const p = ui.dados.provedores[$('selProvedor').value]; return p ? p.modelos : []; }
+  function modelos() { const p = ehVideo() ? null : ui.dados.provedores[$('selProvedor').value]; return p ? p.modelos : []; }
   // Refazer usa o MESMO gerador do post, não o que estiver marcado em "Novo post". Post antigo, sem essa informação:
   // Magnific se houver (créditos já comprados), nunca o Google sem necessidade.
   function geradorParaRefazer(doPost) {
@@ -54,6 +58,13 @@
     return { provedor, modelo: escolhido || lista[0], trocou: !!doPost && doPost !== provedor };
   }
   function desenharPreco() {
+    if (ehVideo()) {
+      const n = ui.fotos.length, brl = (ui.dados.video || {})[$('selProvedor').value];
+      $('preco').textContent = !provedoresAgora().length ? 'Nenhum computador no ar agora sabe fazer vídeo. Abra a versão mais nova do RENDERIA num computador que tenha este projeto.'
+        : (ui.semCusto ? 'O vídeo é sem custo. Só o plano e a legenda usam alguns centavos do Google.'
+          : (!n ? 'Marque as fotos para ver o preço.' : (typeof brl === 'number' ? `Custo previsto: até R$ ${(brl * n).toFixed(2).replace('.', ',')} no Google (${n} vídeo(s) de 5 segundos), mais alguns centavos do plano e da legenda.` : `Gasta créditos da Magnific (${n} vídeo(s) de 5 segundos), mais alguns centavos do Google no plano e na legenda.`)));
+      return;
+    }
     const m = modelos().find((x) => x.id === $('selModelo').value);
     const n = maximo();
     // com menos fotos que imagens, a I.A. completa com closes: dizer quantos antes de pagar
@@ -64,8 +75,9 @@
       : (m.brl === null ? 'Gasta créditos do Google.' : `Custo previsto: até R$ ${(m.brl * n).toFixed(2).replace('.', ',')} (${n} imagem(ns); foto que já está no formato não gasta).`)) + mistura;
   }
   function desenharFormulario() {
-    chips('chipsFormato', [['foto', 'Foto única'], ['carrossel', 'Carrossel']], ui.formato, (v) => { ui.formato = v; });
-    $('blocoQuantidade').classList.toggle('escondido', ui.formato === 'foto');
+    chips('chipsFormato', [['foto', 'Foto única'], ['carrossel', 'Carrossel'], ['video', 'Vídeo']], ui.formato, (v) => { ui.formato = v; });
+    $('blocoQuantidade').classList.toggle('escondido', ui.formato !== 'carrossel');
+    [['blocoProporcao', !ehVideo()], ['blocoModo', ehVideo()], ['blocoDuracao', ehVideo()], ['blocoCapa', !ehVideo()], ['blocoModelo', !ehVideo()], ['blocoProvedor', !ehVideo() || !ui.semCusto]].forEach(([id, ver]) => $(id).classList.toggle('escondido', !ver));
     chips('chipsQuantidade', [2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => [n, String(n)]), ui.quantidade, (v) => { ui.quantidade = v; });
     chips('chipsProporcao', [['4:5', 'Retrato 4:5'], ['1:1', 'Quadrado'], ['3:4', '3:4']], ui.proporcao, (v) => { ui.proporcao = v; });
     ui.fotos = ui.fotos.filter((id) => ui.dados.fotos.some((f) => f.id === id)).slice(0, maximo());
@@ -77,17 +89,29 @@
       b.querySelector('b').textContent = n >= 0 ? n + 1 : '';
       b.querySelector('b').classList.toggle('escondido', n < 0);
     });
-    const provedores = Object.keys(ui.dados.provedores);
+    if (ehVideo()) desenharVideo();
+    const provedores = provedoresAgora();
     const atualP = provedores.includes($('selProvedor').value) ? $('selProvedor').value : provedores[0];
-    $('selProvedor').innerHTML = provedores.length ? provedores.map((p) => `<option value="${p}">${NOMES_PROVEDOR[p] || p}</option>`).join('') : '<option value="">Abra o RENDERIA num computador</option>';
+    $('selProvedor').innerHTML = provedores.length ? provedores.map((p) => `<option value="${p}">${ehVideo() && p === 'google' ? 'Google' : NOMES_PROVEDOR[p] || p}</option>`).join('') : '<option value="">Abra o RENDERIA num computador</option>';
     if (atualP) $('selProvedor').value = atualP;
     const atualM = $('selModelo').value;
     $('selModelo').innerHTML = modelos().map((m) => `<option value="${esc(m.id)}">${esc(m.nome)}</option>`).join('');
     if (modelos().some((m) => m.id === atualM)) $('selModelo').value = atualM;
     desenharPreco();
     $('btnPedir').disabled = ui.enviando || !ui.fotos.length || !provedores.length;
-    $('btnPedir').textContent = ui.enviando ? 'Enviando o pedido…' : 'Pedir post';
+    $('btnPedir').textContent = ui.enviando ? 'Enviando o pedido…' : (ehVideo() ? 'Pedir vídeo' : 'Pedir post');
     mostrarAndamento();
+  }
+  function desenharVideo() {
+    const V = window.VideoPost, lista = takes(), n = lista.length, logo = $('chkLogo').checked;
+    chips('chipsModo', [[true, 'Sem custo'], [false, 'Com I.A. (pago)']], ui.semCusto, (v) => { ui.semCusto = v; });
+    $('textoModo').textContent = ui.semCusto ? 'A câmera passeia dentro de cada foto. Nada é inventado.' : 'A I.A. mexe na luz, no vento e na câmera. Pode inventar algum detalhe: confira antes de postar.';
+    const sugerido = V.ritmoSugerido(n ? lista : [{ semCusto: true }]), atual = ui.ritmo || sugerido;
+    const dura = (r) => Math.round(V.segundosDoVideo(lista, r, logo));
+    $('chipsRitmo').classList.toggle('escondido', !n || !ui.semCusto);
+    if (n && ui.semCusto) chips('chipsRitmo', Object.entries(V.RITMOS).map(([v, r]) => [v, `${r.nome} · ${dura(v)} s`]), atual, (v) => { ui.ritmo = v; });
+    $('textoRitmo').textContent = !n ? 'Marque até 6 fotos para ver a duração.'
+      : (ui.semCusto ? `Sugerido para ${n} foto(s): ${V.RITMOS[sugerido].nome}.` : `Cerca de ${dura(atual)} segundos. Cada trecho de I.A. toca inteiro, sem acelerar.`);
   }
   function mostrarAndamento() {
     const meu = ui.dados.pedidos.find((p) => p.id === ui.meuPedido);
@@ -132,12 +156,12 @@
       ${p.estado === 'fazendo' ? `<p class="pp-aviso">${esc(p.andamento)} (${esc(p.computador)})</p>` : ''}
       ${p.estado === 'esperando' ? `<p class="pp-aviso">${esc(p.andamento || 'Será feito assim que um computador com o RENDERIA aberto pegar o pedido (até 1 minuto).')}</p>` : ''}
       ${p.estado === 'erro' ? `<p class="pp-erro">${esc(p.erro)}</p>` : ''}
-      ${p.imagens.length ? `<div class="pp-imagens">${p.imagens.map((i, n) => `<figure>${i.tipo === 'video' ? `<video src="${esc(i.url)}" controls playsinline preload="metadata"></video>` : `<img src="${esc(i.url)}" alt="Imagem ${n + 1} do post" crossorigin="anonymous">`}${i.frase ? `<figcaption>${esc(i.frase)}</figcaption>` : ''}<div class="pp-por-foto">${i.frase ? `<button type="button" data-acao="copiar-frase" data-n="${n}">Copiar frase</button>` : ''}${p.naNuvem && i.capa && i.capa.baseUrl ? `<button type="button" data-acao="capa" data-n="${n}">Editar capa</button>` : ''}${p.naNuvem && i.refazivel ? `<button type="button" data-acao="refazer" data-n="${n}">Refazer imagem</button>` : ''}</div></figure>`).join('')}</div>` : ''}
+      ${p.imagens.length ? `<div class="pp-imagens">${p.imagens.map((i, n) => `<figure${i === completo(p) ? ' class="pp-completo"' : ''}>${i.tipo === 'video' ? `<video src="${esc(i.url)}" controls playsinline preload="metadata"></video>` : `<img src="${esc(i.url)}" alt="Imagem ${n + 1} do post" crossorigin="anonymous">`}${i.frase ? `<figcaption>${esc(i.frase)}</figcaption>` : ''}<div class="pp-por-foto">${i.frase && i !== completo(p) ? `<button type="button" data-acao="copiar-frase" data-n="${n}">Copiar frase</button>` : ''}${p.naNuvem && i.capa && i.capa.baseUrl ? `<button type="button" data-acao="capa" data-n="${n}">Editar capa</button>` : ''}${p.naNuvem && i.refazivel ? `<button type="button" data-acao="refazer" data-n="${n}">Refazer imagem</button>` : ''}</div></figure>`).join('')}</div>` : ''}
       ${r ? `<textarea class="pp-legenda" aria-label="Legenda" readonly>${esc(texto)}</textarea>
         ${(r.avisos || []).map((a) => `<p class="pp-aviso">${esc(a)}</p>`).join('')}
         ${r.custoBRL ? `<p class="pp-aviso">Custo deste post no Google: R$ ${r.custoBRL.toFixed(2).replace('.', ',')}</p>` : ''}` : ''}
       <div class="pp-acoes">
-        ${r ? `<button type="button" class="botao botao-principal" data-acao="compartilhar">${p.imagens.some((i) => i.tipo === 'video') ? 'Compartilhar vídeos' : 'Compartilhar imagens'}</button><button type="button" class="botao" data-acao="copiar">Copiar legenda</button>` : ''}
+        ${r ? `<button type="button" class="botao botao-principal" data-acao="compartilhar">${completo(p) ? 'Compartilhar vídeo' : p.imagens.some((i) => i.tipo === 'video') ? 'Compartilhar vídeos' : 'Compartilhar imagens'}</button><button type="button" class="botao" data-acao="copiar">Copiar legenda</button>` : ''}
         ${p.naNuvem ? '<button type="button" class="botao" data-acao="editar">Editar textos</button>' : ''}
         ${p.naNuvem ? `<button type="button" class="botao pp-marcar" data-acao="postado">${p.postadoEm ? 'Desfazer "postado"' : 'Marcar como postado'}</button>` : ''}
         ${p.estado === 'erro' && !refazer ? '<button type="button" class="botao botao-principal" data-acao="repetir">Tentar de novo</button>' : ''}
@@ -156,13 +180,16 @@
       <div class="pp-acoes"><button type="button" class="botao botao-principal" data-acao="salvar-textos">Salvar</button><button type="button" class="botao" data-acao="cancelar-textos">Cancelar</button></div>
     </article>`;
   }
+  // Vídeo juntado: é ele que se posta (os trechos soltos ficam só para ver).
+  const completo = (p) => p.imagens.find((i) => i.tipo === 'video' && i.frase === 'Vídeo completo');
+  const paraPostar = (p) => (completo(p) ? [completo(p)] : p.imagens);
   const redesenharCartoes = () => { $('pedidos').innerHTML = cartoes().map(cartaoDoPedido).join(''); };
 
   // As imagens são baixadas assim que o post aparece: o "Compartilhar" do celular só aceita se for na hora do toque.
   function prepararArquivos(p) {
     if (p.estado !== 'pronto' || ui.arquivos.has(p.id)) return;
     ui.arquivos.set(p.id, null);
-    Promise.all(p.imagens.map(async (i, n) => {
+    Promise.all(paraPostar(p).map(async (i, n) => {
       const r = await fetch(i.url, { cache: 'no-store' });
       if (!r.ok) throw new Error('falhou');
       const video = i.tipo === 'video';
@@ -219,24 +246,26 @@
     if (i >= 0) ui.fotos.splice(i, 1);
     else if (maximo() === 1) ui.fotos = [b.dataset.foto];
     else if (ui.fotos.length < maximo()) ui.fotos.push(b.dataset.foto);
-    else window.avisar(`Este post leva no máximo ${maximo()} fotos. Desmarque uma ou aumente a quantidade.`);
+    else window.avisar(ehVideo() ? 'O vídeo leva no máximo 6 fotos. Desmarque uma.' : `Este post leva no máximo ${maximo()} fotos. Desmarque uma ou aumente a quantidade.`);
     desenharFormulario();
   });
   $('btnVerPedido').addEventListener('click', verPedido);
   document.querySelector('.pp-abas').addEventListener('click', (e) => { const b = e.target.closest('[data-aba]'); if (b) mostrarAba(b.dataset.aba); });
   $('selProvedor').addEventListener('change', desenharFormulario);
   $('selModelo').addEventListener('change', desenharPreco);
+  $('chkLogo').addEventListener('change', desenharFormulario);
   $('btnPedir').addEventListener('click', async () => {
     const aviso = $('preco').textContent;
-    if (!(await window.confirmar(`Pedir este post?\n\n${aviso}`, { sim: 'Pedir' }))) return;
+    if (!(await window.confirmar(`Pedir este ${ehVideo() ? 'vídeo' : 'post'}?\n\n${aviso}`, { sim: 'Pedir' }))) return;
     ui.enviando = true; desenharFormulario();
     try {
       const novo = await chamar('POST', '', {
         chave: ui.chave, fotoIds: ui.fotos, formato: ui.formato, quantidade: maximo(), proporcao: ui.proporcao,
-        capa: $('chkCapa').checked, provedor: $('selProvedor').value, modelo: $('selModelo').value, observacoes: $('observacoes').value
+        capa: $('chkCapa').checked, provedor: $('selProvedor').value, modelo: $('selModelo').value, observacoes: $('observacoes').value,
+        ...(ehVideo() ? { semCusto: ui.semCusto, ritmo: ui.semCusto ? ui.ritmo || window.VideoPost.ritmoSugerido(takes()) : null, logo: $('chkLogo').checked } : {})
       });
       ui.meuPedido = novo.id;
-      ui.chave = novaChave(); ui.fotos = []; $('observacoes').value = '';
+      ui.chave = novaChave(); ui.fotos = []; ui.ritmo = null; $('observacoes').value = '';
       await atualizar(true);
     } catch (e) { window.avisar(e.message); }
     finally { ui.enviando = false; if (ui.dados) desenharFormulario(); }
@@ -370,7 +399,7 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else if (acao === 'compartilhar') {
         const arquivos = ui.arquivos.get(id);
-        if (!arquivos) { prepararArquivos(cartoes().find((p) => p.id === id)); window.avisar('As imagens ainda estão baixando. Toque de novo em alguns segundos.'); return; }
+        if (!arquivos) { prepararArquivos(cartoes().find((p) => p.id === id)); window.avisar('Os arquivos ainda estão baixando. Toque de novo em alguns segundos.'); return; }
         if (navigator.canShare && navigator.canShare({ files: arquivos })) await navigator.share({ files: arquivos });
         else arquivos.forEach((f) => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); URL.revokeObjectURL(a.href); });
       } else if (acao === 'postado') {
@@ -400,6 +429,7 @@
   const volta = params.get('volta');
   if (volta && /^[A-Za-z0-9_-]{6,200}$/.test(volta)) { $('linkVoltar').href = `/?g=${volta}&e=1`; $('linkVoltar').textContent = '‹ Projeto'; }
   ui.irPara = params.get('post');
-  if (ui.irPara) { $('linkVoltar').href = `/posts?c=${encodeURIComponent(LINK)}`; $('linkVoltar').textContent = '‹ Posts'; }
+  if (params.get('novo')) mostrarAba('novo');
+  if (ui.irPara || params.get('novo')) { $('linkVoltar').href = `/posts?c=${encodeURIComponent(LINK)}`; $('linkVoltar').textContent = '‹ Posts'; }
   if (!LINK || !PROJETO) erroGeral('Abra esta página pelo dashboard.'); else atualizar();
 })();
