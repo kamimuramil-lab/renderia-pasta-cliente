@@ -357,8 +357,42 @@ function semPrevisao() {
   ok('dados antigos, sem a lista, abrem igual');
 }
 
+// baixa de vários de uma vez: avulso, fixo e parcela juntos, cada um com a sua conta; um que não pode e nenhum muda
+function baixaDeVarios() {
+  const m = mundoLocal(), fazer = m.fazer;
+  const c1 = fazer('conta.salvar', { nome: 'Banco 1', saldo: 100000, desde: '2026-01-01' }).dados.contas[0].id;
+  const c2 = fazer('conta.salvar', { nome: 'Banco 2', saldo: 0, desde: '2026-01-01' }).dados.contas[1].id;
+  const cria = (desc, valor, mais = {}) => fazer('lanc.criar', { tipo: 'S', desc, cat: 'Custo variável', valor, venc: '2026-03-05', conta: c2, ...mais }).lancamento;
+  const a = cria('Um', 3110), b = cria('Dois', 181), e = cria('Entrou', 5000, { tipo: 'E', cat: 'Consultoria' }), pago = cria('Já pago', 100, { pago: true });
+  fazer('fixo.criar', { desc: 'Contador', valor: 41129, dia: 5, cada: 'mes', cat: 'Custo fixo', conta: c1 });
+  const fx = lista(m.ver()).find((x) => x.origem === 'fixo' && x.mesFixo === '2026-03').id, foto = () => JSON.stringify(m.ver().dados), antes = foto();
+  const varios = (itens, data = '2026-03-09') => fazer('lanc.pagarVarios', { data, itens });
+  recusa(() => varios([]), 'pelo menos um');
+  recusa(() => varios([{ id: a, conta: c1 }, { id: pago, conta: c1 }]), 'Nada foi marcado. Já pago', 409);
+  recusa(() => varios([{ id: a, conta: c1 }, { id: a, conta: c1 }]), 'Já está como pago', 409);
+  recusa(() => varios([{ id: a, conta: c1 }, { id: b, conta: '' }]), 'Escolha a conta');
+  recusa(() => varios([{ id: a, conta: c1 }, { id: b, conta: 'cb_outra' }]), 'Conta não encontrada', 404);
+  recusa(() => varios([{ id: a, conta: c1 }, { id: 'cp|2026-03|x', conta: c1 }]), 'Comissões');
+  recusa(() => varios([{ id: a, conta: c1 }, null]), 'Nada foi marcado');
+  recusa(() => varios([{ id: a, conta: c1 }], '2026-03-11'), 'ainda não chegou');
+  recusa(() => varios(Array.from({ length: 201 }, () => ({ id: a, conta: c1 }))), 'até 200');
+  assert.strictEqual(foto(), antes, 'nada mudou');
+  const r = varios([{ id: a, conta: c1 }, { id: b, conta: c2 }, { id: e, conta: c2 }, { id: fx, conta: c1 }]);
+  assert.strictEqual(r.baixados, 4);
+  const l = lista(r), de = (id) => { const x = l.find((y) => y.id === id); return [x.pagoEm, x.conta, x.valor]; };
+  assert.deepStrictEqual([de(a), de(b), de(e), de(fx)], [['2026-03-09', c1, 3110], ['2026-03-09', c2, 181], ['2026-03-09', c2, 5000], ['2026-03-09', c1, 41129]]);
+  const s = calculo.saldos(r.dados, r.hoje);
+  assert.deepStrictEqual([s[c1], s[c2]], [100000 - 3110 - 41129, 5000 - 181 - 100]);
+  fazer('lanc.desfazer', { id: b });
+  assert.strictEqual(m.ver().dados.lancamentos.find((x) => x.id === b).pagoEm, '');
+  recusa(() => financeiro.mudar(m.caminho, 'escritorio', m.A.tokens, { op: 'lanc.pagarVarios', dados: { data: '2026-03-09', itens: [{ id: b, conta: c1 }] } }, m.agora));
+  recusa(() => financeiro.mudar(m.caminho, 'outro-escritorio', m.adm, { op: 'lanc.pagarVarios', dados: { data: '2026-03-09', itens: [{ id: b, conta: c1 }] } }, m.agora));
+  ok('baixa de vários: todos ou nenhum, cada um na sua conta, só admin com a senha e só na própria conta');
+}
+
 (async () => {
   contasELancamentos();
+  baixaDeVarios();
   semPrevisao();
   reembolsos();
   await rotas();

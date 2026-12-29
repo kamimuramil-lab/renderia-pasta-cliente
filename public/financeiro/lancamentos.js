@@ -11,6 +11,7 @@ window.FinanceiroLancamentos = function (t) {
   const filtro = { q: '', tipo: '', cat: '', sit: '' };
   let rascunho = null; // { id, campos }: o que foi digitado no lançamento aberto e ainda não foi salvo
   let nota = '';       // anotação sendo escrita
+  const marcados = new Set(); // lançamentos em aberto marcados para dar baixa juntos
 
   const nomeDe = (id) => (t.pessoa(id) ? t.pessoa(id).nome : 'Pessoa removida');
   const todos = (ate) => K.lancamentos(d(), ate, nomeDe);
@@ -95,15 +96,44 @@ window.FinanceiroLancamentos = function (t) {
       && (!filtro.sit || (filtro.sit === 'pago' ? !!x.pagoEm : filtro.sit === 'atrasado' ? !x.pagoEm && x.venc < hoje() : !x.pagoEm))
       && (!q || [x.desc, x.proj, x.fav, x.cat, resumo(x), ...notasDe(K.chaveDaNota(x)).map((n) => n.texto)].join(' ').toLowerCase().includes(q)));
   }
+  // comissão da equipe se paga em Comissões; passar entre contas já nasce feito
+  const daBaixa = (x) => !x.pagoEm && x.origem !== 'comissao' && x.tipo !== 'T';
+  const escolhidos = () => filtrados().filter((x) => daBaixa(x) && marcados.has(x.id));
+  function barraBaixa() {
+    const l = escolhidos(), e = l.filter((x) => x.tipo === 'E'), s = l.filter((x) => x.tipo === 'S');
+    return l.length ? `<div class="baixa"><div><b>${l.length} ${l.length === 1 ? 'marcado' : 'marcados'}</b>${s.length ? ` <span class="dim">Sai</span> <b class="n">${R(K.soma(s))}</b>` : ''}${e.length ? ` <span class="dim">Entra</span> <b class="n ent">${R(K.soma(e))}</b>` : ''}</div><button data-ac="limparMarcas">Limpar</button><button class="pri" data-ac="baixarVarios">${!e.length ? 'Marcar como pago' : !s.length ? 'Marcar como recebido' : 'Dar baixa'}</button></div>` : '';
+  }
+  // só acerta as caixinhas e a barra: a lista não é redesenhada a cada clique
+  function mostrarMarcas() {
+    const podem = filtrados().filter(daBaixa), n = escolhidos().length, todas = $('#lan-todos');
+    document.querySelectorAll('#lan-corpo td.cx input').forEach((i) => { i.checked = marcados.has(i.closest('td').dataset.v); });
+    if (todas) { todas.disabled = !podem.length; todas.checked = !!n && n === podem.length; todas.indeterminate = !!n && n < podem.length; }
+    $('#lan-baixa').innerHTML = barraBaixa();
+  }
+  function baixarVarios() {
+    const l = escolhidos(); if (!l.length) return;
+    const contas = emUso(), usavel = (id) => contas.some((c) => c.id === id), todosTem = l.every((x) => usavel(x.conta));
+    const cada = l.map((x) => contaNome(x.conta)), mesma = todosTem && new Set(cada).size === 1;
+    const escolhas = [...(todosTem && !mesma ? [['cada', 'A que já está em cada um']] : todosTem ? [] : [['', 'escolher']]), ...contas.map((c) => [c.id, c.nome])];
+    const soE = l.every((x) => x.tipo === 'E'), soS = l.every((x) => x.tipo === 'S');
+    janela(soS ? 'Marcar como pago' : soE ? 'Marcar como recebido' : 'Dar baixa', `<div class="rola" style="max-height:240px;overflow:auto;margin-bottom:14px"><table class="tab"><tbody>${l.map((x, i) => `<tr><td>${esc(x.desc)}${x.proj ? ` <span class="dim">${esc(x.proj)}</span>` : ''}${x.fav ? ` <span class="dim men">· ${esc(x.fav)}</span>` : ''}</td><td class="dim men">${esc(cada[i]) || 'sem conta'}</td><td class="d n">${sinal(x)}${R(x.valor)}</td></tr>`).join('')}</tbody></table></div><div class="campos"><div><label>${soE ? 'Caíram em' : soS ? 'Pagos em' : 'Dia'}</label><input name="data" type="date" value="${esc(hoje())}" max="${esc(hoje())}"></div>${contas.length ? `<div><label>Conta</label><select name="conta">${opcoes(escolhas, mesma ? l[0].conta : escolhas[0][0])}</select></div>` : ''}</div><p class="dim men">Vale o mesmo dia para todos. Se algum foi em outro dia ou com outro valor, marque separado.</p>`, 'Confirmar', async (f) => {
+      if (!f.data.value) return erroNaJanela('Escolha o dia.');
+      if (f.conta && !f.conta.value) return erroNaJanela('Escolha a conta.');
+      const r = await fazer('lanc.pagarVarios', { data: f.data.value, itens: l.map((x) => ({ id: x.id, conta: !f.conta ? '' : f.conta.value === 'cada' ? x.conta : f.conta.value })) }, `${l.length} ${l.length === 1 ? 'lançamento marcado' : 'lançamentos marcados'}.`);
+      if (r) { marcados.clear(); desenhar(); }
+      return !!r;
+    });
+  }
   const ORIGEM = { parcela: 'do contrato', fixo: 'fixo' };
   function corpoDaLista() {
     const l = filtrados();
     const botao = (x) => (x.pagoEm ? '' : x.origem === 'comissao' ? `<button class="peq" data-ac="irPagar" data-v="${esc(x.mesCom + '|' + x.pessoa)}">Pagar</button>` : `<button class="peq" data-ac="lancPagar" data-v="${esc(x.id)}">${x.tipo === 'E' ? 'Recebi' : 'Paguei'}</button>`);
     return l.map((x) => {
       const n = notasDe(K.chaveDaNota(x)).length;
-      return `<tr class="clica" data-ac="lanc" data-v="${esc(x.id)}"><td><button class="lk" data-ac="lanc" data-v="${esc(x.id)}">${esc(x.desc)}</button>${x.proj ? ` <span class="dim">${esc(x.proj)}</span>` : ''}${x.fav ? ` <span class="dim men">· ${esc(x.fav)}</span>` : ''}${x.anexo ? ' <span class="dim men">· com anexo</span>' : ''}${n ? ` <span class="dim men">· ${n} ${n === 1 ? 'anotação' : 'anotações'}</span>` : ''}${ORIGEM[x.origem] ? ` <span class="dim men">· ${ORIGEM[x.origem]}</span>` : ''}${x.itens ? `<div class="dim men">${esc(resumo(x))}</div>` : ''}</td><td>${esc(x.cat)}</td><td class="n">${D(x.dia)}</td><td>${situacao(x)}</td><td class="d n ${x.tipo === 'E' ? 'ent' : ''}"><b>${sinal(x)}${R(x.valor)}</b></td><td class="acao">${botao(x)}</td></tr>`;
-    }).join('') + previsoes().map((x) => `<tr class="previsao" title="O cliente ainda não pagou: é só previsão"><td>${esc(x.desc)} <span class="men">· ${esc([...new Set(x.itens.map((i) => i.proj))].join(', '))}</span></td><td>Comissões</td><td class="n">${D(mesLan + '-01')}</td><td><span class="selo">previsão</span></td><td class="d n">${R(x.valor)}</td><td></td></tr>`).join('')
-      || '<tr><td colspan="6" class="dim">Nada neste mês com esse filtro.</td></tr>';
+      const cx = daBaixa(x) ? `<td class="cx" data-ac="marcarLanc" data-v="${esc(x.id)}"><input type="checkbox" aria-label="Marcar ${esc(x.desc)}"${marcados.has(x.id) ? ' checked' : ''}></td>` : '<td class="cx"></td>';
+      return `<tr class="clica" data-ac="lanc" data-v="${esc(x.id)}">${cx}<td><button class="lk" data-ac="lanc" data-v="${esc(x.id)}">${esc(x.desc)}</button>${x.proj ? ` <span class="dim">${esc(x.proj)}</span>` : ''}${x.fav ? ` <span class="dim men">· ${esc(x.fav)}</span>` : ''}${x.anexo ? ' <span class="dim men">· com anexo</span>' : ''}${n ? ` <span class="dim men">· ${n} ${n === 1 ? 'anotação' : 'anotações'}</span>` : ''}${ORIGEM[x.origem] ? ` <span class="dim men">· ${ORIGEM[x.origem]}</span>` : ''}${x.itens ? `<div class="dim men">${esc(resumo(x))}</div>` : ''}</td><td>${esc(x.cat)}</td><td class="n">${D(x.dia)}</td><td>${situacao(x)}</td><td class="d n ${x.tipo === 'E' ? 'ent' : ''}"><b>${sinal(x)}${R(x.valor)}</b></td><td class="acao">${botao(x)}</td></tr>`;
+    }).join('') + previsoes().map((x) => `<tr class="previsao" title="O cliente ainda não pagou: é só previsão"><td class="cx"></td><td>${esc(x.desc)} <span class="men">· ${esc([...new Set(x.itens.map((i) => i.proj))].join(', '))}</span></td><td>Comissões</td><td class="n">${D(mesLan + '-01')}</td><td><span class="selo">previsão</span></td><td class="d n">${R(x.valor)}</td><td></td></tr>`).join('')
+      || '<tr><td colspan="7" class="dim">Nada neste mês com esse filtro.</td></tr>';
   }
   function resumoEmprestimos() {
     if (!soEmprestimo()) return '';
@@ -214,13 +244,14 @@ window.FinanceiroLancamentos = function (t) {
         <select data-f="cat" aria-label="Categoria">${opcoes([['', 'Todas as categorias'], ...cats], filtro.cat)}</select>
         <select data-f="sit" aria-label="Situação">${opcoes([['', 'Pagos e a vencer'], ['aberto', 'Em aberto'], ['atrasado', 'Atrasados'], ['pago', 'Pagos']], filtro.sit)}</select></div>
       <div id="lan-emprestimos">${resumoEmprestimos()}</div>
-      <div class="caixa rola"><table class="tab"><thead><tr><th>O quê</th><th>Categoria</th><th>Dia</th><th>Situação</th><th class="d">Valor</th><th></th></tr></thead><tbody id="lan-corpo">${corpoDaLista()}</tbody></table></div>
+      <div class="caixa rola"><table class="tab"><thead><tr><th class="cx" data-ac="marcarTodos"><input type="checkbox" id="lan-todos" aria-label="Marcar todos os em aberto" title="Marcar todos os em aberto"${filtrados().some(daBaixa) ? (filtrados().filter(daBaixa).every((x) => marcados.has(x.id)) ? ' checked' : '') : ' disabled'}></th><th>O quê</th><th>Categoria</th><th>Dia</th><th>Situação</th><th class="d">Valor</th><th></th></tr></thead><tbody id="lan-corpo">${corpoDaLista()}</tbody></table></div>
+      <div id="lan-baixa">${barraBaixa()}</div>
       <div class="lin totais" id="lan-totais">${totais()}</div>`;
   }
   function filtrar(campo, valor) {
     filtro[campo] = valor;
     const corpo = $('#lan-corpo');
-    if (corpo) { corpo.innerHTML = corpoDaLista(); $('#lan-totais').innerHTML = totais(); $('#lan-emprestimos').innerHTML = resumoEmprestimos(); }
+    if (corpo) { corpo.innerHTML = corpoDaLista(); $('#lan-totais').innerHTML = totais(); $('#lan-emprestimos').innerHTML = resumoEmprestimos(); mostrarMarcas(); }
   }
 
   // ---------------------------------------------------------------- todas as parcelas do que está aberto, num lugar só
@@ -509,7 +540,11 @@ window.FinanceiroLancamentos = function (t) {
     sairRts: () => { verRts = false; desenhar(); },
     rtTem: (v) => { const x = rts().find((y) => y.chave === v); if (x) novo('RT', { desc: x.empresa || x.item, proj: x.proj, rtDe: x.chave }); },
     rtSem: (v) => { const x = rts().find((y) => y.chave === v); if (x) confirmar('Não tem RT', `Marcar que ${x.empresa || x.item} (${x.proj}) não tem RT? O item sai desta lista.`, 'Não tem RT', async () => !!(await fazer('rt.conferir', { chave: v, sit: 'sem' }, 'Marcado: sem RT.'))); },
-    mesLan: (v) => { mesLan = K.mesMais(mesLan, Number(v)); desenhar(); },
+    mesLan: (v) => { mesLan = K.mesMais(mesLan, Number(v)); marcados.clear(); desenhar(); },
+    marcarLanc: (v) => { if (marcados.has(v)) marcados.delete(v); else marcados.add(v); mostrarMarcas(); },
+    marcarTodos: () => { const l = filtrados().filter(daBaixa), tudo = l.length && l.every((x) => marcados.has(x.id)); for (const x of l) if (tudo) marcados.delete(x.id); else marcados.add(x.id); mostrarMarcas(); },
+    limparMarcas: () => { marcados.clear(); mostrarMarcas(); },
+    baixarVarios: () => baixarVarios(),
     lanc: (v) => { if (lanAberto && (rascunho || nota.trim())) { avisar('Salve o que digitou antes de sair deste lançamento.', true); return; } lanAberto = v; rascunho = null; nota = ''; fixos = false; desenhar(); window.scrollTo(0, 0); },
     empurrar: (v) => janelaEmpurrar(v),
     fecharLanc: () => {
@@ -570,8 +605,8 @@ window.FinanceiroLancamentos = function (t) {
     tela, filtrar, digitou, anexarNoAberto, acoes, paraConferir, tabelaRe, mensagem, campoConta, enviarDaJanela, ACEITA,
     anotacao: (v) => { nota = v; },
     // a Saúde da empresa abre um mês daqui (sem filtro, para aparecer tudo)
-    irMes: (m) => { mesLan = m; lanAberto = ''; fixos = verSem = false; filtro.q = filtro.tipo = filtro.cat = filtro.sit = ''; },
-    sair: () => { lanAberto = ''; fixos = false; verRts = verSem = false; rascunho = null; nota = ''; },
+    irMes: (m) => { mesLan = m; marcados.clear(); lanAberto = ''; fixos = verSem = false; filtro.q = filtro.tipo = filtro.cat = filtro.sit = ''; },
+    sair: () => { marcados.clear(); lanAberto = ''; fixos = false; verRts = verSem = false; rascunho = null; nota = ''; },
     // o sino leva a um lançamento que vence (abre o mês dele), à cobrança de uma parcela ou à lista de RT para conferir
     abrirLanc: (id, venc) => { mesLan = String(venc || hoje()).slice(0, 7); lanAberto = id; fixos = false; verRts = verSem = false; filtro.q = filtro.tipo = filtro.cat = filtro.sit = ''; },
     abrirRts: () => { verRts = true; verSem = false; lanAberto = ''; fixos = false; },
