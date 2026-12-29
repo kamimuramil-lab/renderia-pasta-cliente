@@ -100,10 +100,11 @@
     for (const x of lancamentos(doc, hoje.slice(0, 7))) {
       if (x.cat !== EMPRESTIMO || !x.pagoEm || x.pagoEm > hoje) continue;
       const nome = (x.fav || '').trim(), k = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-      if (!por.has(k)) por.set(k, { nome, entrou: 0, saiu: 0 });
+      if (!por.has(k)) por.set(k, { nome, entrou: 0, saiu: 0, vezes: [] });
       por.get(k)[x.tipo === 'E' ? 'entrou' : 'saiu'] += x.valor;
+      por.get(k).vezes.push({ tipo: x.tipo, dia: x.pagoEm, valor: x.valor });
     }
-    return [...por.values()].map((x) => ({ ...x, falta: x.entrou - x.saiu })).sort((a, b) => Math.abs(b.falta) - Math.abs(a.falta));
+    return [...por.values()].map((x) => ({ ...x, vezes: x.vezes.sort((a, b) => (a.dia < b.dia ? -1 : a.dia > b.dia ? 1 : 0)), falta: x.entrou - x.saiu })).sort((a, b) => Math.abs(b.falta) - Math.abs(a.falta));
   }
   const TIPOS_DE_REEMBOLSO = ['Almoço', 'Uber', 'VR da visita', 'VT da visita', 'Gráfica', 'Correio', 'Outros'];
   const nomeDoPagamento = (itens) => {

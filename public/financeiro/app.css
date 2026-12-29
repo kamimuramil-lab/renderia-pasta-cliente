@@ -45,6 +45,7 @@ tr.clica{cursor:pointer}tr.clica:hover td{background:var(--el2)}
 .tab .cx{width:34px;padding-right:0;cursor:default}
 .tab .cx input{display:block;padding:0;cursor:pointer}
 .tab .cx input:disabled{opacity:.35;cursor:default}
+.junto{white-space:nowrap}
 #lan-baixa{position:sticky;bottom:12px;z-index:5}
 .tab .cx input{scroll-margin-bottom:96px}
 .baixa{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--el2);border:1px solid var(--ac);border-radius:12px;padding:10px 16px;margin-bottom:12px;box-shadow:0 6px 20px rgba(0,0,0,.25)}

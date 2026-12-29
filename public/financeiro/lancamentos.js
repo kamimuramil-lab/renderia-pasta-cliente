@@ -161,9 +161,13 @@ window.FinanceiroLancamentos = function (t) {
     const l = K.emprestimos(d(), hoje());
     const linha = (x) => {
       const nome = x.nome ? esc(x.nome) : 'Sem favorecido';
-      if (!x.falta) return `<tr><td><b>${nome}</b></td><td class="dim">${R(x.entrou)} de ida e volta</td><td class="d"><span class="selo ok">quitado</span></td></tr>`;
+      // quando foi: cada empréstimo e cada devolução, com o dia e o valor
+      const pegou = x.falta ? x.falta > 0 : x.vezes[0].tipo === 'E';
+      const quando = (tipo, rotulo) => { const v = x.vezes.filter((y) => y.tipo === tipo); return v.length ? `<div class="men">${rotulo}: ${v.map((y) => `<span class="n junto"><b>${D(y.dia)}</b> (${R(y.valor)})</span>`).join(', ')}</div>` : ''; };
+      const datas = quando(pegou ? 'E' : 'S', 'Empréstimos') + quando(pegou ? 'S' : 'E', 'Devoluções');
+      if (!x.falta) return `<tr><td><b>${nome}</b></td><td class="dim">${R(x.entrou)} de ida e volta${datas}</td><td class="d"><span class="selo ok">quitado</span></td></tr>`;
       const devo = x.falta > 0, total = devo ? x.entrou : x.saiu, volta = devo ? x.saiu : x.entrou;
-      return `<tr><td><b>${nome}</b></td><td class="dim">${devo ? 'Pegamos' : 'Emprestamos'} <span class="n">${R(total)}</span>, ${devo ? 'devolvemos' : 'devolveram'} <span class="n">${R(volta)}</span></td><td class="d">${devo ? 'Falta pagar' : 'Falta receber'} <b class="n ${devo ? 'sai' : 'ent'}">${R(Math.abs(x.falta))}</b></td></tr>`;
+      return `<tr><td><b>${nome}</b></td><td class="dim">${devo ? 'Pegamos' : 'Emprestamos'} <span class="n">${R(total)}</span>, ${devo ? 'devolvemos' : 'devolveram'} <span class="n">${R(volta)}</span>${datas}</td><td class="d">${devo ? 'Falta pagar' : 'Falta receber'} <b class="n ${devo ? 'sai' : 'ent'}">${R(Math.abs(x.falta))}</b></td></tr>`;
     };
     const devo = K.soma(l.filter((x) => x.falta > 0), (x) => x.falta);
     return `<div class="caixa rola"><div class="cab"><h2>Empréstimos${devo ? `: falta pagar ${R(devo)}` : ''}</h2>${botao}</div><p class="dim men" style="margin-bottom:8px">De todos os meses, só o que já entrou ou saiu. Separado pelo Favorecido: use sempre o mesmo nome. Juros se lançam à parte, como custo.</p>${l.length ? `<table class="tab"><tbody>${l.map(linha).join('')}</tbody></table>` : '<p class="dim">Nenhum empréstimo recebido ou pago ainda.</p>'}</div>`;

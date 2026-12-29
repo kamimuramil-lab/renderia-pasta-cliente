@@ -71,6 +71,11 @@ const hojeBr = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_P
     await recusa('lanc.mudar', { id: q, fav: '' }, 'Favorecido');
     const doc = (await tela()).dados;
     assert.deepStrictEqual(K.emprestimos(doc, hoje).map((x) => [x.nome, x.falta]), [['jose banco', 700000], ['Amigo', -50000], ['Quitada', 0]]);
+    for (const x of K.emprestimos(doc, hoje)) {
+      const soma = (t) => x.vezes.filter((v) => v.tipo === t).reduce((n, v) => n + v.valor, 0), dias = x.vezes.map((v) => v.dia);
+      assert.deepStrictEqual([soma('E'), soma('S')], [x.entrou, x.saiu], 'as datas somam o total');
+      assert.deepStrictEqual(dias, [...dias].sort(), 'do mais antigo para o mais novo');
+    }
     const s1 = K.somaMeses(K.caixaMeses(doc, hoje), [hoje.slice(0, 7)]);
     assert.deepStrictEqual([s1.entrou, s1.saiu, s1.lucro], [saude0.entrou, saude0.saiu, saude0.lucro]);
     assert.strictEqual(s1.sobrou - saude0.sobrou, 650000);
