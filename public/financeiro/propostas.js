@@ -10,7 +10,7 @@ window.FinanceiroPropostas = function (t) {
   const PROXIMO = { fazer: ['Montar o orçamento', 'ppComecar', 'Comecei o orçamento'], analise: ['Terminar o orçamento', 'ppPassar', 'Pronto: passar adiante'], feita: ['Marcar a apresentação', 'ppMarcar', 'Marcar a apresentação'], agendada: ['Apresentar e dizer se fechou', '', ''] };
   const TIPOS = ['Interiores', 'Arquitetura', 'Arquitetura + Interiores', 'Comercial', 'Consultoria', 'Render', 'Outro'];
 
-  let P = null, erro = '', buscando = null, vista = 'lista', aberta = '', anoP = '', irAte = '', fila = Promise.resolve();
+  let P = null, erro = '', buscando = null, vista = 'lista', aberta = '', anoP = '', deQuando = '', irAte = '', fila = Promise.resolve();
   const abertos = new Set(); // grupos que a pessoa abriu ou fechou
   const rascunhos = new Map(); // o comentário sendo escrito em cada proposta
   const emVoo = new Set(), lidas = new Set();
@@ -116,15 +116,20 @@ window.FinanceiroPropostas = function (t) {
     const troca = `<div class="lin linkab"><button class="${vista === 'lista' ? 'pri' : ''}" data-ac="ppVista" data-v="lista">Lista</button><button class="${vista === 'painel' ? 'pri' : ''}" data-ac="ppVista" data-v="painel">Painel por ano</button></div>`;
     if (vista === 'painel') return troca + painel();
     const ordem = Object.keys(STATUS);
+    // o filtro é pelo dia em que a proposta chegou: um ano ("2026") ou um mês ("2026-11")
+    const datas = P.propostas.map((p) => p.chegou), noPeriodo = P.propostas.filter((p) => p.chegou.startsWith(deQuando));
+    const [fAno, fMes] = [deQuando.slice(0, 4), deQuando.slice(5, 7)];
+    const anosQueTem = [...new Set([...datas.map((x) => x.slice(0, 4)), ...(fAno ? [fAno] : [])])].sort().reverse();
+    const filtroData = datas.length ? `<div class="lin filtro-data"><label>Chegou em <select data-pp-quando="ano" aria-label="Ano em que chegou">${opcoes([['', 'todos os anos'], ...anosQueTem.map((a) => [a, a])], fAno)}</select></label><select data-pp-quando="mes" aria-label="Mês em que chegou"${fAno ? '' : ' disabled'}>${opcoes([['', 'o ano todo'], ...MESES.map((m, i) => [String(i + 1).padStart(2, '0'), m])], fMes)}</select><span class="dim men">${noPeriodo.length} ${noPeriodo.length === 1 ? 'proposta' : 'propostas'}</span></div>` : '';
     const grupos = ordem.map((k) => {
-      const l = P.propostas.filter((p) => p.status === k).sort((a, b) => b.chegou.localeCompare(a.chegou));
+      const l = noPeriodo.filter((p) => p.status === k).sort((a, b) => b.chegou.localeCompare(a.chegou));
       if (!l.length) return '';
       const recolhido = ['nao', 'fechou'].includes(k) !== abertos.has(k);
       return `<button class="grupo botao-grupo" data-ac="ppGrupo" data-v="${k}" aria-expanded="${!recolhido}"><i style="background:${STATUS[k][1]}"></i>${STATUS[k][0]} <span class="dim">${l.length} ${recolhido ? '▸' : '▾'}</span></button>${recolhido ? '' : `<table class="tab"><tbody>${l.map(linhaDaLista).join('')}</tbody></table>`}`;
     }).join('');
     const f = P.formulario;
-    return `${troca}<div class="cab"><div class="lin"><button class="pri" data-ac="ppNova">+ Novo pedido</button><button data-ac="ppCopiarLink"${f.ligado ? '' : ' disabled'}>Copiar o link do formulário</button><button data-ac="ppVerForm"${f.ligado ? '' : ' disabled'}>Ver o formulário</button><button data-ac="ppAjustarForm">Ajustar o formulário</button></div><span class="dim men">${f.ligado ? 'O link é sempre o mesmo: pode ficar no Instagram e no site.' : 'O formulário está desligado: quem abrir o link não consegue enviar.'}</span></div>
-      ${grupos ? `<div class="caixa rola">${grupos}</div>` : '<div class="caixa vazio">Nenhuma proposta ainda. Mande o link do formulário para um cliente, ou use "+ Novo pedido".</div>'}`;
+    return `${troca}<div class="cab"><div class="lin"><button class="pri" data-ac="ppNova">+ Nova proposta</button><button data-ac="ppCopiarLink"${f.ligado ? '' : ' disabled'}>Copiar o link do formulário</button><button data-ac="ppVerForm"${f.ligado ? '' : ' disabled'}>Ver o formulário</button><button data-ac="ppAjustarForm">Ajustar o formulário</button></div><span class="dim men">${f.ligado ? 'O link é sempre o mesmo: pode ficar no Instagram e no site.' : 'O formulário está desligado: quem abrir o link não consegue enviar.'}</span></div>
+      ${filtroData}${grupos ? `<div class="caixa rola">${grupos}</div>` : datas.length ? '<div class="caixa vazio">Nenhuma proposta chegou nesse período.</div>' : '<div class="caixa vazio">Nenhuma proposta ainda. Mande o link do formulário para um cliente, ou use "+ Nova proposta".</div>'}`;
   }
 
   // ---------------------------------------------------------------- proposta aberta
@@ -149,10 +154,10 @@ window.FinanceiroPropostas = function (t) {
     return `<div class="gfundo" data-ac="ppFechar"></div><aside class="gaveta" role="dialog" aria-label="Proposta de ${esc(p.nome)}"><div class="cab"><h1>${esc(p.nome)}</h1><button data-ac="ppFechar" aria-label="Fechar">×</button></div>
       ${ct ? `<div class="proximo"><b>Fechou e já virou contrato (${esc(ct.proj)})</b><button class="pri" data-ac="ppContrato" data-v="${esc(ct.id)}">Abrir o contrato</button></div>` : px ? `<div class="proximo"><span><span class="dim men">Próximo passo</span><br><b>${px[0]}</b></span>${px[1] ? `<button class="pri" data-ac="${px[1]}">${px[2]}</button>` : `<span class="lin">${fecharOuNao}</span>`}</div>` : ''}
       <div class="campos"><div><label>Com quem está</label><select data-pp="quem">${opcoes([...(P.admins.some((a) => a.id === p.quem) ? [] : [[p.quem, 'ninguém']]), ...P.admins.map((a) => [a.id, a.nome])], p.quem)}</select></div><div><label>Situação</label><select data-pp="status">${opcoes(Object.entries(STATUS).map(([k, v]) => [k, v[0]]), p.status)}</select></div>
-        ${campo('Fazer até', 'prazo', p.prazo, 'type="date"')}${campo('Código do projeto', 'proj', p.proj, 'maxlength="80" placeholder="Ex.: CASA 01"')}${campo('Valor da proposta (R$)', 'valor', p.valor ? emTexto(p.valor) : '', 'inputmode="decimal" placeholder="0,00"')}${campo('Apresentação', 'reuniao', p.reuniao, 'type="datetime-local"')}${campo('Link da apresentação', 'link', p.link, 'data-tudo maxlength="500" placeholder="https://..."')}</div>
+        ${campo('Fazer até', 'prazo', p.prazo, 'type="date"')}${campo('Nome ou código do projeto', 'proj', p.proj, 'maxlength="80" placeholder="Ex.: CASA 01"')}${campo('Valor da proposta (R$)', 'valor', p.valor ? emTexto(p.valor) : '', 'inputmode="decimal" placeholder="0,00"')}${campo('Apresentação', 'reuniao', p.reuniao, 'type="datetime-local"')}${campo('Link da apresentação', 'link', p.link, 'data-tudo maxlength="500" placeholder="https://..."')}</div>
       <div class="lin" style="margin-bottom:14px">${!p.reuniao ? '' : p.agenda && p.agenda.quando === p.reuniao ? '<button class="peq" data-ac="ppVerAgenda">Na agenda: abrir</button>' : `<button class="peq" data-ac="ppAgenda">${p.agenda ? 'Atualizar na agenda' : 'Lançar na agenda'}</button>`}${p.link ? '<button class="peq" data-ac="ppAbrirLink">Abrir a apresentação</button>' : ''}${solto ? fecharOuNao.replace('class="pri"', '') : ''}</div>
       ${comentarios(p)}
-      <section><div class="cab"><h2>${p.origem === 'formulario' ? 'O que o cliente escreveu' : 'Dados do pedido'}</h2><button class="peq" data-ac="ppCorrigir">Corrigir</button></div><div class="dados">${dados.map(([a, b]) => `<span>${a}</span><span>${esc(b)}</span>`).join('')}</div>
+      <section><div class="cab"><h2>${p.origem === 'formulario' ? 'O que o cliente escreveu' : 'Dados da proposta'}</h2><button class="peq" data-ac="ppCorrigir">Corrigir</button></div><div class="dados">${dados.map(([a, b]) => `<span>${a}</span><span>${esc(b)}</span>`).join('')}</div>
       ${p.quer ? `<label>Como podemos ajudar</label><div class="cita">${esc(p.quer)}</div>` : ''}${p.porque ? `<label>Por que nos escolheu</label><div class="cita">${esc(p.porque)}</div>` : ''}${p.obs ? `<label>Motivo de não fechar</label><div class="cita">${esc(p.obs)}</div>` : ''}
       ${(p.anexos || []).length ? `<label>Arquivos que o cliente mandou</label><div class="lin">${p.anexos.map(anexoHtml).join('')}</div>` : ''}</section>
       <button class="peq" data-ac="ppExcluir">Excluir esta proposta</button></aside>`;
@@ -182,11 +187,13 @@ window.FinanceiroPropostas = function (t) {
   const listaJ = (rotulo, nome, lista, valor) => `<div><label>${rotulo}</label><select name="${nome}">${opcoes(lista, valor)}</select></div>`;
   const campos = (f) => Object.fromEntries([...f.querySelectorAll('[name]')].map((e) => [e.name, e.type === 'checkbox' ? e.checked : e.value.trim()]));
 
+  const FONE = 'maxlength="40" data-mascara="fone" inputmode="tel" placeholder="(11) 90000-0000"';
   function janelaPedido(p) {
     const tipos = [...new Set([...P.formulario.tipos, ...TIPOS, ...(p && p.tipo ? [p.tipo] : [])])];
-    janela(p ? 'Corrigir os dados do pedido' : 'Novo pedido', `${p ? '' : '<p class="dim">Para quem ligou ou mandou mensagem, sem usar o link.</p>'}<div class="campos">${campoJ('Nome', 'nome', p && p.nome, 'maxlength="120"', true)}${campoJ('Telefone', 'fone', p && p.fone, 'maxlength="25"')}${campoJ('E-mail', 'email', p && p.email, 'maxlength="120"')}${listaJ('Tipo de serviço', 'tipo', [['', 'escolher'], ...tipos.map((x) => [x, x])], (p && p.tipo) || '')}${campoJ('Tamanho em m²', 'm2', p && p.m2 ? String(p.m2).replace('.', ',') : '', 'inputmode="decimal"')}${listaJ('Como nos conheceu', 'como', [['', 'não sei'], ...[...new Set([...P.formulario.como, ...(p && p.como ? [p.como] : [])])].map((x) => [x, x])], (p && p.como) || '')}${p ? campoJ('Chegou em', 'chegou', p.chegou, 'type="date"') : ''}${campoJ('Endereço da obra', 'end', p && p.end, 'maxlength="200"', true)}</div>`, 'Salvar', async (f) => {
+    janela(p ? 'Corrigir os dados da proposta' : 'Nova proposta', `${p ? '' : '<p class="dim">Para quem ligou ou mandou mensagem, sem usar o link. Só o nome é obrigatório.</p>'}<div class="campos">${campoJ('Nome do cliente', 'nome', p && p.nome, 'maxlength="120"')}${campoJ('Nome ou código do projeto', 'proj', p && p.proj, 'maxlength="80" placeholder="Ex.: CASA 01"')}${campoJ('Telefone', 'fone', p && p.fone, FONE)}${campoJ('E-mail', 'email', p && p.email, 'maxlength="120"')}${listaJ('Tipo de serviço', 'tipo', [['', 'escolher'], ...tipos.map((x) => [x, x])], (p && p.tipo) || '')}${campoJ('Tamanho em m²', 'm2', p && p.m2 ? String(p.m2).replace('.', ',') : '', 'inputmode="decimal"')}${listaJ('Como nos conheceu', 'como', [['', 'não sei'], ...[...new Set([...P.formulario.como, ...(p && p.como ? [p.como] : [])])].map((x) => [x, x])], (p && p.como) || '')}${campoJ('Chegou em', 'chegou', p ? p.chegou : P.hoje, 'type="date"')}${campoJ('Profissão', 'prof', p && p.prof, 'maxlength="120"')}${campoJ('Aniversário', 'niver', p && p.niver, 'type="date"')}${campoJ('Quanto pretende investir na obra', 'invest', p && p.invest, 'maxlength="200"')}${p ? '' : campoJ('Valor da proposta, se já souber (R$)', 'valor', '', 'inputmode="decimal"') + listaJ('Com quem fica', 'quem', P.admins.map((a) => [a.id, a.nome]), P.formulario.quem || P.eu) + campoJ('Fazer até', 'prazo', '', 'type="date"')}${campoJ('Endereço da obra', 'end', p && p.end, 'maxlength="200"', true)}<div class="tudo"><label>O que a pessoa precisa</label><textarea name="quer" rows="2" maxlength="3000">${esc((p && p.quer) || '')}</textarea></div><div class="tudo"><label>Por que nos escolheu</label><textarea name="porque" rows="2" maxlength="3000">${esc((p && p.porque) || '')}</textarea></div></div>`, 'Salvar', async (f) => {
       const d = campos(f);
-      if (!d.nome) return erroNaJanela('Dê um nome.');
+      if (!d.nome) return erroNaJanela('Diga o nome do cliente.');
+      if (!p) { const v = d.valor; d.valor = v ? lerValor(v) : 0; if (v && !d.valor) return erroNaJanela('Confira o valor.'); }
       const r = await fazer(p ? 'prop.mudar' : 'prop.nova', p ? { id: p.id, ...d } : d, 'Salvo.');
       if (r && !p) { aberta = r.proposta; desenhar(); }
       return !!r;
@@ -243,11 +250,15 @@ window.FinanceiroPropostas = function (t) {
     });
   }
   function janelaFormulario() {
-    const f = P.formulario;
-    janela('Ajustar o formulário', `<div class="campos">${campoJ('Nome do escritório (aparece no topo)', 'escritorio', f.escritorio, 'maxlength="80"', true)}<div class="tudo"><label>Frase de boas-vindas</label><textarea name="texto" rows="2" maxlength="600">${esc(f.texto)}</textarea></div><div><label>Tipos de serviço (um por linha)</label><textarea name="tipos" rows="7">${esc(f.tipos.join('\n'))}</textarea></div><div><label>Como nos conheceu (um por linha)</label><textarea name="como" rows="7">${esc(f.como.join('\n'))}</textarea></div>${listaJ('Pedidos novos ficam com', 'quem', [['', 'o primeiro admin'], ...P.admins.map((a) => [a.id, a.nome])], f.quem)}</div><label class="marcar"><input type="checkbox" name="ligado"${f.ligado ? ' checked' : ''}> Formulário ligado (aceita pedidos)</label><p style="margin-top:12px"><button type="button" class="peq" data-ac="ppNovoLink">Trocar o link</button> <span class="dim men">O link antigo para de funcionar.</span></p>`, 'Salvar', async (form) => {
+    const f = P.formulario, C = window.Conferir;
+    const linhas = [...C.PEDIDO, C.ARQUIVOS].map((c) => {
+      const s = C.situacaoDoCampo(c, f.campos);
+      return `<tr><td><label for="fc-${c.n}">${esc(c.t)}</label></td><td>${c.n === 'nome' ? '<span class="dim">sempre obrigatório</span>' : `<select id="fc-${c.n}" data-campo-form="${c.n}">${opcoes([['ob', 'aparece e é obrigatório'], ['sim', 'aparece, responde se quiser'], ['nao', 'não aparece']], s)}</select>`}</td></tr>`;
+    }).join('');
+    janela('Ajustar o formulário', `<h3>O que o cliente preenche</h3><table class="tab campos-form"><tbody>${linhas}</tbody></table><h3>Textos e opções</h3><div class="campos">${campoJ('Nome do escritório (aparece no topo)', 'escritorio', f.escritorio, 'maxlength="80"', true)}<div class="tudo"><label>Frase de boas-vindas</label><textarea name="texto" rows="2" maxlength="600">${esc(f.texto)}</textarea></div><div><label>Tipos de serviço (um por linha)</label><textarea name="tipos" rows="7">${esc(f.tipos.join('\n'))}</textarea></div><div><label>Como nos conheceu (um por linha)</label><textarea name="como" rows="7">${esc(f.como.join('\n'))}</textarea></div>${listaJ('Pedidos novos ficam com', 'quem', [['', 'o primeiro admin'], ...P.admins.map((a) => [a.id, a.nome])], f.quem)}</div><label class="marcar"><input type="checkbox" name="ligado"${f.ligado ? ' checked' : ''}> Formulário ligado (aceita pedidos)</label><p style="margin-top:12px"><button type="button" class="peq" data-ac="ppNovoLink">Trocar o link</button> <span class="dim men">O link antigo para de funcionar.</span></p>`, 'Salvar', async (form) => {
       const d = campos(form);
       const linhas = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
-      return !!(await fazer('form.salvar', { escritorio: d.escritorio, texto: d.texto, tipos: linhas(d.tipos), como: linhas(d.como), quem: d.quem, ligado: d.ligado }, 'Formulário salvo.'));
+      return !!(await fazer('form.salvar', { campos: Object.fromEntries([...form.querySelectorAll('[data-campo-form]')].map((s) => [s.dataset.campoForm, s.value])), escritorio: d.escritorio, texto: d.texto, tipos: linhas(d.tipos), como: linhas(d.como), quem: d.quem, ligado: d.ligado }, 'Formulário salvo.'));
     });
   }
 
@@ -272,7 +283,7 @@ window.FinanceiroPropostas = function (t) {
   function janelaPessoa(contrato, id) {
     const g = P.fichas[contrato].pessoas.find((x) => x.id === id);
     if (!g) return;
-    janela(`Corrigir ${g.nome}`, `<div class="campos">${listaJ('Cadastro de', 'papel', ['Cliente em contrato', 'Cônjuge', 'Filho(a)'].map((x) => [x, x]), g.papel)}${campoJ('Nome completo', 'nome', g.nome, 'maxlength="120"')}${campoJ('CPF', 'cpf', g.cpf, 'maxlength="14"')}${campoJ('RG', 'rg', g.rg, 'maxlength="25"')}${campoJ('CNPJ, se for empresa', 'cnpj', g.cnpj, 'maxlength="18"')}${campoJ('Nascimento', 'nasc', g.nasc, 'type="date"')}${campoJ('Telefone', 'fone', g.fone, 'maxlength="25"')}${campoJ('E-mail', 'email', g.email, 'maxlength="120"')}${campoJ('CEP', 'cep', g.cep, 'maxlength="9"')}${campoJ('Restrição alimentar', 'alim', g.alim, 'maxlength="200"')}${campoJ('Endereço residencial', 'end', g.end, 'maxlength="200"', true)}${campoJ('Endereço da obra', 'obra', g.obra, 'maxlength="200"', true)}</div>`, 'Salvar', async (f) => !!(await fazer('ficha.corrigir', { contrato, pessoa: id, ...campos(f) }, 'Cadastro corrigido.')));
+    janela(`Corrigir ${g.nome}`, `<div class="campos">${listaJ('Cadastro de', 'papel', ['Cliente em contrato', 'Cônjuge', 'Filho(a)'].map((x) => [x, x]), g.papel)}${campoJ('Nome completo', 'nome', g.nome, 'maxlength="120"')}${campoJ('CPF', 'cpf', g.cpf, 'maxlength="14" data-mascara="cpf"')}${campoJ('RG', 'rg', g.rg, 'maxlength="25"')}${campoJ('CNPJ, se for empresa', 'cnpj', g.cnpj, 'maxlength="18" data-mascara="cnpj"')}${campoJ('Nascimento', 'nasc', g.nasc, 'type="date"')}${campoJ('Telefone', 'fone', g.fone, FONE)}${campoJ('E-mail', 'email', g.email, 'maxlength="120"')}${campoJ('CEP', 'cep', g.cep, 'maxlength="9" data-mascara="cep"')}${campoJ('Restrição alimentar', 'alim', g.alim, 'maxlength="200"')}${campoJ('Endereço residencial', 'end', g.end, 'maxlength="200"', true)}${campoJ('Endereço da obra', 'obra', g.obra, 'maxlength="200"', true)}</div>`, 'Salvar', async (f) => !!(await fazer('ficha.corrigir', { contrato, pessoa: id, ...campos(f) }, 'Cadastro corrigido.')));
   }
 
   // ---------------------------------------------------------------- painel por ano
@@ -335,6 +346,11 @@ window.FinanceiroPropostas = function (t) {
   const gravarPendente = () => { clearTimeout(relogio); const el = pendente; pendente = null; if (el) salvarCampo(el); };
   document.addEventListener('change', (ev) => {
     const el = ev.target;
+    if (P && el.dataset.ppQuando) {
+      deQuando = el.dataset.ppQuando === 'ano' ? el.value : deQuando.slice(0, 4) + (el.value ? '-' + el.value : '');
+      desenhar();
+      return;
+    }
     if (!P || !el.closest('#gaveta')) return;
     if (el.dataset.pp) {
       // data digitada pelo teclado muda a cada número: grava quando a pessoa para ou sai do campo
@@ -412,13 +428,14 @@ window.FinanceiroPropostas = function (t) {
     tela, acoes, caixaDoCliente, desenharGaveta, sair,
     // o contrato (contrato.js) lê a ficha do cliente e grava o que for corrigido ao conferir
     pronto: () => !!P,
+    doContrato: (id) => { const p = P && P.propostas.find((x) => x.contrato === id); return p ? p.id : ''; },
     ficha: (id) => (P && Object.prototype.hasOwnProperty.call(P.fichas, id) ? P.fichas[id] : null),
     carregar: () => carregar(),
     corrigirFicha: (contrato, pessoa, dados) => fazer('ficha.corrigir', { contrato, pessoa, ...dados }),
     esquecer: () => { P = null; },
     // voltou para a tela: busca de novo, sem passar por cima do que está sendo digitado
     atualizar: () => { if (P && !pendente && !emVoo.size && !$('#gaveta').contains(document.activeElement)) carregar(); },
-    abrir: (id) => { vista = 'lista'; if (P) { if (proposta(id)) { aberta = id; marcarLida(id); desenhar(); } else { irAte = id; carregar(); } } else irAte = id; },
+    abrir: (id) => { vista = 'lista'; deQuando = ''; if (P) { if (proposta(id)) { aberta = id; marcarLida(id); desenhar(); } else { irAte = id; carregar(); } } else irAte = id; },
     aberta: () => !!aberta,
     fechar: () => { gravarPendente(); aberta = ''; desenhar(); },
     pendente: temRascunho

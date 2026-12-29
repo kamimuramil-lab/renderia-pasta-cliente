@@ -36,6 +36,7 @@ const projetosCopias = require('./lib/projetos-copias');
 const projetosModelo = require('./lib/projetos-modelo');
 const financeiroLib = require('./lib/financeiro');
 const propostasLib = require('./lib/propostas');
+const historicoLib = require('./lib/historico-financeiro');
 const backup = require('./lib/backup');
 const atividades = require('./lib/atividades');
 
@@ -533,7 +534,7 @@ function soComFinanceiro(req, res, next) {
 // notinhas e comprovantes só saem com endereço assinado e temporário, e só os desta conta
 async function comEnderecosDoFinanceiro(r, conta) {
   const minha = financeiroLib.chaveDoAnexo(conta), urls = {};
-  const lista = r.meus ? r.meus : [...r.dados.lancamentos, ...r.dados.pagamentos, ...r.dados.reembolsos];
+  const lista = r.meus ? r.meus : [...r.dados.lancamentos, ...r.dados.semPrevisao, ...r.dados.pagamentos, ...r.dados.reembolsos];
   for (const x of lista) if (x.anexo && minha.test(x.anexo)) urls[x.anexo] = await storage.urlTemporaria(x.anexo);
   for (const c of (r.dados && r.dados.contratos) || []) if (c.assinado && minha.test(c.assinado.k)) urls[c.assinado.k] = await storage.urlTemporaria(c.assinado.k);
   return { ...r, urls };
@@ -562,9 +563,14 @@ async function receberAnexoDoFinanceiro(req, res) {
     res.json({ ok: true, k: a.chave });
   } catch (e) { erroDoFinanceiro(res, e); }
 }
-app.get('/api/app/financeiro-acesso', exigirSessaoArquiteto, (req, res) => res.json({ ok: true, acesso: temFinanceiro(req) ? 'sim' : 'nao' }));
+app.get('/api/app/financeiro-acesso', exigirSessaoArquiteto, (req, res) => res.json({ ok: true, acesso: temFinanceiro(req) ? 'sim' : 'nao', contratoDoProjeto: true }));
 app.get('/api/app/financeiro', exigirSessaoArquiteto, soComFinanceiro, rotaFinanceiro((req, base) => financeiroLib.ver(...base)));
-app.post('/api/app/financeiro', exigirSessaoArquiteto, soComFinanceiro, rotaFinanceiro((req, base) => {
+app.post('/api/app/financeiro', exigirSessaoArquiteto, soComFinanceiro, (req, res, next) => {
+  // conferir e comparar o histórico de outro sistema só respondem contas: não devolvem a tela inteira
+  if (!['historico.conferir', 'historico.comparar'].includes((req.body || {}).op)) return next();
+  try { return res.set('Cache-Control', 'no-store').json({ ok: true, ...historicoLib.mudar(CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req), req.body) }); } catch (e) { return erroDoFinanceiro(res, e); }
+}, rotaFinanceiro((req, base) => {
+  if (historicoLib.OPS.includes((req.body || {}).op)) return historicoLib.mudar(...base, req.body);
   const r = financeiroLib.mudar(...base, req.body || {});
   // contrato excluído: a ficha do cliente vai junto, com os documentos
   if ((req.body || {}).op === 'contrato.excluir') {
@@ -2094,6 +2100,13 @@ app.get('/api/dashboard/:linkDash/projetos', exigirSessaoDashboard, rotaDash(asy
   let espaco = null;
   try { espaco = await resumoDoEspaco(req.licencaConta); } catch (e) { /* a lista vale mais que a barra */ }
   return { projetos, iconeUrl, catalogo: dashLib.catalogoDaConta(CAMINHO_DADOS, req.licencaConta), espaco };
+}));
+// Aba "Prazos": em que etapa está cada projeto, com quem, e o que está atrasado. Só nas contas com as Tarefas ligadas.
+app.get('/api/dashboard/:linkDash/prazos', exigirSessaoDashboard, rotaDash(async (req) => {
+  const contas = contasComProjetos();
+  let liga = contas.includes(String(req.licencaConta).toLowerCase());
+  if (!liga && contas.includes('*')) { const r = (await recursosDono.obterEstado(req.licencaConta, null, true)).recursos; liga = r === null || !!(r && r.obra); }
+  return liga ? { ligado: true, ...projetosLib.prazos(CAMINHO_DADOS, req.licencaConta) } : { ligado: false, projetos: [] };
 }));
 // Listas da conta (arquitetos, tipos, situações): cadastrar um nome novo / remover um que ninguém usa. Valem pra todos os projetos.
 app.post('/api/dashboard/:linkDash/catalogo', exigirSessaoDashboard, rotaDash((req) => dashLib.adicionarAoCatalogo(CAMINHO_DADOS, req.licencaConta, (req.body || {}).lista, (req.body || {}).nome, { reviver: true }))); // aqui é sempre a pessoa digitando

@@ -132,6 +132,7 @@
     montarFiltros();
     restaurarFiltros();
     desenhar();
+    buscarPrazos();
   }
 
   // "Tipo de tag" da conta (dez/2026): o nome que o escritório dá à lista de pessoas (Arquiteto, Responsável...). Vazio = Arquiteto.
@@ -217,13 +218,24 @@
   }
 
   // Abas "Projetos" e "Arquivados" (arquivar é no programa). Sem nenhum arquivado, as abas nem aparecem.
-  let vendoArquivados = false;
-  $('dashAbas').addEventListener('click', (e) => { const b = e.target.closest('[data-arq]'); if (!b) return; vendoArquivados = b.dataset.arq === '1'; desenhar(); });
+  // "Prazos" (contas com as Tarefas ligadas): buscado à parte, para não atrasar a lista de projetos.
+  let vendoArquivados = false, vendoPrazos = false, temPrazos = false;
+  const prazos = window.DashPrazos({ esc, semAcento, caixa: $('dashPrazos'), abrirProjeto: (id) => abrirProjeto(id), temPasta: (id) => projetos.some((p) => p.projetoId === id) });
+  async function buscarPrazos() {
+    try {
+      const r = await chamar(`/api/dashboard/${LINK}/prazos`);
+      temPrazos = r.ligado && r.projetos.length > 0;
+      if (temPrazos) prazos.receber(r);
+      desenhar();
+    } catch (e) { /* fica o que já estava na tela */ }
+  }
+  $('dashAbas').addEventListener('click', (e) => { const b = e.target.closest('[data-arq]'); if (!b) return; vendoPrazos = b.dataset.arq === 'prazos'; vendoArquivados = b.dataset.arq === '1'; desenhar(); });
   function desenharAbas() {
     const n = projetos.filter((p) => p.arquivado).length;
     if (!n) vendoArquivados = false;
-    $('dashAbas').style.display = n ? '' : 'none';
-    $('dashAbas').innerHTML = [['0', 'Projetos', projetos.length - n], ['1', 'Arquivados', n]].map(([v, nome, q]) => `<button type="button" data-arq="${v}" aria-pressed="${(v === '1') === vendoArquivados}">${nome} <b>${q}</b></button>`).join('');
+    if (!temPrazos) vendoPrazos = false;
+    $('dashAbas').style.display = n || temPrazos ? '' : 'none';
+    $('dashAbas').innerHTML = [['0', 'Projetos', projetos.length - n], ...(temPrazos ? [['prazos', 'Prazos', prazos.quantos() ? `${prazos.quantos()} atrasado${prazos.quantos() > 1 ? 's' : ''}` : '']] : []), ...(n ? [['1', 'Arquivados', n]] : [])].map(([v, nome, q]) => `<button type="button" data-arq="${v}" aria-pressed="${v === (vendoPrazos ? 'prazos' : vendoArquivados ? '1' : '0')}">${nome}${q === '' ? '' : ` <b>${q}</b>`}</button>`).join('');
   }
 
   function desenhar() {
@@ -231,6 +243,9 @@
     const filtrando = !!(f.busca || f.arquiteto || f.tipo || f.situacao);
     $('btnLimparFiltros').style.display = filtrando ? 'inline-flex' : 'none';
     desenharAbas();
+    ['dashFiltros', 'dashResumo', 'dashLista'].forEach((id) => { $(id).hidden = vendoPrazos; });
+    $('dashPrazos').style.display = vendoPrazos ? '' : 'none';
+    if (vendoPrazos) { prazos.desenhar(); return; }
     const daAba = projetos.filter((p) => !!p.arquivado === vendoArquivados);
     const lista = daAba.filter((p) => passaNoFiltro(p, f));
     $('dashResumo').textContent = projetos.length ? `${lista.length} de ${daAba.length} ${daAba.length === 1 ? 'projeto' : 'projetos'}` : '';

@@ -87,7 +87,7 @@
         <div class="botoes"><button data-reemb="voltar">Cancelar</button><button class="pri" data-reemb="enviar">Enviar</button></div>`;
     } else {
       const linhas = meus.meus.map((r) => `<div class="reemb-linha">${anexo(r)}<div class="reemb-texto"><b>${esc(r.tipo)}</b> · ${reais(r.valor)}<br><span class="dim">${esc(r.desc)} · ${dia(r.data)}${r.proj ? ' · ' + esc(r.proj) : ''}</span>${r.sit === 'nao' ? `<br><span class="reemb-motivo">Motivo: ${esc(r.motivo)}</span>` : ''}</div>
-        <div class="reemb-lado">${situacao(r)}${r.sit === 'conferir' ? `<button class="peq" data-reemb="cancelar" data-id="${esc(r.id)}">${cancelar === r.id ? 'Confirmar cancelamento' : 'Cancelar o pedido'}</button>` : ''}</div></div>`).join('');
+        <div class="reemb-lado">${situacao(r)}${r.sit === 'conferir' || r.sit === 'nao' ? `<button class="peq" data-reemb="cancelar" data-id="${esc(r.id)}">${r.sit === 'nao' ? (cancelar === r.id ? 'Confirmar: apagar' : 'Apagar') : cancelar === r.id ? 'Confirmar cancelamento' : 'Cancelar o pedido'}</button>` : ''}</div></div>`).join('');
       corpo = `<div class="botoes" style="justify-content:flex-start"><button class="pri" data-reemb="novo">Pedir reembolso</button></div>
         <p class="dim">Depois de conferido, o valor sai junto com o pagamento do dia 1º do mês seguinte ao do gasto.</p>
         <p class="reemb-erro" id="reErro" role="alert"></p>${linhas || '<p class="dim">Você ainda não pediu nenhum reembolso.</p>'}`;

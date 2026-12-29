@@ -300,6 +300,7 @@ const avisoVale = (x, a) => !!x && !x.removida && !prontaDe(x) && (a.tipo === 'l
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     fixar: (hoje, quem) => { HOJE = deIso(hoje); QUEM = quem; },
+    etapaFeita, daEtapa, respsEtapa, ficouDeFora, naoProg, diaDeHoje: () => HOJE, deIso, contar,
     noProjeto, iso, vivas, respsDe, prazoDe, rodadaAberta, pausaAberta, qualGrupo, faltaPara, prontaDe, comecou, anteriores, presa, liberada, interessados, avisoVale
   };
 }

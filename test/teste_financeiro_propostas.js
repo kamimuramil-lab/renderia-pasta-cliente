@@ -136,7 +136,7 @@ async function pelaInternet() {
     const tokenA = (await ver(daA)).formulario.token, tokenB = (await ver(daB)).formulario.token;
     assert.ok(tokenA !== tokenB);
     const capa = await w.deve('GET', '/api/publico/pedido/' + tokenA);
-    assert.deepStrictEqual(Object.keys(capa).sort(), ['como', 'escritorio', 'logo', 'ok', 'texto', 'tipos']);
+    assert.deepStrictEqual(Object.keys(capa).sort(), ['campos', 'como', 'escritorio', 'logo', 'ok', 'texto', 'tipos']);
     const pagina = await w.api('GET', '/pedido/' + tokenA);
     assert.ok(pagina.status === 200 && pagina.texto.includes('formulario.js') && !pagina.texto.includes(tokenB));
     for (const ruim of ['0'.repeat(56), tokenA.slice(0, 55) + (tokenA[55] === '0' ? '1' : '0'), tokenB.slice(0, 24) + tokenA.slice(24)]) {
@@ -186,6 +186,22 @@ async function pelaInternet() {
     assert.strictEqual((await w.api('GET', '/api/publico/pedido/' + tokenA)).status, 404);
     assert.strictEqual((await w.api('GET', '/api/publico/pedido/' + trocado)).status, 200);
     ok('desligar e trocar o link valem na hora');
+
+    // o escritório escolhe o que o cliente preenche e o que é obrigatório
+    const pub = '/api/publico/pedido/' + trocado, quantas = (await ver(daA)).propostas.length;
+    assert.strictEqual((await fazer(daA, 'form.salvar', { campos: { fone: 'sim', email: 'nao' } })).status, 400, 'sem telefone nem e-mail obrigatório não dá para responder');
+    assert.strictEqual((await fazer(daA, 'form.salvar', { campos: { nome: 'nao', email: 'nao', tipo: 'nao', invest: 'sim', porque: 'ob', arquivos: 'ob', inventado: 'ob', quer: 'qualquer' } })).status, 200);
+    assert.deepStrictEqual((await w.deve('GET', pub)).campos, { email: 'nao', tipo: 'nao', invest: 'sim', porque: 'ob', arquivos: 'ob' });
+    let q = await w.api('POST', pub, { form: form({ ...PEDIDO, email: '', tipo: '', invest: '' }) });
+    assert.deepStrictEqual([q.status, Object.keys(JSON.parse(q.texto).erros).sort()], [400, ['arquivos', 'porque']]);
+    q = await w.api('POST', pub, { form: form({ ...PEDIDO, nome: '', email: '', tipo: '', invest: '', porque: 'indicação' }, [[FOTO, 'sala.jpg']]) });
+    assert.deepStrictEqual(Object.keys(JSON.parse(q.texto).erros), ['nome'], 'o nome é sempre obrigatório');
+    q = await w.api('POST', pub, { form: form({ ...PEDIDO, email: '', tipo: '', invest: '', porque: 'indicação' }, [[FOTO, 'sala.jpg']]) });
+    assert.strictEqual(q.status, 200, q.texto);
+    assert.strictEqual((await ver(daA)).propostas.length, quantas + 1);
+    assert.strictEqual((await fazer(daA, 'form.salvar', { texto: 'Oi' })).status, 200);
+    assert.strictEqual((await w.deve('GET', pub)).campos.email, 'nao', 'programa antigo, que não manda os campos, não apaga a escolha');
+    ok('o escritório escolhe os campos do formulário e quais são obrigatórios');
 
     const antesDeExcluir = (await ver(daA)).fichas[A.contratoId];
     assert.strictEqual(antesDeExcluir.pessoas[0].cpf, '529.982.247-25');

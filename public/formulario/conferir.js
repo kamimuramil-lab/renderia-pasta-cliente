@@ -66,6 +66,11 @@
     { n: 'quer', t: 'Como podemos ajudar?', ob: 1, texto: 1, max: 2000 },
     { n: 'porque', t: 'Por que acredita que somos a escolha certa?', texto: 1, max: 2000 }
   ];
+  // O que o escritório escolheu mostrar no pedido (Propostas > Ajustar o formulário): { campo: 'nao' | 'sim' | 'ob' }. O que não
+  // estiver escolhido vale como na lista acima. O nome é sempre obrigatório.
+  const ARQUIVOS = { n: 'arquivos', t: 'Fotos, plantas ou referências' };
+  const situacaoDoCampo = (c, escolha) => (c.n === 'nome' ? 'ob' : (escolha && ['nao', 'sim', 'ob'].includes(escolha[c.n]) ? escolha[c.n] : c.ob ? 'ob' : 'sim'));
+  const camposDoPedido = (escolha) => PEDIDO.map((c) => ({ ...c, ob: situacaoDoCampo(c, escolha) === 'ob' ? 1 : 0, fora: situacaoDoCampo(c, escolha) === 'nao' }));
   const PAPEIS = ['Cliente em contrato', 'Cônjuge', 'Filho(a)'];
   // para filho(a) só o nome e o nascimento são obrigatórios
   const FICHA = [
@@ -83,14 +88,6 @@
     { n: 'alim', t: 'Alguma restrição alimentar?', max: 200 }
   ];
 
-  const molde = (n, m) => { let i = 0, s = ''; for (const c of m) { if (i >= n.length) break; s += c === '0' ? n[i++] : c; } return s; };
-  const MASCARAS = {
-    fone(v) { if (/^\s*\+/.test(v)) return v; const n = soNum(v); return n.length > 11 ? v : molde(n, n.length > 10 ? '(00) 00000-0000' : '(00) 0000-0000'); },
-    cpf: (v) => molde(soNum(v).slice(0, 11), '000.000.000-00'),
-    cep: (v) => molde(soNum(v).slice(0, 8), '00000-000'),
-    cnpj: (v) => molde(String(v).toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 14), '00.000.000/0000-00')
-  };
-
   // confere UM campo; `listas` = as opções que valem para os campos de escolha
   function conferirCampo(c, valor, { hoje, listas = {}, filho = false } = {}) {
     const v = String(valor === undefined || valor === null ? '' : valor).trim();
@@ -107,6 +104,6 @@
     return erros;
   }
 
-  const api = { REGRAS, PEDIDO, FICHA, PAPEIS, MASCARAS, conferir, conferirCampo, cpfOk, cnpjOk, soNum };
+  const api = { REGRAS, PEDIDO, ARQUIVOS, situacaoDoCampo, camposDoPedido, FICHA, PAPEIS, conferir, conferirCampo, cpfOk, cnpjOk, soNum };
   if (typeof module === 'object' && module.exports) module.exports = api; else raiz.Conferir = api;
 })(typeof window === 'object' ? window : this);

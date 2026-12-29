@@ -14,6 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@800;900&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="assets/js/entrando.js"></script>
 <link rel="stylesheet" href="assets/css/style.css">
+<link rel="stylesheet" href="assets/css/dashboard-prazos.css">
 </head>
 <body class="visual-novo">
 
@@ -44,7 +45,7 @@
   </div>
 
   <div class="dash-wrap">
-    <div class="dash-abas" id="dashAbas" role="group" aria-label="Projetos ou arquivados" style="display:none;"></div>
+    <div class="dash-abas" id="dashAbas" role="group" aria-label="Projetos, prazos ou arquivados" style="display:none;"></div>
     <div class="dash-filtros" id="dashFiltros">
       <input type="search" id="fBusca" placeholder="Buscar pelo nome do projeto..." aria-label="Buscar pelo nome do projeto" autocomplete="off">
       <label class="dash-filtro"><span id="rotFiltroTag">Arquiteto</span><select id="fArquiteto"></select></label>
@@ -56,6 +57,7 @@
     <div class="dash-espaco" id="dashEspaco" style="display:none;"></div>
     <div class="dash-resumo" id="dashResumo"></div>
     <div id="dashLista"></div>
+    <div id="dashPrazos" style="display:none;"></div>
   </div>
 </div>
 
@@ -91,6 +93,7 @@
 <script src="assets/js/icones.js"></script>
 <script src="assets/js/dialogo-app.js"></script>
 <script src="assets/js/paginas-projeto.js"></script>
+<script src="assets/js/dashboard-prazos.js"></script>
 <script src="assets/js/dashboard.js"></script>
 </body>
 </html>

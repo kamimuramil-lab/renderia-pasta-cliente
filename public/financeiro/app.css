@@ -41,6 +41,8 @@ tr.clica{cursor:pointer}tr.clica:hover td{background:var(--el2)}
 .selo.ok{color:var(--ok);border-color:currentColor}.selo.ruim{color:var(--perigo);border-color:currentColor}
 .grupo{padding:12px 0 6px;font-weight:600}
 .alerta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border:1px solid var(--amarelo);background:var(--el);border-radius:10px;padding:9px 14px;margin-bottom:12px}
+.alerta.calmo{border-color:var(--bd)}
+.sem-prev{table-layout:fixed;min-width:680px}
 .alerta>div{flex:1;min-width:200px}
 .nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:12px}
 .num{background:var(--el);border:1px solid var(--bd);border-radius:12px;padding:12px 16px}
@@ -63,6 +65,7 @@ tr.clica{cursor:pointer}tr.clica:hover td{background:var(--el2)}
 .jan p{margin-bottom:12px}
 .campos{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}
 .campos .tudo{grid-column:1/-1}
+.marcar[hidden]{display:none!important}
 .marcar{display:flex;gap:8px;align-items:center;color:var(--tx);font-size:14px;margin:4px 0}
 .pe{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px}
 .erro{color:var(--perigo);font-size:13px;margin:6px 0}
@@ -220,3 +223,15 @@ details.num2 .rola{overflow-x:auto;margin-top:8px}
 .servicos{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px}
 .servicos .ck{display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:400;cursor:pointer}
 .servicos [data-outro]{max-width:200px}
+.botao-arquivo{display:inline-block;cursor:pointer;background:var(--el2);border:1px solid var(--bd);border-radius:8px;padding:4px 10px;margin:0;width:auto;color:var(--tx)}
+.botao-arquivo:hover{border-color:var(--ac)}
+
+/* parcelas de uma série e filtros por data */
+tr.esta td{background:var(--el2)}
+.filtro-data{margin-bottom:10px}
+.lin label select{margin-left:6px;width:auto}.filtro-data select{width:auto}
+.filtro-data label,.cab .lin label{margin-bottom:0}.filtro-data select,.lin label select{font-size:14px;padding:7px 10px}
+#janela .tab th+th,#janela .tab td+td{padding-left:16px}
+/* Ajustar o formulário: um campo por linha, com o que o cliente vê */
+#janela h3{font-size:14px;font-weight:600;margin:4px 0 8px}
+.campos-form{margin-bottom:18px}.campos-form td{padding:5px 0}.campos-form label{margin:0;color:var(--tx);font-size:14px}.campos-form td+td{width:250px;padding-left:12px}.campos-form select{width:100%}

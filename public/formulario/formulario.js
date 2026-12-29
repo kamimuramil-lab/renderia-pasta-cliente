@@ -8,21 +8,22 @@
   const partes = window.location.pathname.split('/').filter(Boolean);
   const tipo = partes[0] === 'ficha' ? 'ficha' : 'pedido';
   const rota = `/api/publico/${tipo}/${encodeURIComponent(partes[1] || '')}`;
-  const CAMPOS = tipo === 'ficha' ? C.FICHA : C.PEDIDO;
+  let CAMPOS = tipo === 'ficha' ? C.FICHA : C.PEDIDO, arquivos = 'sim'; // no pedido, o escritório escolhe os campos (abrir())
   const MAX_ARQUIVOS = tipo === 'ficha' ? 3 : 5;
   const hoje = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
+  let logoClaro = false; // logo claro e transparente some no papel branco: ganha uma faixa escura
   let capa = null, listas = {}, enviando = false, mexeu = false;
   let jaTemos = new Set(); // 2º cadastro: o que o cliente já respondeu no 1º (só os nomes dos campos; o valor fica no servidor)
   const NOMES = { nome: 'nome', fone: 'telefone', email: 'e-mail', obra: 'endereço da obra', nasc: 'data de nascimento' };
 
-  const folha = (dentro) => `<div class="folha">${capa && capa.logo ? `<img class="logo" src="${esc(capa.logo)}" alt="${esc(capa.escritorio || '')}">` : ''}${capa && capa.escritorio ? `<div class="escritorio">${esc(capa.escritorio)}</div>` : ''}${dentro}</div>`;
+  const folha = (dentro) => `<div class="folha">${capa && capa.logo ? `<div class="logo${logoClaro ? ' claro' : ''}"><img src="${esc(capa.logo)}" alt="${esc(capa.escritorio || '')}"></div>` : ''}${capa && capa.escritorio ? `<div class="escritorio">${esc(capa.escritorio)}</div>` : ''}${dentro}</div>`;
   const recado = (titulo, texto, botao) => { pagina.innerHTML = folha(`<h1>${esc(titulo)}</h1><p>${esc(texto)}</p>${botao || ''}`); window.scrollTo(0, 0); };
 
   function campo(c, valor) {
     const id = 'f-' + c.n;
     const comum = `id="${id}" name="${c.n}"${c.ob ? ' aria-required="true"' : ''}`;
-    const extra = `${c.auto ? ` autocomplete="${c.auto}"` : ''}${c.modo ? ` inputmode="${c.modo}"` : ''}`;
+    const extra = `${c.mascara ? ` data-mascara="${c.mascara}"` : ''}${c.auto ? ` autocomplete="${c.auto}"` : ''}${c.modo ? ` inputmode="${c.modo}"` : ''}`;
     const v = esc(valor || '');
     const controle = c.lista
       ? `<select ${comum}><option value="">escolher</option>${(listas[c.lista] || []).map((o) => `<option${o === valor ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
@@ -42,7 +43,7 @@
     const dicaArquivo = ficha ? 'RG e CPF, ou CNH. Empresa: cartão do CNPJ. Foto ou PDF, até 3 arquivos.' : 'Fotos ou PDF, até 5 arquivos de 10 MB.';
     pagina.innerHTML = folha(`<h1>${titulo}</h1>${texto ? `<p>${esc(texto)}</p>` : ''}${aviso ? `<p class="aviso" role="status">${esc(aviso)}</p>` : ''}
       <form novalidate>${CAMPOS.map((c) => campo(c, iniciais[c.n])).join('')}
-        <div class="campo" data-campo="arquivos"><label for="f-arq">${rotuloArquivo} <span class="opc">(se quiser)</span></label><input id="f-arq" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple><div class="dica">${dicaArquivo}</div><div class="arquivos" id="lista-arq"></div><div class="erro" id="e-arquivos" hidden></div></div>
+        <div class="campo" data-campo="arquivos"${arquivos === 'nao' ? ' hidden' : ''}><label for="f-arq">${rotuloArquivo}${arquivos === 'ob' ? '' : ' <span class="opc">(se quiser)</span>'}</label><input id="f-arq" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple><div class="dica">${dicaArquivo}</div><div class="arquivos" id="lista-arq"></div><div class="erro" id="e-arquivos" hidden></div></div>
         ${ficha ? '<p class="aviso" id="ja-temos" role="status" hidden></p>' : ''}
         <div class="pote" aria-hidden="true"><label>Não preencha</label><input name="site" tabindex="-1" autocomplete="off"></div>
         <div class="erro" id="e-geral" role="alert" hidden></div>
@@ -112,9 +113,10 @@
     erroGeral.hidden = true;
     const ruins = CAMPOS.filter((c) => !escondido(c) && !conferirUm(c));
     const escolhidos = [...form.querySelector('#f-arq').files];
-    mostrarErro('arquivos', escolhidos.length > MAX_ARQUIVOS ? `São no máximo ${MAX_ARQUIVOS} arquivos.` : '');
+    const faltaArquivo = arquivos === 'ob' && !escolhidos.length;
+    mostrarErro('arquivos', faltaArquivo ? 'Envie pelo menos um arquivo.' : escolhidos.length > MAX_ARQUIVOS ? `São no máximo ${MAX_ARQUIVOS} arquivos.` : '');
     if (ruins.length) { const el = form.querySelector(`[name="${ruins[0].n}"]`); el.focus(); el.scrollIntoView({ block: 'center' }); return; }
-    if (escolhidos.length > MAX_ARQUIVOS) { form.querySelector('#f-arq').focus(); return; }
+    if (faltaArquivo || escolhidos.length > MAX_ARQUIVOS) { form.querySelector('#f-arq').focus(); return; }
     const botoes = [...form.querySelectorAll('button')];
     botoes.forEach((b) => { b.disabled = true; });
     const corpo = new FormData();
@@ -159,7 +161,6 @@
     mexeu = true;
     const el = ev.target, c = CAMPOS.find((x) => x.n === el.name);
     if (!c) return;
-    if (c.mascara && el.selectionStart === el.value.length) el.value = C.MASCARAS[c.mascara](el.value);
     if (el.hasAttribute('aria-invalid')) conferirUm(c); // corrigindo: o aviso some assim que ficar certo
   });
   pagina.addEventListener('change', (ev) => {
@@ -176,6 +177,26 @@
   });
   window.addEventListener('beforeunload', (ev) => { if (mexeu) { ev.preventDefault(); ev.returnValue = ''; } });
 
+  // o logo é claro e sem fundo? (média da luz só dos pontos que aparecem). Qualquer falha = deixa como está
+  function verLogo(url) {
+    return new Promise((pronto) => {
+      const img = new Image(), fim = (v) => { clearTimeout(limite); pronto(v); }, limite = setTimeout(() => pronto(false), 4000);
+      img.onerror = () => fim(false);
+      img.onload = () => {
+        try {
+          const f = Math.min(1, 160 / Math.max(img.naturalWidth, img.naturalHeight)), t = document.createElement('canvas');
+          t.width = Math.max(1, Math.round(img.naturalWidth * f)); t.height = Math.max(1, Math.round(img.naturalHeight * f));
+          const g = t.getContext('2d'); g.drawImage(img, 0, 0, t.width, t.height);
+          const p = g.getImageData(0, 0, t.width, t.height).data;
+          let luz = 0, cheio = 0, vazio = 0;
+          for (let i = 0; i < p.length; i += 4) { if (p[i + 3] < 40) { vazio++; continue; } luz += p[i] * 0.299 + p[i + 1] * 0.587 + p[i + 2] * 0.114; cheio++; }
+          fim(cheio > 0 && vazio > (cheio + vazio) * 0.05 && luz / cheio > 170);
+        } catch (e) { fim(false); }
+      };
+      img.src = url;
+    });
+  }
+
   async function abrir() {
     let r = null, j = {};
     try { r = await fetch(rota, { cache: 'no-store' }); j = await r.json(); } catch (e) { /* abaixo */ }
@@ -187,6 +208,8 @@
     capa = j;
     listas = tipo === 'ficha' ? { papeis: capa.papeis } : { tipos: capa.tipos, como: capa.como };
     jaTemos = new Set(Array.isArray(capa.jaTemos) ? capa.jaTemos : []);
+    if (tipo === 'pedido') { CAMPOS = C.camposDoPedido(capa.campos).filter((c) => !c.fora); arquivos = C.situacaoDoCampo(C.ARQUIVOS, capa.campos); }
+    if (capa.logo) logoClaro = await verLogo(capa.logo);
     if (capa.escritorio) document.title = capa.escritorio;
     formulario({}, tipo === 'ficha' && capa.enviados ? 'Já recebemos um cadastro por este link. Preencha aqui só quem ainda falta.' : '');
   }

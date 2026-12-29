@@ -145,16 +145,41 @@
   }
 
   // Saldo de cada conta: o que ela tinha no começo do dia `desde` mais tudo que foi pago dali em diante, até `hoje`.
+  // Ao fechar um ano a conta recomeça com o que tem no banco; `antes` guarda os começos anteriores, para o saldo de um dia passado.
+  const comecoDaConta = (c, dia) => [c, ...(c.antes || []).slice().reverse()].find((x) => x.desde <= dia) || (c.antes && c.antes[0]) || c;
+  const primeiroDia = (c) => (c.antes && c.antes.length ? c.antes[0].desde : c.desde);
   function saldos(doc, hoje) {
-    const s = Object.fromEntries((doc.contas || []).map((c) => [c.id, c.saldo]));
-    const desde = Object.fromEntries((doc.contas || []).map((c) => [c.id, c.desde]));
-    const poe = (conta, dia, valor) => { if (conta in s && dia >= desde[conta]) s[conta] += valor; };
+    const comeco = Object.fromEntries((doc.contas || []).map((c) => [c.id, comecoDaConta(c, hoje)]));
+    const s = Object.fromEntries(Object.entries(comeco).map(([id, x]) => [id, x.saldo]));
+    const poe = (conta, dia, valor) => { if (conta in s && dia >= comeco[conta].desde) s[conta] += valor; };
     for (const x of lancamentos(doc, hoje.slice(0, 7))) {
       if (!x.pagoEm || x.pagoEm > hoje) continue;
       poe(x.conta, x.pagoEm, x.tipo === 'E' ? x.valor : -x.valor);
       if (x.tipo === 'T') poe(x.destino, x.pagoEm, x.valor);
     }
     return s;
+  }
+
+  // As parcelas de que este lançamento faz parte, em ordem: as do contrato, as lançadas juntas (`grupo`) ou, no que veio de outro
+  // sistema, as de mesmo nome com "(3/12)" no fim (a mais próxima do mês esperado: a mesma conta pode se repetir todo ano).
+  const PARCELADO = /^(.*?)\s*\((\d{1,3})\/(\d{1,3})\)\s*$/;
+  function parcelasDe(x, lista) {
+    if (!x || x.origem === 'comissao' || x.origem === 'fixo' || x.tipo === 'T') return [];
+    const ordem = (l) => l.sort((a, b) => a.np - b.np || a.venc.localeCompare(b.venc));
+    if (x.contrato && x.origem === 'parcela') return ordem(lista.filter((y) => y.origem === 'parcela' && y.contrato === x.contrato));
+    if (x.grupo) return ordem(lista.filter((y) => y.grupo === x.grupo));
+    const m = PARCELADO.exec(x.desc || '');
+    if (!m || Number(m[3]) < 2) return [];
+    const nome = m[1].trim().toLowerCase(), eu = Number(m[2]), melhor = new Map();
+    const longe = (y, np) => Math.abs((Date.parse(y.venc) - Date.parse(noMes(mesMais(x.venc.slice(0, 7), np - eu), Number(x.venc.slice(8))))) / 86400000);
+    for (const y of lista) {
+      const k = y.origem === 'avulso' && !y.grupo && y.tipo === x.tipo && (y.proj || '') === (x.proj || '') ? PARCELADO.exec(y.desc || '') : null;
+      if (!k || k[3] !== m[3] || k[1].trim().toLowerCase() !== nome) continue;
+      const np = Number(k[2]), d = y.id === x.id ? -1 : longe(y, np);
+      if (np === eu && y.id !== x.id) continue;
+      if (d <= 183 && (!melhor.has(np) || d < melhor.get(np).d)) melhor.set(np, { d, y: { ...y, np, nParcelas: Number(m[3]) } });
+    }
+    return melhor.size > 1 ? ordem([...melhor.values()].map((v) => v.y)) : [];
   }
 
   // ---------------------------------------------------------------- saúde da empresa (só leitura dos lançamentos)
@@ -248,8 +273,8 @@
     // meses inteiros já passados em que o sistema tinha movimento (no máximo n)
     const completos = (n) => Array.from({ length: n }, (_, i) => mesMais(m0, i - n)).filter((m) => inicio && m >= inicio);
     const contas = doc.contas || [];
-    const desde = contas.map((c) => c.desde).sort()[0] || '';
-    const saldoEm = (dia) => soma(Object.values(saldos({ ...doc, contas: contas.filter((c) => c.desde <= dia) }, dia)), (v) => v);
+    const desde = contas.map(primeiroDia).sort()[0] || '';
+    const saldoEm = (dia) => soma(Object.values(saldos({ ...doc, contas: contas.filter((c) => primeiroDia(c) <= dia) }, dia)), (v) => v);
     const emContas = contas.length ? saldoEm(hoje) : null;
     const historico = Array.from({ length: 12 }, (_, i) => {
       const mes = mesMais(m0, i - 11), dia = mes === m0 ? hoje : noMes(mes, 31);
@@ -297,6 +322,6 @@
     return base && pc ? `${base} (${pc})` : base || (pc ? `(${pc})` : '');
   };
 
-  const fora = { SERVICOS, partesDoTipo, montarTipo, RETIRADA, EMPRESTIMO, emprestimos, semAssinatura, mesesDoAno, caixaMeses, somaMeses, previsto, comissoesPrevistas, vencendo, DIAS_DE_AVISO, saude, mesMais, noMes, ultimoDia, soma, parte, parcelar, saiuAte, quemNaFase, comissoes, aPagar, pagasNoMes, CATEGORIAS, TIPOS_DE_REEMBOLSO, chaveDaNota, valorDoFixo, lancamentos, saldos };
+  const fora = { parcelasDe, SERVICOS, partesDoTipo, montarTipo, RETIRADA, EMPRESTIMO, emprestimos, semAssinatura, mesesDoAno, caixaMeses, somaMeses, previsto, comissoesPrevistas, vencendo, DIAS_DE_AVISO, saude, mesMais, noMes, ultimoDia, soma, parte, parcelar, saiuAte, quemNaFase, comissoes, aPagar, pagasNoMes, CATEGORIAS, TIPOS_DE_REEMBOLSO, chaveDaNota, valorDoFixo, lancamentos, saldos };
   if (typeof module === 'object' && module.exports) module.exports = fora; else raiz.FinanceiroCalculo = fora;
 }(typeof window === 'object' ? window : globalThis));

@@ -196,6 +196,22 @@ function reembolsos() {
   assert(!financeiro.chavesDaConta(m.caminho, 'escritorio').includes(foto2));
   ok('o admin lança pela pessoa, e cancelar o pedido apaga a notinha');
 
+  // recusado: quem pediu apaga da lista. Aprovado e não pago: só o admin exclui. Pago: ninguém
+  const foto3 = anexo(B.tokens), foto4 = anexo(B.tokens), novo = (x) => pedir(B, 'reembolso.pedir', { ...pedido, anexo: x }).meus.find((y) => y.sit === 'conferir').id;
+  const n3 = novo(foto3);
+  fazer('reembolso.recusar', { id: n3, motivo: 'teste' });
+  recusa(() => pedir(A, 'reembolso.cancelar', { id: n3 }), '', 404);
+  assert.deepStrictEqual(pedir(B, 'reembolso.cancelar', { id: n3 }).apagar, [foto3]);
+  const n4 = novo(foto4);
+  fazer('reembolso.conferir', { id: n4, ...pedido });
+  recusa(() => pedir(B, 'reembolso.cancelar', { id: n4 }), 'aprovado', 409);
+  recusa(() => pedir(B, 'reembolso.excluir', { id: n4 }), 'desconhecida');
+  r = fazer('reembolso.excluir', { id: n4 });
+  assert.deepStrictEqual(r.apagar, [foto4]);
+  assert.ok(!r.dados.reembolsos.some((x) => x.id === n3 || x.id === n4) && !calculo.comissoes(r.dados).some((x) => x.re === n4), 'some das contas e da lista');
+  recusa(() => fazer('reembolso.excluir', { id }), 'já foi pago', 409);
+  ok('recusado se apaga da lista; não pago o admin exclui; pago não some');
+
   // arquivo que não é foto nem PDF não entra; envio que ninguém usou some depois de um dia
   recusa(() => financeiro.prepararAnexo(m.caminho, 'escritorio', A.tokens, Buffer.from('<html><script>x</script></html>')), 'PDF');
   recusa(() => financeiro.prepararAnexo(m.caminho, 'escritorio', {}, FOTO), '', 401);
@@ -245,6 +261,12 @@ async function rotas() {
     assert.strictEqual(r.status, 404);
     r = await w.api('POST', '/api/app/financeiro', { ...daB, corpo: { op: 'reembolso.conferir', dados: { id, ...pedido } } });
     assert.strictEqual(r.status, 404);
+    assert.strictEqual((await w.api('POST', '/api/app/financeiro', { ...daB, corpo: { op: 'reembolso.excluir', dados: { id } } })).status, 404, 'outra conta não exclui');
+    r = await w.api('POST', '/api/app/financeiro', { ...daA, corpo: { op: 'semprev.criar', dados: { desc: 'Parado', cat: 'Consultoria', valor: 5000 } } });
+    assert.strictEqual(r.status, 200);
+    for (const [op, dados] of [['semprev.mudar', { valor: 1 }], ['semprev.datar', { data: '2026-01-05' }], ['semprev.excluir', {}]]) assert.strictEqual((await w.api('POST', '/api/app/financeiro', { ...daB, corpo: { op, dados: { id: r.json.semPrevisao, ...dados } } })).status, 404, op);
+    assert.ok([401, 403].includes((await w.api('POST', '/api/app/financeiro', { ...daBia, corpo: { op: 'semprev.excluir', dados: { id: r.json.semPrevisao } } })).status), 'só admin com a senha');
+    assert.strictEqual((await w.api('GET', '/api/app/financeiro', daA)).json.dados.semPrevisao.length, 1);
     r = await w.api('GET', '/api/app/financeiro', daA);
     assert.deepStrictEqual([r.json.dados.reembolsos.length, !!r.json.urls[chave]], [1, true]);
     r = await w.api('GET', '/api/app/financeiro', daB);
@@ -263,8 +285,81 @@ async function rotas() {
   } finally { n.fechar(); delete process.env.TESTE_FINANCEIRO_CONTAS; }
 }
 
+// A RECEBER SEM PREVISÃO: fora de tudo até ganhar data
+function semPrevisao() {
+  const m = mundoLocal(), { fazer } = m;
+  let r = fazer('conta.salvar', { nome: 'Um', saldo: 100000, desde: '2026-03-01' });
+  const c1 = r.dados.contas[0].id;
+  const contas = (x) => JSON.stringify([calculo.saldos(x.dados, '2026-12-31'), lista(x, '2027-12'), calculo.vencendo(x.dados, x.hoje, () => ''), calculo.saude(x.dados, x.hoje)]);
+  const antes = contas(r);
+  recusa(() => fazer('semprev.criar', { desc: 'X', cat: 'RT', valor: 100 }), 'RT');
+  recusa(() => fazer('semprev.criar', { desc: 'X', cat: calculo.EMPRESTIMO, valor: 100 }), 'empréstimo');
+  recusa(() => fazer('semprev.criar', { desc: 'X', cat: 'Custo fixo', valor: 100 }), 'categoria');
+  recusa(() => fazer('semprev.criar', { desc: 'X', cat: 'Consultoria', valor: 0 }), 'valor');
+  recusa(() => fazer('semprev.criar', { cat: 'Consultoria', valor: 100 }), 'Diga');
+  r = fazer('semprev.criar', { desc: 'Obra parada', cat: 'Acompanhamento', proj: 'CASA X', fav: 'Fulano', valor: 90000, obs: 'cliente viajou' });
+  const id = r.semPrevisao;
+  assert.strictEqual(contas(r), antes, 'não mexe em saldo, mês, aviso nem Saúde');
+  r = fazer('semprev.mudar', { id, valor: 100000, desc: 'Obra pausada', fav: '' });
+  assert.deepStrictEqual([r.dados.semPrevisao[0].valor, r.dados.semPrevisao[0].desc, r.dados.semPrevisao[0].fav, r.dados.semPrevisao[0].obs], [100000, 'Obra pausada', undefined, 'cliente viajou']);
+  ok('a receber sem previsão não entra em conta nenhuma');
+
+  recusa(() => fazer('semprev.datar', { id, data: '2026-03-20', pago: true, conta: c1 }), 'não chegou');
+  recusa(() => fazer('semprev.datar', { id, data: '', conta: c1 }), 'data');
+  recusa(() => fazer('semprev.datar', { id, data: '2026-03-09', pago: true }), 'conta');
+  recusa(() => fazer('semprev.datar', { id, data: '2026-03-09', pago: true, conta: c1, valor: 100001 }), 'maior');
+  // recebeu uma parte: o resto continua na lista
+  r = fazer('semprev.datar', { id, data: '2026-03-09', pago: true, conta: c1, valor: 30000 });
+  const parte = r.dados.lancamentos.find((x) => x.id === r.lancamento);
+  assert.deepStrictEqual([parte.valor, parte.pagoEm, parte.conta, parte.cat, parte.proj, r.dados.semPrevisao[0].valor, 'obs' in parte], [30000, '2026-03-09', c1, 'Acompanhamento', 'CASA X', 70000, false]);
+  assert.strictEqual(calculo.saldos(r.dados, r.hoje)[c1], 130000);
+  assert.strictEqual(r.dados.notas[parte.id][0].texto, 'cliente viajou');
+  // marcou a data do resto: vira um lançamento a vencer
+  r = fazer('semprev.datar', { id, data: '2026-04-15' });
+  assert.deepStrictEqual([r.lancamento, r.dados.semPrevisao.length], [id, 0]);
+  assert.deepStrictEqual(lista(r, '2026-04').filter((x) => x.id === id).map((x) => [x.valor, x.venc, x.pagoEm, x.origem]), [[70000, '2026-04-15', '', 'avulso']]);
+  assert.strictEqual(calculo.saldos(r.dados, r.hoje)[c1], 130000, 'com data mas sem receber, não muda o saldo');
+  // perdeu a data: volta para a lista, com as anotações
+  r = fazer('semprev.tirarData', { id });
+  assert.deepStrictEqual([r.dados.lancamentos.some((x) => x.id === id), r.dados.semPrevisao[0].valor, 'venc' in r.dados.semPrevisao[0], r.dados.notas[id].length], [false, 70000, false, 1]);
+  recusa(() => fazer('semprev.tirarData', { id: parte.id }), 'não recebida', 409);
+  r = fazer('lanc.criar', { tipo: 'S', desc: 'Luz', cat: 'Custo fixo', valor: 100, venc: '2026-03-10' });
+  recusa(() => fazer('semprev.tirarData', { id: r.lancamento }), 'entrada', 409);
+  r = fazer('lanc.criar', { tipo: 'E', desc: 'Emp', cat: calculo.EMPRESTIMO, fav: 'Beltrano', valor: 100, venc: '2026-03-10' });
+  recusa(() => fazer('semprev.tirarData', { id: r.lancamento }), 'empréstimo');
+  // projeto pausado: várias parcelas de uma vez, todas ou nenhuma
+  r = fazer('lanc.criar', { tipo: 'E', desc: 'Visitas', cat: 'Acompanhamento', valor: 40000, vezes: 4, venc: '2026-03-20' });
+  const serie = r.lancamentos;
+  recusa(() => fazer('semprev.tirarData', { ids: [...serie, parte.id] }), 'não recebida', 409);
+  recusa(() => fazer('semprev.tirarData', { ids: [] }), 'Nada');
+  assert.strictEqual(m.ver().dados.lancamentos.filter((x) => serie.includes(x.id)).length, 4, 'uma recusada: nenhuma sai');
+  r = fazer('semprev.tirarData', { ids: serie });
+  assert.deepStrictEqual([r.dados.lancamentos.some((x) => serie.includes(x.id)), r.dados.semPrevisao.filter((x) => serie.includes(x.id)).map((x) => [x.desc, x.np])], [false, [1, 2, 3, 4].map((n) => [`Visitas (${n}/4)`, n])]);
+  r = fazer('semprev.datar', { id: serie[1], data: '2026-05-20' });
+  assert.deepStrictEqual([r.dados.lancamentos.find((x) => x.id === serie[1]).np, r.dados.semPrevisao.length], [2, 4]);
+  for (const x of serie) if (x !== serie[1]) fazer('semprev.excluir', { id: x });
+  // com comprovante: vai e volta junto; excluir apaga o arquivo e as anotações
+  const k = m.anexo(m.adm);
+  r = fazer('lanc.criar', { tipo: 'E', desc: 'Com nota', cat: 'Consultoria', valor: 500, venc: '2026-03-25', anexo: k });
+  const comNota = r.lancamento;
+  r = fazer('semprev.tirarData', { id: comNota });
+  recusa(() => fazer('lanc.criar', { tipo: 'E', desc: 'Outro', cat: 'Consultoria', valor: 500, venc: '2026-03-25', anexo: k }), 'Anexe');
+  assert.deepStrictEqual(fazer('semprev.excluir', { id: comNota }).apagar, [k]);
+  r = fazer('semprev.excluir', { id });
+  assert.deepStrictEqual([r.dados.semPrevisao.length, r.dados.notas[id]], [0, undefined]);
+  recusa(() => fazer('semprev.excluir', { id }), 'não encontrado', 404);
+  ok('ganhou data ou recebeu (tudo ou parte): vira lançamento; perdeu a data: volta para a lista');
+
+  // arquivo gravado antes desta lista existir abre igual
+  const arq = path.join(m.DIR, 'financeiro', equipe.idConta('escritorio'), 'dados.json'), velho = JSON.parse(fs.readFileSync(arq, 'utf8'));
+  delete velho.semPrevisao; fs.writeFileSync(arq, JSON.stringify(velho));
+  assert.deepStrictEqual(m.ver().dados.semPrevisao, []);
+  ok('dados antigos, sem a lista, abrem igual');
+}
+
 (async () => {
   contasELancamentos();
+  semPrevisao();
   reembolsos();
   await rotas();
   console.log('\nLANÇAMENTOS E REEMBOLSOS: tudo certo.');

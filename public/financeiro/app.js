@@ -7,6 +7,9 @@
   const $ = (s, e = document) => e.querySelector(s);
   const esc = (t) => String(t === undefined || t === null ? '' : t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const NO_PROGRAMA = new URLSearchParams(window.location.search).get('app') === '1';
+  const comSinal = (s) => (String(s).trim().startsWith('-') ? -1 : 1) * lerValor(s);
+  const ABRE_PROJETO = new URLSearchParams(window.location.search).get('proj') === '1'; // programa que sabe abrir o projeto daqui
+  let anoContrato = '', doProjeto = null;
   let nomeDoPdf = '';
   const R = (c) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const D = (d) => (d ? d.split('-').reverse().join('/') : '');
@@ -102,7 +105,7 @@
   let aoConfirmar = null, mexeu = false;
   function janela(titulo, corpo, botao, fn, { perigo, larga } = {}) {
     aoConfirmar = fn; mexeu = false;
-    $('#janela').innerHTML = `<div class="veu"><div class="jan${larga ? ' larga' : ''}" role="dialog" aria-modal="true" aria-label="${esc(titulo)}"><h2>${esc(titulo)}</h2><form novalidate>${corpo}<p class="erro" role="alert"></p><div class="pe"><button type="button" data-ac="cancelar">Cancelar</button>${botao ? `<button type="submit" class="${perigo ? 'verm' : 'pri'}">${esc(botao)}</button>` : ''}</div></form></div></div>`;
+    $('#janela').innerHTML = `<div class="veu"><div class="jan${larga ? ' larga' : ''}" role="dialog" aria-modal="true" aria-label="${esc(titulo)}"><h2>${esc(titulo)}</h2><form novalidate>${corpo}<p class="erro" role="alert"></p><div class="pe"><button type="button" data-ac="cancelar">${botao ? 'Cancelar' : 'Fechar'}</button>${botao ? `<button type="submit" class="${perigo ? 'verm' : 'pri'}">${esc(botao)}</button>` : ''}</div></form></div></div>`;
     const foco = perigo ? $('#janela [data-ac="cancelar"]') : $('#janela input,#janela select') || $('#janela [data-ac="cancelar"]');
     if (foco) foco.focus();
   }
@@ -111,22 +114,39 @@
   const confirmar = (titulo, texto, botao, fn) => janela(titulo, `<p>${esc(texto)}</p>`, botao, fn, { perigo: true });
 
   // ---------------------------------------------------------------- contratos
+  // o ano em que o contrato começou: o do cadastro ou, se a 1ª parcela é de antes (contrato antigo lançado depois), o dela
+  const anoDoContrato = (c) => [c.criadoEm, ...c.parcelas.map((p) => p.venc)].filter(Boolean).sort()[0].slice(0, 4);
+  // veio do botão "Contrato" de um projeto do programa: acha pela ligação; sem ela, pelo nome
+  function contratosDoProjeto(p) {
+    const igual = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+    const ligados = dados().contratos.filter((c) => c.projeto && c.projeto.id === p.id);
+    return { ligados, parecidos: dados().contratos.filter((c) => !c.projeto && igual(c.proj, p.nome)) };
+  }
+  function telaDoProjeto(p) {
+    const { ligados, parecidos } = contratosDoProjeto(p), soltos = dados().contratos.filter((c) => !c.projeto).sort((a, b) => a.proj.localeCompare(b.proj, 'pt-BR'));
+    const nome = (c) => [c.proj, c.cliente, anoDoContrato(c)].filter(Boolean).join(' · ');
+    return `<div class="cab"><div class="lin"><button class="peq" data-ac="abrir" data-v="">‹ Contratos</button><h1>${esc(p.nome || 'Projeto')}</h1></div></div>
+      ${ligados.length ? `<div class="caixa"><h2>Contratos deste projeto</h2>${ligados.map((c) => `<p><button class="lk" data-ac="abrir" data-v="${esc(c.id)}">${esc(nome(c))}</button> <span class="dim n">${R(c.valor)}</span></p>`).join('')}</div>` : '<div class="caixa"><h2>Nenhum contrato ligado a este projeto</h2><p class="dim">Escolha abaixo qual é o contrato dele. É só uma vez: depois o botão "Contrato" do projeto abre direto.</p></div>'}
+      ${soltos.length ? `<div class="caixa"><h2>${ligados.length ? 'Ligar mais um contrato' : 'Qual é o contrato?'}</h2><div class="lin"><select id="contratoSolto" aria-label="Contrato">${opcoes([['', 'escolher'], ...soltos.map((c) => [c.id, nome(c)])], parecidos.length === 1 ? parecidos[0].id : '')}</select><button class="pri" data-ac="ligarContrato">Ligar a este projeto</button></div></div>` : ''}`;
+  }
   function telaContratos() {
     if (aberto && contrato(aberto)) return telaContrato(contrato(aberto));
     aberto = '';
-    const lista = dados().contratos;
+    if (doProjeto) return telaDoProjeto(doProjeto);
+    const todosContratos = dados().contratos, lista = todosContratos.filter((c) => !anoContrato || anoDoContrato(c) === anoContrato);
+    const anosTem = [...new Set([...todosContratos.map(anoDoContrato), ...(anoContrato ? [anoContrato] : [])])].sort().reverse();
     const linha = (c) => {
       const pagas = c.parcelas.filter((p) => p.pagoEm), prox = c.parcelas.filter((p) => !p.pagoEm).sort((a, b) => (a.venc < b.venc ? -1 : 1))[0];
       const falta = K.soma(c.parcelas.filter((p) => !p.pagoEm));
-      return `<tr class="clica" data-ac="abrir" data-v="${esc(c.id)}"><td><button class="lk" data-ac="abrir" data-v="${esc(c.id)}">${esc(c.proj)}</button> <span class="dim">${esc(c.cliente)}</span></td><td>${esc(c.tipo)}${CT.esperando(c, PP.ficha(c.id)) && PP.pronto() ? ` <span class="selo">${CT.esperando(c, PP.ficha(c.id))}</span>` : ''}</td><td><div class="lin" style="flex-wrap:nowrap"><div class="barra" style="flex:1"><i style="width:${Math.round(pagas.length / c.parcelas.length * 100)}%"></i></div><span class="n men">${pagas.length}/${c.parcelas.length}</span></div></td><td>${!prox ? '<span class="selo ok">tudo recebido</span>' : prox.venc < E.hoje ? `<span class="selo ruim">venceu ${D(prox.venc)}</span>` : `<span class="dim men">próxima ${D(prox.venc)}</span>`}</td><td class="d n">${R(c.valor)}</td><td class="d n dim">falta ${R(falta)}</td></tr>`;
+      return `<tr class="clica" data-ac="abrir" data-v="${esc(c.id)}"><td><button class="lk" data-ac="abrir" data-v="${esc(c.id)}">${esc(c.proj)}</button> <span class="dim">${esc(c.cliente)}</span></td><td>${esc(c.tipo)}${CT.esperando(c, PP.ficha(c.id)) && PP.pronto() ? ` <span class="selo">${CT.esperando(c, PP.ficha(c.id))}</span>` : ''}</td><td><div class="lin" style="flex-wrap:nowrap"><div class="barra" style="flex:1"><i style="width:${Math.round(pagas.length / c.parcelas.length * 100)}%"></i></div><span class="n men">${pagas.length}/${c.parcelas.length}</span></div></td><td>${!prox ? '<span class="selo ok">quitado</span>' : prox.venc < E.hoje ? `<span class="selo ruim">venceu ${D(prox.venc)}</span>` : `<span class="dim men">próxima ${D(prox.venc)}</span>`}</td><td class="d n">${R(c.valor)}</td><td class="d n dim">falta ${R(falta)}</td></tr>`;
     };
     if (!PP.pronto()) PP.carregar(); // saber se a ficha do cliente já chegou
     const antes = lista.filter((c) => CT.esperando(c, PP.ficha(c.id))), resto = lista.filter((c) => !antes.includes(c));
-    const grupos = [['Antes de começar', antes], ['Recebendo', resto.filter((c) => c.parcelas.some((p) => !p.pagoEm))], ['Tudo recebido', resto.filter((c) => c.parcelas.every((p) => p.pagoEm))]];
+    const grupos = [['Antes de começar', antes], ['Em aberto', resto.filter((c) => c.parcelas.some((p) => !p.pagoEm))], ['Quitado', resto.filter((c) => c.parcelas.every((p) => p.pagoEm))]];
     const semRegras = !dados().regras.length;
-    return `<div class="cab"><button class="pri" data-ac="novoContrato"${semRegras ? ' disabled' : ''}>+ Novo contrato</button></div>
+    return `<div class="cab"><button class="pri" data-ac="novoContrato"${semRegras ? ' disabled' : ''}>+ Novo contrato</button>${todosContratos.length ? `<div class="lin"><label>Começou em <select data-ano-contrato aria-label="Ano do contrato">${opcoes([['', 'todos os anos'], ...anosTem.map((a) => [a, a])], anoContrato)}</select></label><span class="dim men">${lista.length} ${lista.length === 1 ? 'contrato' : 'contratos'}, ${R(K.soma(lista))}</span></div>` : ''}</div>
       ${semRegras ? '<div class="alerta"><div>Antes do primeiro contrato, diga as regras de comissão.</div><button class="peq" data-ac="aba" data-v="ajustes">Abrir Ajustes</button></div>' : ''}
-      ${lista.length ? `<div class="caixa rola">${grupos.filter((g) => g[1].length).map(([t, l]) => `<div class="grupo">${t} <span class="dim">${l.length}</span></div><table class="tab"><tbody>${l.map(linha).join('')}</tbody></table>`).join('')}</div>` : '<div class="caixa vazio">Nenhum contrato ainda.</div>'}`;
+      ${lista.length ? `<div class="caixa rola">${grupos.filter((g) => g[1].length).map(([t, l]) => `<div class="grupo">${t} <span class="dim">${l.length}</span></div><table class="tab"><tbody>${l.map(linha).join('')}</tbody></table>`).join('')}</div>` : `<div class="caixa vazio">${todosContratos.length ? 'Nenhum contrato nesse ano.' : 'Nenhum contrato ainda.'}</div>`}`;
   }
 
   function telaContrato(c) {
@@ -142,9 +162,9 @@
       return `<tr><td>${esc(it.nome)}</td><td class="n dim">${pc(it.pct)}</td><td>${quem}</td><td class="d n">${R(valor)}${it.modo === 'time' && c.time.length ? `<br><span class="dim men">${R(K.parte(exemplo, it.pct, c.time.length))} cada</span>` : ''}</td></tr>`;
     }).join('');
     const ct = CT.caixa(c, PP.ficha(c.id));
-    return `<div class="cab"><div class="lin"><button class="peq" data-ac="abrir" data-v="">‹ Contratos</button><h1>${esc(c.proj)}</h1><span class="dim">${esc([c.cliente, c.tipo].filter(Boolean).join(' · '))}</span></div><div class="lin"><b class="n" style="font-size:18px">${R(c.valor)}</b><button class="peq" data-ac="editarContrato">Corrigir</button><button class="peq" data-ac="excluirContrato">Excluir</button></div></div>
+    return `<div class="cab"><div class="lin"><button class="peq" data-ac="abrir" data-v="">‹ Contratos</button><h1>${esc(c.proj)}</h1><span class="dim">${esc([c.cliente, c.tipo].filter(Boolean).join(' · '))}</span></div><div class="lin"><b class="n" style="font-size:18px">${R(c.valor)}</b>${PP.doContrato(c.id) ? `<button class="peq" data-ac="verProposta" data-v="${esc(PP.doContrato(c.id))}">Abrir a proposta</button>` : ''}${c.projeto && ABRE_PROJETO ? `<button class="peq" data-ac="verProjeto" data-v="${esc(c.projeto.id)}">Abrir o projeto</button>` : ''}${c.projeto && !(c.passos && c.passos.projeto) ? '<button class="peq" data-ac="desligarProjeto">Desligar do projeto</button>' : ''}<button class="peq" data-ac="editarContrato">Corrigir</button><button class="peq" data-ac="excluirContrato">Excluir</button></div></div>
       ${PP.pronto() ? CT.passosHtml(c, PP.ficha(c.id)) : ''}
-      <div class="duas"><div class="caixa rola"><div class="cab"><h2>Parcelas</h2><button class="peq" data-ac="maisParcela">+ Parcela</button></div>
+      <div class="duas"><div class="caixa rola"><div class="cab"><h2>Parcelas</h2><div class="lin">${c.parcelas.some((p) => !p.pagoEm) ? `<button class="peq" data-ac="empurrar" data-v="${esc(`pa|${c.id}|${c.parcelas.find((p) => !p.pagoEm).id}`)}">Mudar várias datas</button>` : ''}<button class="peq" data-ac="maisParcela">+ Parcela</button></div></div>
       ${total !== c.valor ? `<div class="alerta"><div>As parcelas somam ${R(total)} e o contrato é ${R(c.valor)}.</div></div>` : ''}
       <table class="tab"><thead><tr><th>Nº</th><th>Vence</th><th>Valor</th><th>Situação</th><th></th></tr></thead><tbody>${parcelas}</tbody></table></div>
       <div class="caixa rola"><h2>Quem faz e quanto recebe</h2><table class="tab"><thead><tr><th>Item</th><th>%</th><th>Quem</th><th class="d">Por parcela</th></tr></thead><tbody>${itens}</tbody></table>
@@ -293,14 +313,28 @@
         <div class="lin" style="margin-top:12px"><label for="rt-confere" style="margin:0">Quem confere a RT dos itens fechados nos orçamentos</label><select id="rt-confere" data-rtconfere="1">${opcoes([['', 'Todos os admins'], ...E.pessoas.filter((p) => p.admin && (p.ativo || p.id === dados().rtConferir.quem)).map((p) => [p.id, p.nome])], dados().rtConferir.quem)}</select></div>
         <p class="dim men" style="margin-top:4px">Recebe o aviso no sino quando um item vira "fechado".</p></div>
       ${anosHtml()}
+      ${HI.ajustesHtml()}
       ${CT.ajustesHtml()}
       <div class="caixa"><h2>Contas e Pix</h2><p class="dim men" style="margin-bottom:8px">${dados().contas.length ? dados().contas.map((c) => esc(c.nome) + (c.fora ? ' (fora de uso)' : '')).join(', ') : 'Nenhuma conta ainda.'}</p><button class="peq" data-ac="aba" data-v="lancamentos">Abrir em Lançamentos</button></div>`;
   }
   const rascunho = () => { if (!rascunhoRegras) rascunhoRegras = dados().regras.map((r) => ({ ...r, pct: String(r.pct).replace('.', ',') })); return rascunhoRegras; };
 
   // ---------------------------------------------------------------- tudo
+  // Com a janela de escolher arquivo aberta, a tela espera para se redesenhar: o campo sumiria e o arquivo escolhido se perderia.
+  let escolhendo = null, faltaDesenhar = false;
+  const soltarEscolha = () => { if (!escolhendo) return; escolhendo = null; if (faltaDesenhar) { faltaDesenhar = false; desenhar(); } };
+  document.addEventListener('click', (ev) => {
+    const campo = ev.target;
+    if (!campo.matches || !campo.matches('input[type=file]')) return;
+    escolhendo = campo;
+    // depois de quem trata o arquivo
+    for (const fim of ['change', 'cancel']) campo.addEventListener(fim, () => setTimeout(() => { if (escolhendo === campo) soltarEscolha(); }, 0), { once: true });
+  }, true);
+  // mexeu na tela = a janela do Windows já fechou, mesmo sem aviso
+  for (const gesto of ['pointerdown', 'keydown']) document.addEventListener(gesto, soltarEscolha, true);
   function desenhar() {
     if (!E) return;
+    if (escolhendo) { faltaDesenhar = true; return; }
     const abas = [['propostas', 'Propostas'], ['contratos', 'Contratos'], ['lancamentos', 'Lançamentos'], ['comissoes', 'Comissões'], ['saude', 'Saúde da empresa'], ['ajustes', 'Ajustes']];
     const corpo = aba === 'propostas' ? PP.tela() : aba === 'contratos' ? telaContratos() : aba === 'lancamentos' ? L.tela() : aba === 'comissoes' ? telaComissoes() : aba === 'saude' ? SA.tela() : telaAjustes();
     const foco = ondeEstaOCursor();
@@ -325,7 +359,7 @@
 
   const ACOES = {
     recarregar: () => carregar(),
-    aba: (v) => { if (L.pendente()) return avisar('Há coisas digitadas num lançamento. Salve ou volte para a lista antes.', true); L.sair(); if (v === 'propostas' && aba !== 'propostas') PP.atualizar(); aba = v; aberto = ''; revisar = ''; escolhas = {}; return desenhar(); },
+    aba: (v) => { if (L.pendente()) return avisar('Há coisas digitadas num lançamento. Salve ou volte para a lista antes.', true); L.sair(); if (v === 'propostas' && aba !== 'propostas') PP.atualizar(); aba = v; aberto = ''; doProjeto = null; revisar = ''; escolhas = {}; return desenhar(); },
     revisar: (v) => { aba = 'ajustes'; revisar = v; escolhas = {}; desenhar(); return window.scrollTo(0, 0); },
     sairRevisar: () => { revisar = ''; escolhas = {}; desenhar(); },
     verSairam: () => { verSairam = !verSairam; desenhar(); },
@@ -336,7 +370,7 @@
       escolhas = {};
       if (!(await fazer('contrato.quemVarios', { trocas }, trocas.length === 1 ? 'Troca salva.' : trocas.length + ' trocas salvas.'))) { escolhas = antes; desenhar(); }
     },
-    abrir: (v) => { if (L.pendente()) return avisar('Salve o que digitou antes de sair deste lançamento.', true); L.sair(); aba = 'contratos'; aberto = v; desenhar(); return window.scrollTo(0, 0); },
+    abrir: (v) => { if (L.pendente()) return avisar('Salve o que digitou antes de sair deste lançamento.', true); L.sair(); aba = 'contratos'; aberto = v; doProjeto = null; desenhar(); return window.scrollTo(0, 0); },
     cobrar: (v) => {
       const c = contrato(aberto), i = c.parcelas.findIndex((x) => x.id === v), p = c.parcelas[i];
       L.mensagem('', { parcela: `${i + 1}/${c.parcelas.length}`, proj: c.proj, valor: p.valor, venc: p.venc });
@@ -406,17 +440,55 @@
   });
   Object.assign(ACOES, L.acoes);
 
+  ACOES.ligarContrato = async () => {
+    const id = $('#contratoSolto').value;
+    if (!id) { avisar('Escolha o contrato.', true); return; }
+    if (await fazer('contrato.ligar', { contrato: id, projetoId: doProjeto.id, nome: doProjeto.nome }, 'Contrato ligado ao projeto.')) { doProjeto = null; aberto = id; desenhar(); }
+  };
+  ACOES.desligarProjeto = () => { const c = contrato(aberto); confirmar('Desligar do projeto', `O contrato de ${c.proj} deixa de aparecer no projeto ${c.projeto.nome}. Nada é apagado.`, 'Desligar', async () => !!(await fazer('contrato.ligar', { contrato: c.id }, 'Desligado.'))); };
+  ACOES.verProjeto = (id) => { window.location.hash = 'projeto-' + Date.now() + '|' + id; };
+  ACOES.verProposta = (id) => { aba = 'propostas'; PP.abrir(id); desenhar(); };
+
   // Anos fechados: tudo o que conta num ano fechado fica só para consulta (o servidor confere)
   function anosHtml() {
     const dias = [...dados().lancamentos.flatMap((a) => [a.venc, a.pagoEm]), ...dados().contratos.flatMap((c) => c.parcelas.map((p) => p.pagoEm || p.venc))].filter(Boolean);
     const ate = Number(E.hoje.slice(0, 4)), de = Math.min(ate, ...dias.map((x) => Number(x.slice(0, 4))));
     const fechados = dados().anosFechados || [], anos = [];
     for (let a = ate; a >= de; a--) anos.push(String(a));
-    return `<div class="caixa"><h2>Anos fechados</h2><p class="dim men" style="margin-bottom:8px">Ano fechado fica só para consulta: ninguém lança, muda, marca como pago ou exclui o que conta nele. Os saldos das contas seguem para o ano seguinte sozinhos.</p>
-      <div class="lin">${anos.map((a) => fechados.includes(a) ? `<button class="peq" data-ac="anoAbrir" data-v="${a}" title="Fechado: clique para abrir">${a} · fechado</button>` : `<button class="peq" data-ac="anoFechar" data-v="${a}" title="Aberto: clique para fechar">${a} · aberto</button>`).join('')}</div></div>`;
+    return `<div class="caixa"><h2>Anos fechados</h2><p class="dim men" style="margin-bottom:8px">Ano fechado fica só para consulta: ninguém lança, muda, marca como pago ou exclui o que conta nele. Ao fechar, você diz quanto tem de verdade em cada conta e o ano seguinte começa com esse valor.</p>
+      <div class="lin">${anos.map((a) => fechados.includes(a) ? `<button class="peq" data-ac="anoAbrir" data-v="${a}" title="Fechado: clique para abrir">${a} · fechado</button>` : `<button class="peq" data-ac="anoFechar" data-v="${a}" title="Aberto: clique para fechar">${a} · aberto</button>`).join('')}</div>${fechamentosHtml()}</div>`;
   }
-  ACOES.anoFechar = (a) => confirmar(`Fechar ${a}`, `Tudo o que conta em ${a} fica só para consulta. Dá para abrir de novo aqui.`, 'Fechar o ano', async () => !!(await fazer('ano.fechar', { ano: a, fechado: true }, `${a} fechado.`)));
-  ACOES.anoAbrir = (a) => confirmar(`Abrir ${a}`, `Os lançamentos de ${a} voltam a poder ser mudados.`, 'Abrir o ano', async () => !!(await fazer('ano.fechar', { ano: a, fechado: false }, `${a} aberto.`)));
+  // o que cada ano mostrou ao fechar: calculado aqui, no banco e a diferença (que ficou naquele ano)
+  function fechamentosHtml() {
+    const f = dados().fechamentos || {}, anos = Object.keys(f).sort().reverse();
+    if (!anos.length) return '';
+    return `<table class="tab" style="margin-top:12px"><thead><tr><th>Ano</th><th>Conta</th><th class="d">Pelo RENDERIA</th><th class="d">No banco</th><th class="d">Diferença</th></tr></thead><tbody>${anos.map((a) => f[a].contas.map((l, i) => `<tr><td>${i ? '' : `<b>${a}</b>`}</td><td>${esc(l.nome)}</td><td class="d n">${R(l.calculado)}</td><td class="d n">${R(l.banco)}</td><td class="d n">${l.banco === l.calculado ? '<span class="dim">bateu</span>' : R(l.banco - l.calculado)}</td></tr>`).join('')).join('')}</tbody></table><p class="dim men" style="margin-top:6px">A diferença fica no ano que fechou e não passa para o seguinte.</p>`;
+  }
+  ACOES.anoFechar = (a) => {
+    if (a === E.hoje.slice(0, 4) && !E.hoje.endsWith('-12-31')) { avisar(`${a} ainda não acabou. Dá para fechar a partir de 31/12.`, true); return; }
+    const fim = a + '-12-31', novo = String(Number(a) + 1), calc = K.saldos(dados(), fim);
+    // só quando a conta ainda não recomeçou depois desse ano
+    const contas = dados().contas.filter((c) => c.desde <= fim && (!c.fora || calc[c.id]));
+    const abertas = K.lancamentos(dados(), a + '-12').filter((x) => !x.pagoEm && x.venc <= fim).length;
+    janela(`Fechar ${a}`, `<p>Tudo o que conta em ${a} fica só para consulta. Dá para abrir de novo aqui.</p>
+      ${contas.length ? `<p>Quanto tinha de verdade em cada conta no fim de 31/12/${a}? ${novo} começa com esse valor.</p><table class="tab"><thead><tr><th>Conta</th><th class="d">Pelo RENDERIA</th><th>No banco (R$)</th><th class="d">Diferença</th></tr></thead><tbody>${contas.map((c) => `<tr><td>${esc(c.nome)}</td><td class="d n">${R(calc[c.id])}</td><td><input data-banco="${esc(c.id)}" inputmode="decimal" style="max-width:140px" placeholder="veja no extrato" aria-label="Saldo de ${esc(c.nome)} no banco"></td><td class="d n" data-dif="${esc(c.id)}"></td></tr>`).join('')}</tbody></table>
+      <p class="dim men">A diferença fica anotada em ${a}. Conta em branco segue com o valor do RENDERIA.</p>` : ''}
+      ${abertas ? `<p class="dim men">${abertas} ${abertas === 1 ? 'conta venceu' : 'contas venceram'} até o fim de ${a} e não ${abertas === 1 ? 'está marcada como paga' : 'estão marcadas como pagas'}. Depois de fechar ainda dá para pagar, com data de ${novo}.</p>` : ''}`, 'Fechar o ano', async (f) => {
+      const saldos = {};
+      for (const i of f.querySelectorAll('[data-banco]')) {
+        if (!i.value.trim()) continue;
+        if (!/\d/.test(i.value)) { i.focus(); return erroNaJanela('Confira o valor.'); }
+        saldos[i.dataset.banco] = comSinal(i.value);
+      }
+      return !!(await fazer('ano.fechar', { ano: a, fechado: true, saldos }, `${a} fechado.`));
+    });
+    $('#janela form').addEventListener('input', (ev) => {
+      const i = ev.target; if (!i.dataset.banco) return;
+      const dif = comSinal(i.value) - calc[i.dataset.banco];
+      $(`#janela [data-dif="${CSS.escape(i.dataset.banco)}"]`).textContent = !/\d/.test(i.value) ? '' : dif ? R(dif) : 'bateu';
+    });
+  };
+  ACOES.anoAbrir = (a) => confirmar(`Abrir ${a}`, `Os lançamentos de ${a} voltam a poder ser mudados.${(dados().fechamentos || {})[a] ? ' O saldo do banco que você informou sai: as contas voltam a somar desde antes.' : ''}`, 'Abrir o ano', async () => !!(await fazer('ano.fechar', { ano: a, fechado: false }, `${a} aberto.`)));
 
   // O "Tipo" do contrato em caixinhas: um campo escondido (`nome`) guarda o texto montado; ver K.montarTipo.
   function campoTipo(nome, valor) {
@@ -464,6 +536,10 @@
   });
   Object.assign(ACOES, SA.acoes);
 
+  // histórico de outro sistema (Ajustes)
+  const HI = window.FinanceiroHistorico({ $, esc, R, D, janela, confirmar, erroNaJanela, fecharJanela, avisar, E: () => E, fazer: async (...a) => { const r = await fazer(...a); if (r) PP.esquecer(); return r; } });
+  Object.assign(ACOES, HI.acoes);
+
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-ac]');
     if (!b || b.disabled) return;
@@ -493,10 +569,18 @@
     const t = ev.target;
     if (!E || t.closest('#janela') || t.closest('#gaveta')) return;
     if (t.dataset.f) { L.filtrar(t.dataset.f, t.value); return; }
+    if (t.hasAttribute('data-ano-contrato')) { anoContrato = t.value; desenhar(); return; }
+    if (t.dataset.serie === 'valor') {
+      const valor = lerValor(t.value);
+      if (!valor) { avisar('Confira o valor.', true); t.value = t.defaultValue; return; }
+      mudarDaSerie(t.dataset.v, { valor });
+      return;
+    }
     if (t.dataset.troca) { if (t.value) escolhas[t.dataset.troca] = t.value; else delete escolhas[t.dataset.troca]; desenhar(); return; }
     if (t.dataset.todos) { if (t.value) for (const x of pendencias(revisar).resp) escolhas[x.c.id + '|' + x.it.id] = t.value; desenhar(); return; }
     if (t.dataset.l) { L.digitou(t.dataset.l, t.value); return; }
     if (t.dataset.arquivo) { L.anexarNoAberto(t.files[0], t.dataset.arquivo); t.value = ''; return; }
+    if (t.dataset.historico) { HI.escolheu(t.files[0], t.dataset.historico); t.value = ''; return; }
     if (t.dataset.rtconfere) { fazer('rt.quemConfere', { quem: t.value }, 'Salvo.'); return; }
     if (t.dataset.rt) {
       const liga = $('[data-rt="liga"]').checked, pct = Number($('[data-rt="pct"]').value.replace(',', '.'));
@@ -513,6 +597,7 @@
     else if (t.dataset.notime) fazer('pessoa.salvar', { pessoa: t.dataset.notime, noTime: t.checked }, 'Salvo.');
   });
   // Data digitada pelo teclado muda a cada número (o ano passa por 0002, 0020...): só grava quando a pessoa para ou sai do campo.
+  const mudarDaSerie = (v, d) => { const [contrato, id] = v.split('|'); fazer('parcelas.mudar', { contrato, itens: [{ id, ...d }] }, 'Salvo.'); };
   let relogioData = null, campoData = null;
   function esperarData(t) {
     clearTimeout(relogioData);
@@ -523,10 +608,11 @@
     clearTimeout(relogioData);
     if (campoData !== t) return;
     if (t.value === t.defaultValue || (t.value && t.value < '2000-01-01')) return;
-    if (t.dataset.parc && !t.value) return;
+    if ((t.dataset.parc || t.dataset.serie) && !t.value) return;
     campoData = null;
     t.defaultValue = t.value;
-    if (t.dataset.parc) fazer('parcela.mudar', { contrato: aberto, parcela: t.dataset.v, venc: t.value }, 'Salvo.');
+    if (t.dataset.serie) mudarDaSerie(t.dataset.v, { venc: t.value });
+    else if (t.dataset.parc) fazer('parcela.mudar', { contrato: aberto, parcela: t.dataset.v, venc: t.value }, 'Salvo.');
     else if (t.dataset.saiu) fazer('pessoa.salvar', { pessoa: t.dataset.saiu, saiu: t.value }, 'Salvo.');
   }
   document.addEventListener('focusout', (ev) => { if (E && ev.target === campoData) gravarData(ev.target); });
@@ -545,6 +631,20 @@
   window.rkIrPara = (qual) => {
     const [onde, id] = String(qual).split('|');
     if (onde === 'saida' && id) { if (!E) { aba = 'ajustes'; revisar = id; return; } if (!L.pendente() && !$('#janela').innerHTML) { L.sair(); fecharExtrato(); ACOES.revisar(id); } return; }
+    // o botão "Contrato" de um projeto do programa: "projeto|<id>|<nome>"
+    if (onde === 'projeto' && id) {
+      const [, pid, nome] = String(qual).split('|').map(decodeURIComponent);
+      const ir = () => {
+        if (L.pendente() || $('#janela').innerHTML) return;
+        L.sair(); fecharExtrato(); aba = 'contratos'; aberto = ''; doProjeto = { id: pid, nome: nome || '' };
+        const { ligados } = contratosDoProjeto(doProjeto);
+        if (ligados.length === 1) { aberto = ligados[0].id; doProjeto = null; }
+        desenhar(); window.scrollTo(0, 0);
+      };
+      pendenteDoSino = ir;
+      if (E) carregar();
+      return;
+    }
     if (onde === 'propostas' && id) PP.abrir(id);
     // do sino: "venc|<id do lançamento>|<vencimento>|<1 = cobrar>" e "rts"
     if (onde === 'venc' || onde === 'rts') {
