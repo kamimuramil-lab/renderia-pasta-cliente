@@ -155,8 +155,9 @@ window.FinanceiroLancamentos = function (t) {
     }).join('') + previsoes().map((x) => `<tr class="previsao" title="O cliente ainda não pagou: é só previsão"><td class="cx"></td><td>${esc(x.desc)} <span class="men">· ${esc([...new Set(x.itens.map((i) => i.proj))].join(', '))}</span></td><td>Comissões</td><td class="n">${D(mesLan + '-01')}</td><td><span class="selo">previsão</span></td><td class="d n">${R(x.valor)}</td><td></td></tr>`).join('')
       || '<tr><td colspan="7" class="dim">Nada neste mês com esse filtro.</td></tr>';
   }
-  function resumoEmprestimos() {
-    if (!soEmprestimo()) return '';
+  const resumoEmprestimos = () => (soEmprestimo() ? quadroEmprestimos() : '');
+  // o mesmo quadro aparece na Saúde da empresa (com o botão que traz para cá)
+  function quadroEmprestimos(botao = '') {
     const l = K.emprestimos(d(), hoje());
     const linha = (x) => {
       const nome = x.nome ? esc(x.nome) : 'Sem favorecido';
@@ -165,7 +166,7 @@ window.FinanceiroLancamentos = function (t) {
       return `<tr><td><b>${nome}</b></td><td class="dim">${devo ? 'Pegamos' : 'Emprestamos'} <span class="n">${R(total)}</span>, ${devo ? 'devolvemos' : 'devolveram'} <span class="n">${R(volta)}</span></td><td class="d">${devo ? 'Falta pagar' : 'Falta receber'} <b class="n ${devo ? 'sai' : 'ent'}">${R(Math.abs(x.falta))}</b></td></tr>`;
     };
     const devo = K.soma(l.filter((x) => x.falta > 0), (x) => x.falta);
-    return `<div class="caixa rola"><h2>Empréstimos${devo ? `: falta pagar ${R(devo)}` : ''}</h2><p class="dim men" style="margin-bottom:8px">De todos os meses, só o que já entrou ou saiu. Separado pelo Favorecido: use sempre o mesmo nome. Juros se lançam à parte, como custo.</p>${l.length ? `<table class="tab"><tbody>${l.map(linha).join('')}</tbody></table>` : '<p class="dim">Nenhum empréstimo recebido ou pago ainda.</p>'}</div>`;
+    return `<div class="caixa rola"><div class="cab"><h2>Empréstimos${devo ? `: falta pagar ${R(devo)}` : ''}</h2>${botao}</div><p class="dim men" style="margin-bottom:8px">De todos os meses, só o que já entrou ou saiu. Separado pelo Favorecido: use sempre o mesmo nome. Juros se lançam à parte, como custo.</p>${l.length ? `<table class="tab"><tbody>${l.map(linha).join('')}</tbody></table>` : '<p class="dim">Nenhum empréstimo recebido ou pago ainda.</p>'}</div>`;
   }
   function totais() {
     if (soEmprestimo()) return '';
@@ -627,6 +628,9 @@ window.FinanceiroLancamentos = function (t) {
     tela, filtrar, digitou, anexarNoAberto, acoes, paraConferir, tabelaRe, mensagem, campoConta, enviarDaJanela, ACEITA,
     anotacao: (v) => { nota = v; },
     // a Saúde da empresa abre um mês daqui (sem filtro, para aparecer tudo)
+    // na Saúde: só quando há empréstimo, e o botão abre os Lançamentos já filtrados
+    emprestimosNaSaude: () => (K.emprestimos(d(), hoje()).length ? quadroEmprestimos('<button class="peq" data-ac="saEmprestimos">Ver os lançamentos</button>') : ''),
+    irEmprestimos: () => { mesLan = hoje().slice(0, 7); marcados.clear(); lanAberto = ''; fixos = verSem = verRts = false; filtro.q = filtro.tipo = filtro.sit = ''; filtro.cat = K.EMPRESTIMO; },
     irMes: (m) => { mesLan = m; marcados.clear(); lanAberto = ''; fixos = verSem = false; filtro.q = filtro.tipo = filtro.cat = filtro.sit = ''; },
     sair: () => { marcados.clear(); lanAberto = ''; fixos = false; verRts = verSem = false; rascunho = null; nota = ''; },
     // o sino leva a um lançamento que vence (abre o mês dele), à cobrança de uma parcela ou à lista de RT para conferir

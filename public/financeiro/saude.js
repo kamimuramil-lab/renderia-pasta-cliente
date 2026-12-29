@@ -86,7 +86,7 @@ window.FinanceiroSaude = function (t) {
     }).join('');
 
     return `<div class="cab"><div class="lin"><h2>Por ano</h2><div class="lin" role="group" aria-label="Ano">${botoes}</div></div><span class="dim men">Conta o dia em que o dinheiro entrou ou saiu. Transferência entre contas não entra.</span></div>
-      <div class="nums">${num('Entrou', total.entrou, dif('entrou', true))}${num('Saiu, sem a retirada', total.saiu - total.retirada, '')}${num('Lucro', total.lucro, dif('lucro', true))}${num('Retirada dos sócios', total.retirada, '')}${total.emprestimo ? num('Empréstimos', total.emprestimo, 'pego menos devolvido; não é lucro') : ''}${num('Ficou no caixa', total.sobrou, '')}</div>
+      <div class="nums">${num('Entrou', total.entrou, dif('entrou', true))}${num('Saiu, sem a retirada', total.saiu - total.retirada, '')}${num('Lucro', total.lucro, dif('lucro', true))}${num('Retirada dos sócios', total.retirada, '')}${total.emprestimo ? num('Empréstimos', total.emprestimo, 'pego menos devolvido no período; não é lucro') : ''}${num('Ficou no caixa', total.sobrou, '')}</div>
       <div class="pain"><div class="caixa"><h2>Entrou e saiu em ${quando}</h2><p class="dim men">${porMes ? 'Clique num mês para ver os lançamentos.' : 'Clique num ano para abrir.'}</p>${colunas(es)}${emNumeros(es, porMes ? 'Mês' : 'Ano')}</div>
       <div class="caixa"><h2>Sobrou em ${quando}</h2><p class="dim men">O que entrou menos tudo o que saiu${total.emprestimo ? ', com os empréstimos' : ''}. Abaixo da linha, faltou.</p>${colunas(so)}${emNumeros(so, porMes ? 'Mês' : 'Ano')}</div>
       <div class="caixa"><h2>De onde veio</h2>${barras(fatias(total.e), { fmt: R0, nome: 'entrou' })}</div><div class="caixa"><h2>Para onde foi</h2>${barras(fatias(total.s), { fmt: R0, nome: 'saiu', cor: 'var(--g2)' })}</div></div>
@@ -96,13 +96,14 @@ window.FinanceiroSaude = function (t) {
   function tela() {
     const s = K.saude(t.E().dados, t.E().hoje, nomeDe);
     const sem = s.semAssinar.n ? `<p class="dim men">Ficam fora destas contas: ${vezes(s.semAssinar.n, 'contrato ainda sem assinatura', 'contratos ainda sem assinatura')}, ${R(s.semAssinar.valor)}.</p>` : '';
-    return `<div class="cab"><h2>Como a empresa está hoje</h2><span class="dim men">Sai sozinho dos Lançamentos. Ninguém preenche nada aqui.</span></div>${sinais(s)}${sem}${caixa(s)}${porAno(s)}`;
+    return `<div class="cab"><h2>Como a empresa está hoje</h2><span class="dim men">Sai sozinho dos Lançamentos. Ninguém preenche nada aqui.</span></div>${sinais(s)}${sem}${caixa(s)}${t.emprestimos()}${porAno(s)}`;
   }
 
   return {
     tela,
     acoes: {
       saAno: (v) => { ano = v; desenhar(); },
+      saEmprestimos: () => t.irEmprestimos(),
       saMes: (v) => t.irMes(v)
     }
   };

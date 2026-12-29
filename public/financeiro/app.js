@@ -532,6 +532,8 @@
   // a saúde da empresa: só mostra o que sai dos lançamentos
   const SA = window.FinanceiroSaude({
     K, esc, R, mesNome, desenhar, E: () => E, pessoa,
+    emprestimos: () => L.emprestimosNaSaude(),
+    irEmprestimos: () => { L.irEmprestimos(); aba = 'lancamentos'; desenhar(); window.scrollTo(0, 0); },
     irMes: (m) => { L.irMes(m); aba = 'lancamentos'; desenhar(); window.scrollTo(0, 0); }
   });
   Object.assign(ACOES, SA.acoes);
