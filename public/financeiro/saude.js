@@ -66,6 +66,8 @@ window.FinanceiroSaude = function (t) {
       const p = Math.round((total[k] - a[k]) / Math.abs(a[k]) * 100);
       return `<span class="${(p >= 0) === subirEBom ? 'ent' : 'sai'}">${p >= 0 ? '+' : '−'}${Math.abs(p)}% que em ${ant}${ate < 12 ? ', até o mesmo mês' : ''}</span>`;
     };
+    // o que falta pagar hoje, de todos os anos (o mesmo total do quadro por pessoa)
+    const devo = K.soma(K.emprestimos(t.E().dados, t.E().hoje).filter((x) => x.falta > 0), (x) => x.falta);
     const num = (titulo, v, d) => `<div class="num"><span>${titulo}</span><b>${R(v)}</b><span>${d}</span></div>`;
 
     const porMes = ano !== 'todos';
@@ -86,7 +88,7 @@ window.FinanceiroSaude = function (t) {
     }).join('');
 
     return `<div class="cab"><div class="lin"><h2>Por ano</h2><div class="lin" role="group" aria-label="Ano">${botoes}</div></div><span class="dim men">Conta o dia em que o dinheiro entrou ou saiu. Transferência entre contas não entra.</span></div>
-      <div class="nums">${num('Entrou', total.entrou, dif('entrou', true))}${num('Saiu, sem a retirada', total.saiu - total.retirada, '')}${num('Lucro', total.lucro, dif('lucro', true))}${num('Retirada dos sócios', total.retirada, '')}${total.emprestimo ? num('Empréstimos', total.emprestimo, 'pego menos devolvido no período; não é lucro') : ''}${num('Ficou no caixa', total.sobrou, '')}</div>
+      <div class="nums">${num('Entrou', total.entrou, dif('entrou', true))}${num('Saiu, sem a retirada', total.saiu - total.retirada, '')}${num('Lucro', total.lucro, dif('lucro', true))}${num('Retirada dos sócios', total.retirada, '')}${devo || total.emprestimo ? num('Empréstimos a pagar', devo, `total em aberto hoje${total.emprestimo ? `. ${ano === 'todos' ? 'No total' : 'Em ' + ano}, pego menos devolvido: ${R(total.emprestimo)}, já no "Ficou no caixa"` : ''}`) : ''}${num('Ficou no caixa', total.sobrou, '')}</div>
       <div class="pain"><div class="caixa"><h2>Entrou e saiu em ${quando}</h2><p class="dim men">${porMes ? 'Clique num mês para ver os lançamentos.' : 'Clique num ano para abrir.'}</p>${colunas(es)}${emNumeros(es, porMes ? 'Mês' : 'Ano')}</div>
       <div class="caixa"><h2>Sobrou em ${quando}</h2><p class="dim men">O que entrou menos tudo o que saiu${total.emprestimo ? ', com os empréstimos' : ''}. Abaixo da linha, faltou.</p>${colunas(so)}${emNumeros(so, porMes ? 'Mês' : 'Ano')}</div>
       <div class="caixa"><h2>De onde veio</h2>${barras(fatias(total.e), { fmt: R0, nome: 'entrou' })}</div><div class="caixa"><h2>Para onde foi</h2>${barras(fatias(total.s), { fmt: R0, nome: 'saiu', cor: 'var(--g2)' })}</div></div>
