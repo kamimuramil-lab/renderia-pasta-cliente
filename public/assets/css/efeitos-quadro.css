@@ -1,19 +1,35 @@
 /* Efeitos de Tarefas e Financeiro. Só valem quando o programa põe data-efeitos na página (Configurações -> Efeitos); no navegador e no
    celular a marca não existe e nada muda. Tabelas, linhas e gavetas ficam como são: ali se lê e se digita. */
-[data-efeitos]{ --mola:linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1.004 83.8%,1); --brilho:rgba(255,255,255,.22); }
-[data-efeitos]:is([data-tema=claro],[data-tema=cinza],[data-tema=bege]){ --brilho:rgba(255,255,255,.9); }
+[data-efeitos]{ --mola:cubic-bezier(.22,1,.36,1); --luz:rgba(255,255,255,.16); --luz-forte:rgba(255,255,255,.7); --brilho:rgba(255,255,255,.22); }
+[data-efeitos]:is([data-tema=claro],[data-tema=cinza],[data-tema=bege]){ --brilho:rgba(255,255,255,.9); --luz:rgba(0,0,0,.09); --luz-forte:rgba(255,255,255,.3); }
 [data-efeitos=leve]{ --folha:80%; } [data-efeitos=vidro]{ --folha:68%; }
-[data-efeitos] :is(.pri,.verm,.botoes button,.cab button,.not-fab,button.num):not(.lk,.link,table *){ transition:scale .5s var(--mola),box-shadow .25s,border-color .2s; box-shadow:inset 0 1px 0 var(--brilho),0 2px 6px rgba(0,0,0,.14); }
-[data-efeitos] :is(.pri,.verm,.botoes button,.cab button,.not-fab):not(.lk,.link,table *,:disabled):hover{ scale:1.035; box-shadow:inset 0 1px 0 var(--brilho),0 8px 20px rgba(0,0,0,.22); }
-[data-efeitos] :is(.pri,.verm,.botoes button,.cab button,.not-fab,button.num):not(.lk,.link,table *,:disabled):active{ scale:.96; transition-duration:.12s; box-shadow:inset 0 2px 5px rgba(0,0,0,.28); }
+/* a luz acende por dentro e acompanha o mouse; nada cresce */
+[data-efeitos] :is(.botoes button,.cab button,.lin button,button.num):not(.pri,.verm,.lk,.link,.st,table *,:disabled):hover{ background-image:radial-gradient(110px circle at var(--luz-x,50%) var(--luz-y,50%),var(--luz),transparent); }
+[data-efeitos] :is(.pri,.verm):not(table *,:disabled):hover{ background-image:radial-gradient(130px circle at var(--luz-x,50%) var(--luz-y,50%),var(--luz-forte),transparent); }
+[data-efeitos] :is(.pri,.verm,.botoes button,.cab button):not(.lk,.link,table *,:disabled):active{ filter:brightness(.9); }
+[data-efeitos] .not-fab{ color:var(--tx); border:1px solid color-mix(in srgb,var(--bd) 40%,var(--brilho)); background:color-mix(in srgb,var(--el) var(--folha),transparent); box-shadow:inset 0 1px 0 var(--brilho),0 6px 18px rgba(0,0,0,.32); }
+[data-efeitos] .not-fab:hover{ border-color:var(--ac); }
+[data-efeitos=leve] .not-fab{ backdrop-filter:blur(14px) saturate(1.5); }
+/* gota d'água ("Vidro completo", pedido dele): o botão continua cheio e na cor dele; o volume vem do brilho curvo em cima, da luz que
+   volta embaixo e da borda, tudo por DENTRO. -d = botão na cor de destaque */
+[data-efeitos=vidro]{ --gota:radial-gradient(130% 78% at 50% -14%, rgba(255,255,255,.3), rgba(255,255,255,.09) 52%, transparent 74%), radial-gradient(72% 42% at 50% 106%, rgba(255,255,255,.17), transparent); --gota-borda:inset 0 1.5px 1px -.5px rgba(255,255,255,.5), inset 0 -1px 1px rgba(255,255,255,.13), inset 0 -7px 9px -5px rgba(0,0,0,.45), inset 0 0 5px rgba(255,255,255,.08);
+  --gota-d:radial-gradient(130% 78% at 50% -14%, rgba(255,255,255,.95), rgba(255,255,255,.4) 52%, transparent 74%), radial-gradient(72% 42% at 50% 106%, rgba(255,255,255,.75), transparent); --gota-borda-d:inset 0 1.5px 1px rgba(255,255,255,.95), inset 0 -1px 1px rgba(255,255,255,.55), inset 0 -8px 10px -5px rgba(38,44,58,.42), inset 0 0 6px rgba(38,44,58,.22); }
+[data-efeitos=vidro]:is([data-tema=claro],[data-tema=cinza],[data-tema=bege]){ --gota:radial-gradient(130% 78% at 50% -14%, #fff, rgba(255,255,255,.55) 52%, transparent 74%), radial-gradient(72% 42% at 50% 106%, #fff, transparent); --gota-borda:inset 0 1.5px 1px #fff, inset 0 -1px 1px rgba(255,255,255,.9), inset 0 -8px 10px -5px rgba(52,46,34,.26), inset 0 0 6px rgba(52,46,34,.13);
+  --gota-d:radial-gradient(130% 78% at 50% -14%, rgba(255,255,255,.5), rgba(255,255,255,.13) 52%, transparent 74%), radial-gradient(72% 42% at 50% 106%, rgba(255,255,255,.26), transparent); --gota-borda-d:inset 0 1.5px 1px -.5px rgba(255,255,255,.65), inset 0 -1px 1px rgba(255,255,255,.2), inset 0 -7px 9px -5px rgba(0,0,0,.6), inset 0 0 5px rgba(255,255,255,.12); }
+[data-efeitos=vidro] :is(.botoes button,.cab button,.lin button,.peq,.pe button,.anexar,.arquivo,.botao-arquivo):not(.pri,.verm,.vermelho,.lk,.link,.st,.num,.etapa *,table *){ background-image:var(--gota); box-shadow:var(--gota-borda); border-radius:20px; }
+/* um padrão de borda para todo botão, também dentro das tabelas (lá só a borda); .st é a cor da coluna, não botão */
+[data-efeitos=vidro] :is(.peq,.pri,.verm,.vermelho,.perigo,.icone,.pe button,.quem.vazio,.marca,.x,.gt-chip,.anexar,.arquivo,.botao-arquivo){ border-radius:20px; }
+[data-efeitos=vidro] :is(.pri,.verm,.vermelho):not(table *){ background-image:var(--gota-d); box-shadow:var(--gota-borda-d); border-radius:20px; }
+[data-efeitos=vidro] :is(.botoes button,.cab button,.lin button,.peq,.pe button,.anexar,.arquivo,.botao-arquivo):not(.pri,.verm,.vermelho,.lk,.link,.st,.num,.etapa *,table *):not(:disabled):hover{ background-image:radial-gradient(110px circle at var(--luz-x,50%) var(--luz-y,50%),var(--luz),transparent),var(--gota); }
+[data-efeitos=vidro] :is(.pri,.verm,.vermelho):not(table *):not(:disabled):hover{ background-image:radial-gradient(130px circle at var(--luz-x,50%) var(--luz-y,50%),var(--luz-forte),transparent),var(--gota-d); }
 [data-efeitos] .veu:has(> .caixa,> .jan){ background:rgba(8,9,12,.4); }
 [data-efeitos] .veu > :is(.caixa,.jan){ z-index:1; background:color-mix(in srgb,var(--el) var(--folha),transparent); border-color:color-mix(in srgb,var(--bd) 55%,var(--brilho)); border-radius:20px; box-shadow:inset 0 1px 0 var(--brilho),0 24px 60px rgba(0,0,0,.42); }
 [data-efeitos] .ef-folha{ position:absolute; z-index:0; pointer-events:none; }
-[data-efeitos] .veu > .ef-entrou{ animation:ef-sobe .55s var(--mola); }
+[data-efeitos] .veu > .ef-entrou{ animation:ef-sobe .32s var(--mola); }
 [data-efeitos] .gaveta.ef-entrou{ animation:ef-lado .28s ease-out; }
 [data-efeitos] :is(.menu-st,.pop,.menu-quem,.painel-sino,.not-menu){ background:color-mix(in srgb,var(--el) 86%,transparent); backdrop-filter:blur(16px) saturate(1.5); }
 [data-efeitos=leve] .ef-folha{ backdrop-filter:blur(16px) saturate(1.5); }
-@keyframes ef-sobe{ from{ opacity:0; translate:0 26px } 30%{ opacity:1 } }
+@keyframes ef-sobe{ from{ opacity:0; translate:0 16px } 30%{ opacity:1 } }
 @keyframes ef-lado{ from{ opacity:.4; translate:60px 0 } }
 @media (prefers-reduced-motion:reduce){ [data-efeitos] *{ transition:none!important; animation-duration:.01ms!important } }
 @media print{ [data-efeitos] .ef-folha{ display:none } }

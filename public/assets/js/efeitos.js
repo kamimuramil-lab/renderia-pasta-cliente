@@ -6,7 +6,7 @@ window.Efeitos = (function () {
   'use strict';
   const MODOS = ['leve', 'vidro'];
   const JANELAS = '.seletor-comparacao:not(.hidden) > .painel, .veu > .caixa, .veu > .jan';
-  const SOLTOS = '.dlg-app-fundo > .dlg-app, .toast.show, .avisoT, #aviso > *';
+  const SOLTOS = '.dlg-app-fundo > .dlg-app, .toast.show, .avisoT, #aviso > *, .fab-projeto, .not-fab';
   const ABERTAS = '.veu > .caixa, .veu > .jan, .gaveta';
   const raiz = document.documentElement;
   // telas que se redesenham inteiras (as do servidor) precisam de vigia no conteúdo todo; as do programa, só nas janelas
@@ -16,10 +16,11 @@ window.Efeitos = (function () {
   let caixaFiltros = null, contador = 0, haviaAberta = false, ligado = false;
 
   // Cada ponto diz para onde empurrar o fundo: nada no meio, cada vez mais perto da borda. Desenhado pela metade (é tudo gradual).
+  const bordaDe = (w, h) => Math.min(22, Math.min(w, h) * 0.32);
   function mapa(w, h, raio) {
     const chave = `${w}x${h}x${raio}`;
     if (mapas.has(chave)) return mapas.get(chave);
-    const BORDA = 22, lw = Math.max(1, Math.round(w / 2)), lh = Math.max(1, Math.round(h / 2));
+    const BORDA = bordaDe(w, h), lw = Math.max(1, Math.round(w / 2)), lh = Math.max(1, Math.round(h / 2));
     const tela = document.createElement('canvas'); tela.width = lw; tela.height = lh;
     const c = tela.getContext('2d'), img = c.createImageData(lw, lh), px = img.data;
     for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
@@ -48,8 +49,19 @@ window.Efeitos = (function () {
     if (!v.filtro) { v.filtro = document.createElementNS(SVG, 'filter'); v.filtro.id = 'efLente' + (++contador); caixaFiltros.appendChild(v.filtro); }
     const medidas = { x: 0, y: 0, width: w, height: h, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' };
     for (const k of Object.keys(medidas)) v.filtro.setAttribute(k, medidas[k]);
-    v.filtro.innerHTML = `<feGaussianBlur in="SourceGraphic" stdDeviation="5" result="b"/><feImage href="${mapa(w, h, raio)}" x="0" y="0" width="${w}" height="${h}" result="m" preserveAspectRatio="none"/><feDisplacementMap in="b" in2="m" scale="70" xChannelSelector="R" yChannelSelector="G"/>`;
+    const pequena = Math.min(w, h) < 70;
+    v.filtro.innerHTML = `<feGaussianBlur in="SourceGraphic" stdDeviation="${pequena ? 2 : 5}" result="b"/><feImage href="${mapa(w, h, raio)}" x="0" y="0" width="${w}" height="${h}" result="m" preserveAspectRatio="none"/><feDisplacementMap in="b" in2="m" scale="${pequena ? 34 : 70}" xChannelSelector="R" yChannelSelector="G"/>`;
     return `url(#${v.filtro.id}) saturate(1.5)`;
+  }
+
+  // A luz dos botões segue o mouse: só grava onde ele está dentro da peça (quem pinta é o CSS).
+  const COM_LUZ = '.btn, .chip, .chip-mini, button';
+  function seguirMouse(e) {
+    const el = e.target.closest && e.target.closest(COM_LUZ);
+    if (el) {
+      const b = el.getBoundingClientRect();
+      el.style.setProperty('--luz-x', Math.round(e.clientX - b.left) + 'px'); el.style.setProperty('--luz-y', Math.round(e.clientY - b.top) + 'px');
+    }
   }
 
   function soltar(alvo) {
@@ -97,7 +109,8 @@ window.Efeitos = (function () {
   const vigia = new MutationObserver(comCuidado(arrumar));
 
   function parar() {
-    ligado = false; vigia.disconnect();
+    ligado = false; vigia.disconnect(); document.removeEventListener('pointermove', seguirMouse);
+    document.querySelectorAll('[style*="--luz-"]').forEach((e) => { e.style.removeProperty('--luz-x'); e.style.removeProperty('--luz-y'); });
     [...vivos.keys()].forEach(soltar);
     if (caixaFiltros) { caixaFiltros.remove(); caixaFiltros = null; }
     mapas.clear();
@@ -107,6 +120,7 @@ window.Efeitos = (function () {
     if (!quer) { if (ligado) parar(); return; }
     if (!ligado) {
       ligado = true; haviaAberta = !!document.querySelector(ABERTAS);
+      document.addEventListener('pointermove', seguirMouse, { passive: true });
       vigia.observe(document.body, { childList: true, subtree: tudo });
       if (!tudo) document.querySelectorAll('.seletor-comparacao, .toast').forEach((e) => vigia.observe(e, { attributes: true, attributeFilter: ['class'] }));
     }

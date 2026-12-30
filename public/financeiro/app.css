@@ -244,3 +244,6 @@ tr.esta td{background:var(--el2)}
 /* Ajustar o formulário: um campo por linha, com o que o cliente vê */
 #janela h3{font-size:14px;font-weight:600;margin:4px 0 8px}
 .campos-form{margin-bottom:18px}.campos-form td{padding:5px 0}.campos-form label{margin:0;color:var(--tx);font-size:14px}.campos-form td+td{width:250px;padding-left:12px}.campos-form select{width:100%}
+
+/* botões no meio de um texto que quebra linha: sem isto a linha de baixo encosta na de cima */
+.men .peq{margin:3px 0}
