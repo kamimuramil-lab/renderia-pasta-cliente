@@ -74,7 +74,9 @@ function telaModelo() {
     tela.innerHTML = '<div class="novo"><div class="caixa"><h1>Modelo do escritório</h1><p class="dim" style="margin-top:8px">Só um admin muda o modelo. Se você é admin, use "Entrar como admin" aqui em cima.</p></div></div>';
     return;
   }
-  tela.innerHTML = `<main>${cabecaDoModelo()}<div class="caixa"><p>Este modelo ainda não existe. Use "Trocar pelo arquivo…" para importar o arquivo do modelo do escritório.</p></div></main>`;
+  tela.innerHTML = `<main>${cabecaDoModelo()}<div class="caixa"><p>Este modelo ainda não existe. Use "Trocar pelo arquivo…" para importar o arquivo do modelo do escritório.</p>${MODELOS ? '' : `
+    <p style="margin-top:14px"><button class="pri" data-mod="basico">Começar pelo modelo básico</button></p>
+    <p class="dim" style="margin-top:6px">Traz as etapas mais comuns de um projeto de arquitetura e de interiores, com listas do que conferir. Depois você muda, tira e acrescenta o que quiser.</p>`}</div></main>`;
 }
 
 // ---------------- tarefas mãe: criar, mudar de lugar e excluir (num projeto de verdade isso não existe)
@@ -164,6 +166,7 @@ document.addEventListener('click', (ev) => {
   const ac = b.dataset.mod, v = b.dataset.v;
   if (ac === 'qual') trocarModelo(v);
   else if (ac === 'porMae') novaTarefaMae();
+  else if (ac === 'basico') { b.disabled = true; usarModeloBasico(); }
   else if (ac === 'subir') moverTarefaMae(+v, -1);
   else if (ac === 'descer') moverTarefaMae(+v, 1);
   else if (ac === 'excluirMae') excluirTarefaMae(+v);
@@ -192,6 +195,18 @@ const deDataUrl = (u) => {
   if (!m) return null;
   return new Blob([Uint8Array.from(atob(m[2]), (c) => c.charCodeAt(0))], { type: m[1] });
 };
+// escritório que ainda não tem modelo: começa pelo básico (modelo-basico.js). `versao: ''` = só se ninguém pôs um antes.
+async function usarModeloBasico() {
+  const falar = (t) => { const el = $('#andamentoModelo'); if (el) el.textContent = t; };
+  try {
+    falar('Montando os modelos…');
+    await api('PUT', '/api/app/projetos-modelo', { versao: '', modelo: ModeloBasico() });
+    await carregarBasico();
+    await gerarModelos();
+    await trocarModelo(QUAL_MODELO);
+    avisar('Modelo básico pronto. Mude o que quiser: salva sozinho.');
+  } catch (e) { desenhar(); avisar(`Não consegui montar: ${e.message}`); }
+}
 async function importarModelo(arquivo) {
   const falar = (t) => { const el = $('#andamentoModelo'); if (el) el.textContent = t; };
   try {

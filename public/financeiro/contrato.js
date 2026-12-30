@@ -12,10 +12,19 @@ window.FinanceiroContrato = (t) => {
     '**Referência:** Projeto de {{tipo}}, {{proj}}, em {{obra}}.',
     '**Contratante:** {{nome}}, {{doc}}, domiciliado(a) em {{end}}.',
     '**Contratado:** (escreva aqui os dados do seu escritório, em Ajustes).',
-    '**01. Objeto.** (cole aqui as cláusulas do seu contrato, em Ajustes).',
-    '**02. Honorários.** O valor do projeto será de {{valor}}, em {{parcelas}}:',
+    '**01. Objeto.** Elaboração do projeto de {{tipo}} para o imóvel em {{obra}}, nas etapas descritas abaixo.',
+    '**02. Etapas.** (liste aqui as etapas e o que é entregue em cada uma, em Ajustes).',
+    '**03. Prazos.** (escreva aqui o prazo de cada etapa). Os prazos contam a partir da assinatura, do primeiro pagamento e do recebimento dos documentos, e param enquanto o escritório espera resposta ou aprovação do contratante.',
+    '**04. Alterações.** Estão incluídas (quantas) rodadas de alteração por etapa. Mudanças em etapa já aprovada, ou além desse número, são orçadas à parte.',
+    '**05. Honorários.** O valor do projeto será de {{valor}}, em {{parcelas}}:',
     '{{lista}}',
-    '**03. Foro.** (foro escolhido).',
+    '**06. O que não está incluído.** (escreva aqui: taxas, projetos de outros profissionais, execução da obra, compras, visitas além do combinado).',
+    '**07. Responsabilidades do contratante.** Fornecer documentos e informações corretos, responder às dúvidas, aprovar cada etapa por escrito e contratar profissionais habilitados para a obra.',
+    '**08. Direitos autorais.** O projeto pertence ao seu autor e serve somente para o imóvel indicado neste contrato. A divulgação de imagens do projeto pelo escritório depende do que for combinado aqui: (escreva).',
+    '**09. Dados pessoais.** Os dados do contratante são usados somente para executar este contrato e cumprir obrigações legais.',
+    '**10. Encerramento antecipado.** (escreva aqui o prazo de aviso e como ficam as etapas já feitas e os valores pagos).',
+    '**11. Foro.** (foro escolhido).',
+    '(Cidade), {{data}}.',
     'Assinaturas: ______________________________'
   ];
   const LACUNAS = { tipo: 'tipo de projeto', proj: 'código do projeto', obra: 'endereço da obra', nome: 'nome do cliente', doc: 'CPF e RG', end: 'endereço do cliente', email: 'e-mail do cliente', fone: 'telefone do cliente', valor: 'valor', parcelas: 'número de parcelas', lista: 'lista das parcelas', data: 'data de hoje' };
@@ -286,7 +295,7 @@ window.FinanceiroContrato = (t) => {
 
   // ---------------------------------------------------------------- o modelo do escritório (Ajustes)
   function ajustesHtml() {
-    return `<div class="caixa"><div class="cab"><h2>Modelo do contrato</h2><button class="peq" data-ac="ctEditarModelo">Editar</button></div><p class="dim men">${t.E().dados.modeloContrato ? 'O texto do seu escritório. O RENDERIA preenche sozinho o que está em amarelo.' : 'Ainda é o modelo de exemplo: cole aqui o texto do seu contrato.'}</p></div>`;
+    return `<div class="caixa"><div class="cab"><h2>Modelo do contrato</h2><button class="peq" data-ac="ctEditarModelo">Editar</button></div><p class="dim men">${t.E().dados.modeloContrato ? 'O texto do seu escritório. O RENDERIA preenche sozinho o que está em amarelo.' : 'Ainda é o modelo de exemplo: complete o que está entre parênteses ou cole o texto do seu contrato. Antes de usar com um cliente, peça para um advogado conferir.'}</p></div>`;
   }
   // No modelo o texto é digitado corrido: uma linha por parágrafo, **negrito** e as lacunas entre chaves.
   function editarModelo() {

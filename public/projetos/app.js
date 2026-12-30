@@ -73,6 +73,7 @@ async function carregarBasico() {
     usados.add(nome.toLowerCase());
     USUARIOS.push({ id: p.id, nome, completo: String(p.nome || '').trim(), admin: p.id === EU ? ADMIN : !!p.admin, ativo: p.ativo !== false, cor: CORES_DA_EQUIPE[i % CORES_DA_EQUIPE.length], foto: p.foto || '' });
   });
+  ESCRITORIO = String(modelo.escritorio || '').trim();
   MODELOS = modelo.modelo || null;
   const a = modelo.ajustes || {};
   QUEM = a.quem || { executivo: '', adm: '' };

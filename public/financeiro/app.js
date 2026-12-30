@@ -317,6 +317,21 @@
       ${CT.ajustesHtml()}
       <div class="caixa"><h2>Contas e Pix</h2><p class="dim men" style="margin-bottom:8px">${dados().contas.length ? dados().contas.map((c) => esc(c.nome) + (c.fora ? ' (fora de uso)' : '')).join(', ') : 'Nenhuma conta ainda.'}</p><button class="peq" data-ac="aba" data-v="lancamentos">Abrir em Lançamentos</button></div>`;
   }
+  // PRIMEIROS PASSOS: só para quem está começando. Some no primeiro contrato (ou quando a pessoa fecha).
+  const PASSOS_FECHADOS = 'renderia-fin-comeco';
+  const fechouPassos = () => { try { return localStorage.getItem(PASSOS_FECHADOS) === '1'; } catch (e) { return false; } };
+  function primeirosPassos() {
+    const d = dados();
+    if (d.contratos.length || fechouPassos()) return '';
+    const passos = [
+      [d.contas.length > 0, 'Cadastre as contas do banco', 'Com o saldo do dia em que você começa.', 'lancamentos', 'Abrir Lançamentos'],
+      [d.regras.length > 0, 'Diga as regras de comissão', 'Quem recebe parte de cada parcela que o cliente paga, e quanto.', 'ajustes', 'Abrir Ajustes'],
+      [!!d.modeloContrato, 'Complete o modelo do contrato', 'Já vem um texto de exemplo. Peça para um advogado conferir.', 'ajustes', 'Abrir Ajustes'],
+      [false, 'Crie o primeiro contrato', 'As parcelas aparecem sozinhas em Lançamentos.', 'contratos', 'Abrir Contratos']
+    ];
+    const agora = passos.findIndex((p) => !p[0]);
+    return `<div class="caixa comeco"><div class="cab"><h2>Primeiros passos</h2><button class="peq" data-ac="fecharPassos">Não mostrar mais</button></div><ol>${passos.map(([ok, t, dica, onde, botao], i) => `<li class="${ok ? 'ok' : i === agora ? 'agora' : ''}"><div><b>${t}</b>${ok ? ' <span class="dim">feito</span>' : ''}<p class="dim men">${dica}</p></div>${i === agora && aba !== onde ? `<button class="peq pri" data-ac="aba" data-v="${onde}">${botao}</button>` : ''}</li>`).join('')}</ol></div>`;
+  }
   const rascunho = () => { if (!rascunhoRegras) rascunhoRegras = dados().regras.map((r) => ({ ...r, pct: String(r.pct).replace('.', ',') })); return rascunhoRegras; };
 
   // ---------------------------------------------------------------- tudo
@@ -338,7 +353,7 @@
     const abas = [['propostas', 'Propostas'], ['contratos', 'Contratos'], ['lancamentos', 'Lançamentos'], ['comissoes', 'Comissões'], ['saude', 'Saúde da empresa'], ['ajustes', 'Ajustes']];
     const corpo = aba === 'propostas' ? PP.tela() : aba === 'contratos' ? telaContratos() : aba === 'lancamentos' ? L.tela() : aba === 'comissoes' ? telaComissoes() : aba === 'saude' ? SA.tela() : telaAjustes();
     const foco = ondeEstaOCursor();
-    $('#tela').innerHTML = `<div class="abas" role="tablist">${abas.map(([k, t]) => `<button role="tab" aria-selected="${aba === k}" class="${aba === k ? 'on' : ''}" data-ac="aba" data-v="${k}">${t}</button>`).join('')}</div>${corpo}`;
+    $('#tela').innerHTML = `<div class="abas" role="tablist">${abas.map(([k, t]) => `<button role="tab" aria-selected="${aba === k}" class="${aba === k ? 'on' : ''}" data-ac="aba" data-v="${k}">${t}</button>`).join('')}</div>${primeirosPassos()}${corpo}`;
     devolverCursor(foco);
     PP.desenharGaveta(aba === 'propostas');
   }
@@ -446,6 +461,7 @@
     if (await fazer('contrato.ligar', { contrato: id, projetoId: doProjeto.id, nome: doProjeto.nome }, 'Contrato ligado ao projeto.')) { doProjeto = null; aberto = id; desenhar(); }
   };
   ACOES.desligarProjeto = () => { const c = contrato(aberto); confirmar('Desligar do projeto', `O contrato de ${c.proj} deixa de aparecer no projeto ${c.projeto.nome}. Nada é apagado.`, 'Desligar', async () => !!(await fazer('contrato.ligar', { contrato: c.id }, 'Desligado.'))); };
+  ACOES.fecharPassos = () => { try { localStorage.setItem(PASSOS_FECHADOS, '1'); } catch (e) { /* sem guardar, volta na próxima */ } desenhar(); };
   ACOES.verProjeto = (id) => { window.location.hash = 'projeto-' + Date.now() + '|' + id; };
   ACOES.verProposta = (id) => { aba = 'propostas'; PP.abrir(id); desenhar(); };
 

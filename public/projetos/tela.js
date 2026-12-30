@@ -126,6 +126,7 @@ const rasc = {};
 const NOVO = { nome: '', arq: true, int: false, inicio: iso(HOJE), uteis: true, pessoas: [], arquiteto: '' };
 // modelo do escritório, quem faz o executivo e o administrativo, e o endereço de cada foto (vêm do servidor)
 let MODELOS = null;
+let ESCRITORIO = ''; // o nome cadastrado em Configurações, para assinar as mensagens prontas
 const URLS = {};
 
 const limpo = (n) => n.replace(/^\s*[\dX]{2}(\.\d{2})?\s*-\s*/i, '').replace(/\s*[-–]?\s*INTERIORES\s*$/i, '').trim();
@@ -859,7 +860,7 @@ function abrirCartao(t) {
   cartaoDe = t; fundoCartao = null;
   const nome = t.aniv.nome;
   const texto = 'A você cliente amigo, desejamos muita felicidade, paz, saúde e ainda mais sucesso.\n\nNós do escritório gostaríamos de lhe desejar um excelente dia cheio de realizações.\n\nGrande abraço.';
-  const msg = `${nome}, feliz aniversário, gostaríamos de desejar muita saúde e sucesso. Parabéns pelo seu dia!\nGrande abraço de toda a equipe RK 🤍✨🎂`;
+  const msg = `${nome}, feliz aniversário, gostaríamos de desejar muita saúde e sucesso. Parabéns pelo seu dia!\nGrande abraço de toda a ${ESCRITORIO ? `equipe ${ESCRITORIO}` : 'nossa equipe'} 🤍✨🎂`;
   dialogo.innerHTML = `<div class="veu" role="dialog" aria-modal="true"><div class="caixa grande"><h2>Cartão de aniversário</h2><div class="cartao"><canvas id="cv" width="1080" height="1080" aria-label="Prévia do cartão"></canvas><div>
     <div><label for="cNome">Nome no cartão</label><input id="cNome" style="width:100%" value="${esc(nome)}"></div>
     <div><label for="cTexto">Texto do cartão</label><textarea id="cTexto" rows="6">${esc(texto)}</textarea></div>

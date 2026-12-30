@@ -66,6 +66,7 @@ tr.clica{cursor:pointer}tr.clica:hover td{background:var(--el2)}
 .pess-c{border-top:1px solid var(--bd);padding:4px 16px 10px;overflow-x:auto}
 .mes{display:inline-flex;gap:4px;align-items:center}
 .mes b{min-width:230px;text-align:center}
+.comeco{margin-bottom:12px}.comeco ol{list-style:none;counter-reset:p;display:grid;gap:10px}.comeco li{counter-increment:p;display:flex;gap:12px;align-items:center;flex-wrap:wrap}.comeco li>div{flex:1;min-width:200px}.comeco li::before{content:counter(p);flex:none;width:28px;height:28px;border-radius:50%;border:1px solid var(--bd);display:grid;place-items:center;font-weight:600;color:var(--dim)}.comeco li.agora::before{background:var(--ac);border-color:var(--ac);color:var(--on-ac,#15161a)}.comeco li.ok::before{content:"\2713";border-color:var(--ok);color:var(--ok)}
 .vazio{text-align:center;color:var(--dim);padding:28px 10px}
 .veu{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:20;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:5vh 16px}
 .jan{background:var(--el);border:1px solid var(--bd);border-radius:14px;padding:18px 20px;width:min(620px,100%)}

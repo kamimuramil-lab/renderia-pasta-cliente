@@ -419,10 +419,12 @@ app.post('/api/app/equipe/pessoas/:pessoaId/foto', exigirSessaoArquiteto, upload
 // --------------------------------------------------------------------
 const contasComProjetos = () => String(process.env.PROJETOS_CONTAS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 // 'sim' = usa; 'cadeado' = a parte já saiu e é do plano Black; 'nao' = ainda não saiu (o programa fica como sempre foi).
-// PROJETOS_CONTAS com "*" = liberado para todo plano Black; as contas escritas pelo nome usam em qualquer plano.
+// PROJETOS_CONTAS com "*" = liberado para todo plano Black; as contas escritas pelo nome usam em qualquer plano. Quem tem o
+// recurso "financeiro" (nível Financeiro da licença) usa sempre: as propostas e os contratos do Financeiro são ligados às Tarefas.
+const recursoFinanceiro = (recursos) => !!(recursos && recursos.financeiro === true);
 function acessoAosProjetos(req) {
   const contas = contasComProjetos();
-  if (contas.includes(String(req.licencaUsuario).toLowerCase())) return 'sim';
+  if (contas.includes(String(req.licencaUsuario).toLowerCase()) || recursoFinanceiro(req.recursos)) return 'sim';
   if (!contas.includes('*')) return 'nao';
   return req.nivel === 'completo' ? 'sim' : 'cadeado';
 }
@@ -518,15 +520,22 @@ app.post('/api/app/projetos/:id/restaurar', ...portasDeProjeto, rotaProjeto((req
 app.get('/api/app/projetos/:id/copias', ...portasDeProjeto, rotaProjeto((req, base) => projetosCopias.listar(...base, req.params.id)));
 app.get('/api/app/projetos/:id/copias/:qual', ...portasDeProjeto, rotaProjeto((req, base) => projetosCopias.ver(...base, req.params.id, req.params.qual)));
 app.post('/api/app/projetos/:id/copias/:qual/voltar', ...portasDeProjeto, rotaProjeto((req, base) => projetosCopias.voltar(...base, req.params.id, req.params.qual)));
-app.get('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.ver(...base)));
+// `escritorio`: o nome cadastrado, para assinar as mensagens prontas (aniversário do cliente)
+app.get('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) => ({ ...projetosModelo.ver(...base), escritorio: galeria.nomeEscritorioDaLicenca(galeria.lerEstado(CAMINHO_DADOS), req.licencaUsuario) })));
 app.put('/api/app/projetos-modelo', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.salvar(...base, req.body || {})));
 app.put('/api/app/projetos-ajustes', ...portasDeProjeto, rotaProjeto((req, base) => projetosModelo.salvarAjustes(...base, req.body || {})));
 // --------------------------------------------------------------------
-// FINANCEIRO do escritório (lib/financeiro.js): contratos, comissões e o que pagar. SÓ as contas escritas em FINANCEIRO_CONTAS
-// (usuários da licença, separados por vírgula); sem a variável, ninguém. Além da sessão, a lib exige a senha de admin.
+// FINANCEIRO do escritório (lib/financeiro.js): contratos, comissões e o que pagar. Só quem tem o recurso "financeiro" na licença
+// (nível Financeiro) ou está escrito em FINANCEIRO_CONTAS (usuários separados por vírgula). Além da sessão, a lib exige a senha de admin.
 // --------------------------------------------------------------------
 const contasComFinanceiro = () => String(process.env.FINANCEIRO_CONTAS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-const temFinanceiro = (req) => contasComFinanceiro().includes(String(req.licencaUsuario).toLowerCase());
+const temFinanceiro = (req) => contasComFinanceiro().includes(String(req.licencaUsuario).toLowerCase()) || recursoFinanceiro(req.recursos);
+// O mesmo, sem a sessão do escritório (link do cliente): quem diz o que a conta tem é o servidor de licença. null = não deu para saber agora.
+async function contaTemFinanceiro(conta) {
+  if (temFinanceiro({ licencaUsuario: conta })) return true;
+  const { recursos } = await recursosDono.obterEstado(conta, null, true);
+  return recursos === null ? null : recursoFinanceiro(recursos);
+}
 function soComFinanceiro(req, res, next) {
   if (temFinanceiro(req)) return next();
   res.status(404).json({ erro: 'O Financeiro não está ligado nesta conta.', semRecurso: 'financeiro' });
@@ -668,7 +677,9 @@ function arquivosDoFormulario(req, res, next) {
 const portaDoFormulario = (tipo) => async (req, res, next) => {
   try {
     const achado = propostasLib.acharPorToken(CAMINHO_DADOS, req.params.token, tipo);
-    if (!achado || !temFinanceiro({ licencaUsuario: achado.conta })) return res.status(404).json({ erro: 'Este link não vale mais. Peça um novo ao escritório.' });
+    const tem = achado ? await contaTemFinanceiro(achado.conta) : false;
+    if (tem === null) return res.status(503).json({ erro: 'Não consegui abrir agora. Tente de novo daqui a pouco.' });
+    if (!tem) return res.status(404).json({ erro: 'Este link não vale mais. Peça um novo ao escritório.' });
     if ((await situacaoDoDashboard(achado.conta)) !== 'ok') return res.status(403).json({ erro: 'Este formulário está indisponível no momento. Fale com o escritório.' });
     req.formulario = achado;
     return next();
@@ -2105,7 +2116,7 @@ app.get('/api/dashboard/:linkDash/projetos', exigirSessaoDashboard, rotaDash(asy
 app.get('/api/dashboard/:linkDash/prazos', exigirSessaoDashboard, rotaDash(async (req) => {
   const contas = contasComProjetos();
   let liga = contas.includes(String(req.licencaConta).toLowerCase());
-  if (!liga && contas.includes('*')) { const r = (await recursosDono.obterEstado(req.licencaConta, null, true)).recursos; liga = r === null || !!(r && r.obra); }
+  if (!liga) { const r = (await recursosDono.obterEstado(req.licencaConta, null, true)).recursos; liga = recursoFinanceiro(r) || (contas.includes('*') && (r === null || !!r.obra)); }
   return liga ? { ligado: true, ...projetosLib.prazos(CAMINHO_DADOS, req.licencaConta) } : { ligado: false, projetos: [] };
 }));
 // Listas da conta (arquitetos, tipos, situações): cadastrar um nome novo / remover um que ninguém usa. Valem pra todos os projetos.

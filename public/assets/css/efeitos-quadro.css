@@ -1,0 +1,20 @@
+/* Efeitos de Tarefas e Financeiro. Só valem quando o programa põe data-efeitos na página (Configurações -> Efeitos); no navegador e no
+   celular a marca não existe e nada muda. Tabelas, linhas e gavetas ficam como são: ali se lê e se digita. */
+[data-efeitos]{ --mola:linear(0,.009,.035 2.1%,.141,.281 6.7%,.723 12.9%,.938 16.7%,1.017,1.077,1.121,1.149 24.3%,1.159,1.163,1.161,1.154 29.9%,1.129 32.8%,1.051 39.6%,1.017 43.1%,.991,.977 51%,.974 53.8%,.975 57.1%,.997 69.8%,1.003 76.9%,1.004 83.8%,1); --brilho:rgba(255,255,255,.22); }
+[data-efeitos]:is([data-tema=claro],[data-tema=cinza],[data-tema=bege]){ --brilho:rgba(255,255,255,.9); }
+[data-efeitos=leve]{ --folha:80%; } [data-efeitos=vidro]{ --folha:68%; }
+[data-efeitos] :is(.pri,.verm,.botoes button,.cab button,.not-fab,button.num):not(.lk,.link,table *){ transition:scale .5s var(--mola),box-shadow .25s,border-color .2s; box-shadow:inset 0 1px 0 var(--brilho),0 2px 6px rgba(0,0,0,.14); }
+[data-efeitos] :is(.pri,.verm,.botoes button,.cab button,.not-fab):not(.lk,.link,table *,:disabled):hover{ scale:1.035; box-shadow:inset 0 1px 0 var(--brilho),0 8px 20px rgba(0,0,0,.22); }
+[data-efeitos] :is(.pri,.verm,.botoes button,.cab button,.not-fab,button.num):not(.lk,.link,table *,:disabled):active{ scale:.96; transition-duration:.12s; box-shadow:inset 0 2px 5px rgba(0,0,0,.28); }
+[data-efeitos] .veu:has(> .caixa,> .jan){ background:rgba(8,9,12,.4); }
+[data-efeitos] .veu > :is(.caixa,.jan){ z-index:1; background:color-mix(in srgb,var(--el) var(--folha),transparent); border-color:color-mix(in srgb,var(--bd) 55%,var(--brilho)); border-radius:20px; box-shadow:inset 0 1px 0 var(--brilho),0 24px 60px rgba(0,0,0,.42); }
+[data-efeitos] .ef-folha{ position:absolute; z-index:0; pointer-events:none; }
+[data-efeitos] .veu > .ef-entrou{ animation:ef-sobe .55s var(--mola); }
+[data-efeitos] .gaveta.ef-entrou{ animation:ef-lado .28s ease-out; }
+[data-efeitos] :is(.menu-st,.pop,.menu-quem,.painel-sino,.not-menu){ background:color-mix(in srgb,var(--el) 86%,transparent); backdrop-filter:blur(16px) saturate(1.5); }
+[data-efeitos=leve] .ef-folha{ backdrop-filter:blur(16px) saturate(1.5); }
+@keyframes ef-sobe{ from{ opacity:0; translate:0 26px } 30%{ opacity:1 } }
+@keyframes ef-lado{ from{ opacity:.4; translate:60px 0 } }
+@media (prefers-reduced-motion:reduce){ [data-efeitos] *{ transition:none!important; animation-duration:.01ms!important } }
+@media print{ [data-efeitos] .ef-folha{ display:none } }
+[data-efeitos] :is(.veu > .caixa,.veu > .jan,.menu-st,.pop,.menu-quem,.painel-sino,.not-menu){ --dim:color-mix(in srgb,var(--tx) 78%,var(--el)); }
