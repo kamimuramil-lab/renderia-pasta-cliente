@@ -38,6 +38,7 @@ const financeiroLib = require('./lib/financeiro');
 const propostasLib = require('./lib/propostas');
 const historicoLib = require('./lib/historico-financeiro');
 const financeiroArquivo = require('./lib/financeiro-arquivo');
+const programaLib = require('./lib/programa');
 const backup = require('./lib/backup');
 const atividades = require('./lib/atividades');
 
@@ -232,6 +233,11 @@ if (storage.MODO_LOCAL) {
     const alvo = path.resolve(storage.PASTA_LOCAL, relativo);
     if (!alvo.startsWith(path.resolve(storage.PASTA_LOCAL) + path.sep) || !fs.existsSync(alvo)) return res.status(404).end();
     res.sendFile(alvo);
+  });
+  app.put('/_local/programa/:nome', (req, res) => { // no lugar do envio direto ao armazenamento
+    const alvo = path.join(storage.PASTA_LOCAL, 'programa', path.basename(req.params.nome));
+    fs.mkdirSync(path.dirname(alvo), { recursive: true });
+    req.pipe(fs.createWriteStream(alvo)).on('finish', () => res.end()).on('error', () => res.status(500).end());
   });
 }
 
@@ -2819,6 +2825,24 @@ app.delete(BASE_NUVEM, ...portasDoComputador, rotaEnvio(async (req) => {
   for (const k of postsNuvem.excluir(CAMINHO_DADOS, req.licencaUsuario, req.params.projetoId, req.params.postId)) await apagarDoArmazenamento(k);
   return {};
 }));
+// --------------------------------------------------------------------
+// ATUALIZAÇÃO DO PROGRAMA (lib/programa.js). O programa pergunta com a sessão da pessoa; publicar e liberar só com pedido assinado.
+// --------------------------------------------------------------------
+app.get('/api/app/programa/versao', exigirSessaoArquiteto, async (req, res) => {
+  try {
+    const v = programaLib.paraConta(CAMINHO_DADOS, req.licencaUsuario);
+    res.set('Cache-Control', 'no-store').json(v ? { ok: true, versao: v.pacote, url: await storage.urlTemporaria(v.chave) } : { ok: true, versao: null });
+  } catch (e) { console.error('Programa:', e.message); res.status(500).json({ erro: 'Não consegui ver se há versão nova.' }); }
+});
+app.post('/api/programa', limitarPorIP, async (req, res) => {
+  try { res.json({ ok: true, ...(await programaLib.atender(CAMINHO_DADOS, req.body, storage)) }); }
+  catch (e) {
+    if (e instanceof programaLib.ErroPrograma) return res.status(e.status).json({ erro: e.message });
+    console.error('Programa:', e.message);
+    res.status(500).json({ erro: 'Não consegui atender o pedido.' });
+  }
+});
+
 projetosAgenda.iniciar(CAMINHO_DADOS, Number(process.env.RENDERIA_AGENDA_CADA_MS) || 60000);
 
 app.listen(PORTA, () => console.log(`Servidor da Pasta do Cliente rodando na porta ${PORTA}`));

@@ -298,7 +298,7 @@ async function montarMundo() {
   // o que fica gravado fora do arquivo principal (para o teste provar que as marcas existem)
   const gravadoFora = () => ['projetos', 'notas-minhas', 'agendas-google', 'financeiro'].map((p) => path.join(DIR, p)).filter((d) => fs.existsSync(d)).map((d) => fs.readdirSync(d, { recursive: true }).filter((f) => String(f).endsWith('.json')).map((f) => fs.readFileSync(path.join(d, String(f)), 'utf8')).join('')).join('');
 
-  return { BASE, api, deve, arquivo, estado, gravadoFora, rotas, ids, fechar, fotografar, restaurar, mudou, log: () => log };
+  return { BASE, DIR, api, deve, arquivo, estado, gravadoFora, rotas, ids, fechar, fotografar, restaurar, mudou, log: () => log };
 }
 
 module.exports = { montarMundo, MARCAS, VALORES };

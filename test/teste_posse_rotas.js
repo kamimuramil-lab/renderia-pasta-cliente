@@ -193,7 +193,9 @@ const tipoDaRota = (r) => {
   return null; // páginas, contagens públicas e logins
 };
 // Rotas sem sessão conhecidas. Uma rota nova sem porteiro reconhecido REPROVA até ser classificada aqui.
-const PUBLICAS = [/^GET \/(marca|orcamentos|dashboard|saude|enviar-fotos|acompanhamento|obra|orcamentos-pdf|obra-pdf|notas|post|posts)?$/, /^GET \/_local\//, /^(GET|POST) \/agenda\/google\/retorno$/,
+const PUBLICAS = [/^GET \/(marca|orcamentos|dashboard|saude|enviar-fotos|acompanhamento|obra|orcamentos-pdf|obra-pdf|notas|post|posts)?$/, /^GET \/_local\//, /^PUT \/_local\/programa\//,
+  /^POST \/api\/programa$/, // sem sessão de propósito: só vale com pedido ASSINADO (teste_programa_versoes)
+  /^(GET|POST) \/agenda\/google\/retorno$/,
   /^GET \/api\/(espaco-uso|contagem-fotos)\/:licencaUsuario$/, /^GET \/api\/(orcamentos|cliente|dashboard)\/:\w+\/info-publica$/, /^POST \/api\/(orcamentos|cliente|dashboard)\/:\w+\/login$/,
   // os formulários do cliente (pedido e ficha): sem sessão de propósito; o link errado ou de outra conta é testado em teste_financeiro_propostas
   /^GET \/(pedido|ficha)\/:token$/, /^(GET|POST) \/api\/publico\/(pedido|ficha)\/:token$/];
