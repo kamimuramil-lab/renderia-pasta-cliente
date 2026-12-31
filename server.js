@@ -37,6 +37,7 @@ const projetosModelo = require('./lib/projetos-modelo');
 const financeiroLib = require('./lib/financeiro');
 const propostasLib = require('./lib/propostas');
 const historicoLib = require('./lib/historico-financeiro');
+const financeiroArquivo = require('./lib/financeiro-arquivo');
 const backup = require('./lib/backup');
 const atividades = require('./lib/atividades');
 
@@ -587,6 +588,13 @@ app.post('/api/app/financeiro', exigirSessaoArquiteto, soComFinanceiro, (req, re
   }
   return r;
 }));
+// O retrato do Financeiro que o programa do admin grava num arquivo do computador dele (lib/financeiro-arquivo.js), para outro programa ler.
+// Só a conta escrita em FINANCEIRO_ARQUIVO; a lib exige a senha de admin.
+app.get('/api/app/financeiro/arquivo', exigirSessaoArquiteto, soComFinanceiro, (req, res) => {
+  const pasta = financeiroArquivo.pastaDaConta(req.licencaUsuario);
+  if (!pasta) return res.status(404).json({ erro: 'Esta conta não grava o arquivo do Financeiro.' });
+  try { res.set('Cache-Control', 'no-store').json({ ok: true, pasta, conteudo: financeiroArquivo.montar(financeiroLib.ver(CAMINHO_DADOS, req.licencaUsuario, tokensDaEquipe(req))) }); } catch (e) { erroDoFinanceiro(res, e); }
+});
 app.post('/api/app/financeiro/anexo', exigirSessaoArquiteto, soComFinanceiro, upload.single('arquivo'), receberAnexoDoFinanceiro);
 // Quem pede reembolso (em Minhas tarefas): qualquer pessoa da equipe, e só enxerga o que é dela. O endereço começa como o das
 // Tarefas de propósito: o programa já põe a sessão nele.

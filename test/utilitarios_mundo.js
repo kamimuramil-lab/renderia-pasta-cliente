@@ -62,7 +62,8 @@ async function montarMundo() {
     GOOGLE_AGENDA_CLIENT_ID: 'cliente-de-teste', GOOGLE_AGENDA_CLIENT_SECRET: 'chave-do-google-de-teste', RENDERIA_AGENDA_GOOGLE_URL_BASE: google.url, RENDERIA_AGENDA_CADA_MS: '3600000',
     PORT: String(porta), DADOS_DIR: DIR, ARMAZENAMENTO_LOCAL_TESTE: '1', ARMAZENAMENTO_LOCAL_DIR: path.join(DIR, 'arm'),
     LICENCA_SERVIDOR_URL: `http://127.0.0.1:${licenca.address().port}`, RENDERIA_SEGREDO_SERVIDORES: 'segredo-so-de-teste',
-    ARQ_ROTAS: path.join(APOIO, 'rotas.json'), PROJETOS_CONTAS: 'arqA,arqB', FINANCEIRO_CONTAS: process.env.TESTE_FINANCEIRO_CONTAS ?? 'arqA,arqB'
+    ARQ_ROTAS: path.join(APOIO, 'rotas.json'), PROJETOS_CONTAS: 'arqA,arqB', FINANCEIRO_CONTAS: process.env.TESTE_FINANCEIRO_CONTAS ?? 'arqA,arqB',
+    FINANCEIRO_ARQUIVO: process.env.TESTE_FINANCEIRO_ARQUIVO ?? 'arqA|C:\\do-A;arqB|C:\\do-B'
   });
   delete env.EXCLUSAO_VENCIDOS;
   const filho = spawn(process.execPath, ['-r', path.join(APOIO, 'preload.js'), path.join(RAIZ, 'server.js')], { cwd: RAIZ, env });
